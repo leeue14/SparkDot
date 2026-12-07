@@ -109,6 +109,14 @@ final class PreferencesViewModel: ObservableObject {
     @Published var aiTestResultMessage: String = ""
 
     private var isReloading = false
+    private var aiTestGeneration: Int = 0
+
+    private func resetAITestState() {
+        aiTestGeneration &+= 1
+        if aiTesting { aiTesting = false }
+        if aiTestResultSuccess != nil { aiTestResultSuccess = nil }
+        if !aiTestResultMessage.isEmpty { aiTestResultMessage = "" }
+    }
 
     private func notifySettingsChangedAsync() {
         DispatchQueue.main.async { [weak self] in
@@ -481,6 +489,7 @@ final class PreferencesViewModel: ObservableObject {
     func setAIEnabled(_ enabled: Bool) {
         guard !isReloading else { return }
         aiEnabled = enabled
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
     }
 
@@ -492,8 +501,7 @@ final class PreferencesViewModel: ObservableObject {
             refreshInstalledLocalCLIPaths()
             aiLocalCLIPath = installedLocalCLIPaths[aiLocalCLI]
         }
-        aiTestResultSuccess = nil
-        aiTestResultMessage = ""
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
         DispatchQueue.main.async { [weak self] in
             self?.onLayoutChange?()
@@ -507,6 +515,7 @@ final class PreferencesViewModel: ObservableObject {
             aiBaseURL = preset.defaultBaseURL
         }
         aiModel = preset.defaultModel
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
     }
 
@@ -523,34 +532,43 @@ final class PreferencesViewModel: ObservableObject {
         if let p = aiLocalCLIPath {
             installedLocalCLIPaths[cli] = p
         }
-        aiTestResultSuccess = nil
-        aiTestResultMessage = ""
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
     }
 
     func redetectLocalCLI() {
         refreshInstalledLocalCLIPaths()
         aiLocalCLIPath = installedLocalCLIPaths[aiLocalCLI]
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
     }
 
     func clearAPIKey() {
         AISecretStore.deleteAPIKey()
         aiAPIKey = ""
-        aiTestResultSuccess = nil
-        aiTestResultMessage = ""
+        resetAITestState()
         _ = persistAIConfig(showToast: false)
         ToastHUD.shared.show(message: L("已清除本地保存的 API Key", "Cleared saved API Key"), symbol: "trash", tint: .systemOrange)
     }
 
     func testAIConnection() {
         let (cfg, key) = persistAIConfig(showToast: false)
+        aiTestGeneration &+= 1
+        let gen = aiTestGeneration
         aiTesting = true
         aiTestResultSuccess = nil
         aiTestResultMessage = L("正在连接 \(cfg.activeDisplayName)…", "Connecting to \(cfg.activeDisplayName)…")
 
+        // 25 秒兜底复位，避免底层异常未回调时按钮永久禁用
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
+            guard let self = self, self.aiTestGeneration == gen, self.aiTesting else { return }
+            self.aiTesting = false
+            self.aiTestResultSuccess = false
+            self.aiTestResultMessage = L("连接超时，请重试", "Connection timed out")
+        }
+
         AIClient.testConnection(config: cfg, apiKey: key) { [weak self] res in
-            guard let self = self else { return }
+            guard let self = self, self.aiTestGeneration == gen else { return }
             self.aiTesting = false
             self.aiTestResultSuccess = res.success
             self.aiTestResultMessage = res.message
@@ -563,15 +581,15 @@ final class PreferencesViewModel: ObservableObject {
         case .general:
             return 600
         case .contextMenu:
-            return 600
+            return 658
         case .tools:
             let toolRows = min(max(detectedTools.count, 3), 8)
             let customExtra = customApps.isEmpty ? 0 : min(customApps.count * 34 + 28, 120)
             return CGFloat(310 + toolRows * 34 + customExtra)
         case .windows:
-            return 495
+            return 548
         case .ai:
-            return aiMode == .api ? 585 : 485
+            return aiMode == .api ? 595 : 490
         }
     }
 }
