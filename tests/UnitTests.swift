@@ -521,6 +521,26 @@ struct TestRunner {
         try! FileManager.default.createDirectory(at: fakeBrewDir, withIntermediateDirectories: true)
         expect(UpdateChecker.isManagedByHomebrew(caskroomDirs: [fakeBrewDir.path]), "existing caskroom returns true")
 
+        // 23. 更新弹窗纯文本清洗测试（去掉 ##、**、反引号、代码块，列表转为 “· ”）
+        let rawMD = """
+        ## 闪点 · SparkDot v1.3.2
+        ### 本次更新内容
+        - **安全升级**：校验 `SHA-256` 与同源证书
+        - 去掉了 [冗余说明](https://example.com)
+        ```bash
+        brew upgrade --cask leeue14/tap/sparkdot
+        ```
+        ---
+        ### English Summary
+        - **Cert-Pinned**: verifies `SHA-256`
+        """
+        let cleanZH = UpdateChecker.plainTextReleaseNotes(from: rawMD, isEnglish: false)
+        expect(!cleanZH.contains("##") && !cleanZH.contains("**") && !cleanZH.contains("`"), "ZH release notes strip markdown syntax")
+        expect(cleanZH.contains("· 安全升级：校验 SHA-256") && cleanZH.contains("· 去掉了 冗余说明"), "ZH release notes format bullets and strip links")
+        expect(!cleanZH.contains("brew upgrade"), "ZH release notes skip fenced code blocks")
+        let cleanEN = UpdateChecker.plainTextReleaseNotes(from: rawMD, isEnglish: true)
+        expect(cleanEN.contains("· Cert-Pinned: verifies SHA-256") && !cleanEN.contains("**"), "EN release notes select English section")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

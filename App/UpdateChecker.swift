@@ -52,6 +52,77 @@ enum UpdateChecker {
         return extractCertificateAnchor(from: output)
     }
 
+    /// 将 GitHub Release Markdown 清洗为干净的纯文本（去除 ##、**、代码块、链接语法，列表统一用 “· ” 开头）
+    static func plainTextReleaseNotes(from markdown: String, isEnglish: Bool, maxLength: Int = 320) -> String {
+        let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n")
+        // 若包含中英双语分隔线 `---`，按当前界面语言优先选取对应语段
+        let section: String
+        if let sepRange = normalized.range(of: "\n---\n") {
+            let zhPart = String(normalized[..<sepRange.lowerBound])
+            let enPart = String(normalized[sepRange.upperBound...])
+            section = isEnglish && !enPart.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? enPart : zhPart
+        } else {
+            section = normalized
+        }
+
+        var inCodeFence = false
+        var outLines: [String] = []
+        for rawLine in section.components(separatedBy: "\n") {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                inCodeFence.toggle()
+                continue
+            }
+            if inCodeFence { continue }
+            if trimmed.isEmpty { continue }
+
+            // 仅在章节标题行命中安装命令/校验和小节时停止（避免误伤正文中提到 SHA-256 的更新说明）
+            if trimmed.hasPrefix("#") {
+                let lower = trimmed.lowercased()
+                if lower.contains("快速安装") || lower.contains("校验和") || lower.contains("sha-256") || lower.contains("checksum") || lower.contains("quick install") {
+                    break
+                }
+            }
+
+            var line = trimmed
+            // 去掉标题井号
+            while line.hasPrefix("#") {
+                line.removeFirst()
+            }
+            line = line.trimmingCharacters(in: .whitespaces)
+            // 跳过纯版本大标题行（弹窗标题已展示版本号）
+            if line.hasPrefix("闪点 · SparkDot v") || line.hasPrefix("SparkDot v") || line == "本次更新内容" || line == "English Summary" {
+                continue
+            }
+
+            // 列表符号统一为 "· "
+            if line.hasPrefix("- ") || line.hasPrefix("* ") {
+                line = "· " + line.dropFirst(2).trimmingCharacters(in: .whitespaces)
+            }
+
+            // 去除常见 Markdown 行内排版符号
+            line = line.replacingOccurrences(of: "**", with: "")
+            line = line.replacingOccurrences(of: "__", with: "")
+            line = line.replacingOccurrences(of: "`", with: "")
+            // 将 [文字](链接) 转为纯文字
+            if let linkRegex = try? NSRegularExpression(pattern: #"\[([^\]]+)\]\([^\)]+\)"#) {
+                let nsRange = NSRange(line.startIndex..., in: line)
+                line = linkRegex.stringByReplacingMatches(in: line, range: nsRange, withTemplate: "$1")
+            }
+
+            line = line.trimmingCharacters(in: .whitespaces)
+            if !line.isEmpty {
+                outLines.append(line)
+            }
+        }
+
+        let joined = outLines.joined(separator: "\n")
+        if joined.count > maxLength {
+            return String(joined.prefix(maxLength)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+        }
+        return joined
+    }
+
     /// 语义化版本对比（支持带 v 前缀，如 "v1.10.0" > "1.2.0"）
     static func isVersion(_ remote: String, newerThan local: String) -> Bool {
         let rParts = parseSemver(remote)

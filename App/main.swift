@@ -58,6 +58,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         setupEditMenu()
         setupStatusBar()
         refreshExtensionState()
+        // 覆盖重装 / brew upgrade 后静默自动重新登记并启用访达扩展，避免右键菜单掉线
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            self?.ensureFinderExtensionRegisteredIfNeeded()
+        }
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let tools = ExternalToolManager.refreshAndSaveCache()

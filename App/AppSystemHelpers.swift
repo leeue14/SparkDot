@@ -98,6 +98,25 @@ extension AppDelegate {
         }
     }
 
+    /// 若扩展尚未处于启用态（如 brew upgrade / 覆盖重装后登记丢失），由宿主 App 在正常用户态静默重新登记并启用
+    func ensureFinderExtensionRegisteredIfNeeded() {
+        guard !isFinderExtensionEnabled() else { return }
+        let appPath = Bundle.main.bundlePath
+        let appexPath = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/PlugIns/\(AppConfig.appName)FinderSync.appex").path
+        let lsreg = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+        if FileManager.default.isExecutableFile(atPath: lsreg) {
+            _ = runShell(lsreg, arguments: ["-f", appPath])
+        }
+        if FileManager.default.fileExists(atPath: appexPath) {
+            _ = runShell("/usr/bin/pluginkit", arguments: ["-a", appexPath])
+        }
+        _ = runShell("/usr/bin/pluginkit", arguments: ["-e", "use", "-i", AppConfig.extensionBundleID])
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshExtensionState()
+        }
+    }
+
     func presentExtensionDisabledGuideIfNeeded() {
         refreshExtensionState()
         guard !isFinderExtensionEnabled() else { return }
@@ -119,7 +138,9 @@ extension AppDelegate {
 
     func enableFinderExtensionSilently() {
         _ = runShell("/usr/bin/pluginkit", arguments: ["-e", "use", "-i", AppConfig.extensionBundleID])
-        refreshExtensionState()
+        DispatchQueue.main.async { [weak self] in
+            self?.refreshExtensionState()
+        }
     }
 
     @objc func enableFinderExtensionAction() {
@@ -260,8 +281,7 @@ extension AppDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = L("发现 \(L10n.brandName) 新版本 v\(info.version)", "\(L10n.brandName) v\(info.version) Available")
-        let notesPreview = info.releaseNotes.trimmingCharacters(in: .whitespacesAndNewlines)
-        let clipped = notesPreview.count > 360 ? String(notesPreview.prefix(360)) + "…" : notesPreview
+        let clipped = UpdateChecker.plainTextReleaseNotes(from: info.releaseNotes, isEnglish: L10n.isEnglish, maxLength: 320)
         alert.informativeText = L("""
         当前版本：v\(UpdateChecker.currentVersion)  →  最新版本：v\(info.version)
 
