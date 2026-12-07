@@ -734,17 +734,17 @@ private struct GeneralSettingsTab: View {
                             .foregroundStyle(.primary)
                         Text(vm.finderExtensionEnabled
                              ? L("已启用，在访达右键菜单中可用", "Enabled in Finder right-click menu")
-                             : L("未启用，点击右侧按钮一键开启", "Disabled; click to enable"))
+                             : L("未启用，点击右侧按钮开启", "Disabled; click to enable"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     if !vm.finderExtensionEnabled {
-                        Button(L("一键启用", "Enable")) {
+                        Button(L("启用", "Enable")) {
                             vm.enableFinderExtension()
                         }
                     }
-                    Button(L("系统设置", "Settings")) {
+                    Button(L("打开系统设置", "Open Settings")) {
                         vm.delegate?.preferencesOpenExtensionsSettings()
                     }
                 }
@@ -897,7 +897,7 @@ private struct ContextMenuSettingsTab: View {
 
                 menuToggle(
                     title: L("在此处打开", "Open Here With"),
-                    subtitle: L("用选中的终端、AI 命令行或编辑器快速打开目录", "Open folder in selected terminals, AI CLIs, or editors"),
+                    subtitle: L("用选中的终端、AI 命令行或编辑器打开目录", "Open folder in selected terminals, AI CLIs, or editors"),
                     isOn: Binding(
                         get: { vm.menuVisibility.showOpenWith },
                         set: { val in vm.updateMenuVisibility { $0.showOpenWith = val } }
@@ -915,7 +915,7 @@ private struct ContextMenuSettingsTab: View {
 
                 menuToggle(
                     title: L("显示隐藏文件", "Show Hidden Files"),
-                    subtitle: L("一键切换 .env、.git 等隐藏文件显示状态", "Toggle visibility of .env, .git and dotfiles in Finder"),
+                    subtitle: L("切换 .env、.git 等隐藏文件的显示状态", "Toggle visibility of .env, .git and dotfiles in Finder"),
                     isOn: Binding(
                         get: { vm.menuVisibility.showToggleHiddenFiles },
                         set: { val in vm.updateMenuVisibility { $0.showToggleHiddenFiles = val } }
@@ -924,7 +924,7 @@ private struct ContextMenuSettingsTab: View {
 
                 menuToggle(
                     title: L("整理窗口", "Arrange Windows"),
-                    subtitle: L("在空白处右键「更多」中快速整理窗口", "Quick window arranging in empty-space More submenu"),
+                    subtitle: L("在空白处右键「更多」中整理窗口", "Arrange windows from the empty-space More submenu"),
                     isOn: Binding(
                         get: { vm.menuVisibility.showWindowArrange },
                         set: { val in vm.updateMenuVisibility { $0.showWindowArrange = val } }

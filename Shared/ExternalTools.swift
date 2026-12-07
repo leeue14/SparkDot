@@ -166,7 +166,7 @@ enum CaptureShortcutPreset: String, Codable, CaseIterable {
 
     var displayTitle: String {
         switch self {
-        case .optionS:     return L("⌥S（Option + S · 单手最顺手）", "⌥S (Option + S · One-Handed)")
+        case .optionS:     return L("⌥S（Option + S）", "⌥S (Option + S)")
         case .ctrlOptionS: return L("⌃⌥S（Control + Option + S）", "⌃⌥S (Control + Option + S)")
         case .shiftCmd2:   return L("⇧⌘2（Shift + Command + 2）", "⇧⌘2 (Shift + Command + 2)")
         case .disabled:    return L("关闭截图快捷键", "Disable Shortcut")

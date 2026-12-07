@@ -23,11 +23,13 @@ final class FileInspectorWindowController: MSWindowController {
     private let sizeHeroLabel = NSTextField(labelWithString: L("计算中…", "Calculating…"))
     private let sizeDetailLabel = NSTextField(labelWithString: "")
     private let progressSpinner = NSProgressIndicator()
+    private let mainStack = NSStackView()
     private let bodyContainer = NSStackView()
     private let sha256Field = NSTextField(labelWithString: L("点击右侧按钮计算", "Click to calculate"))
     private let md5Field = NSTextField(labelWithString: L("点击右侧按钮计算", "Click to calculate"))
     private var sha256Value: String?
     private var md5Value: String?
+    private var userDidResizeWindow = false
 
     init(
         urls: [URL],
@@ -86,7 +88,6 @@ final class FileInspectorWindowController: MSWindowController {
     private func setupUI(isSingleFile: Bool) {
         let root = rootEffectView
 
-        let mainStack = NSStackView()
         mainStack.orientation = .vertical
         mainStack.alignment = .leading
         mainStack.spacing = 14
@@ -115,6 +116,7 @@ final class FileInspectorWindowController: MSWindowController {
 
         if isSingleFile, let fileURL = targetURLs.first {
             buildSingleFileBody(for: fileURL)
+            fitWindowHeightToMainStack(animated: false)
         } else {
             buildBreakdownPlaceholder()
         }
@@ -151,18 +153,18 @@ final class FileInspectorWindowController: MSWindowController {
         pathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         pathLabel.toolTip = pathText
 
-        let copyPathBtn = MSNativeButton.make(title: L("复制路径", "Copy Path"), target: self, action: #selector(handleCopyPath), controlSize: .mini)
-        let revealBtn = MSNativeButton.make(title: L("在访达中显示", "Reveal in Finder"), target: self, action: #selector(handleRevealRoot), controlSize: .mini)
+        let copyPathBtn = MSNativeButton.make(title: L("复制路径", "Copy Path"), target: self, action: #selector(handleCopyPath), controlSize: .regular)
+        let revealBtn = MSNativeButton.make(title: L("在访达中显示", "Reveal in Finder"), target: self, action: #selector(handleRevealRoot), controlSize: .regular)
 
-        let pathRow = NSStackView(views: [pathLabel, copyPathBtn, revealBtn])
-        pathRow.orientation = .horizontal
-        pathRow.alignment = .centerY
-        pathRow.spacing = 6
+        let actionRow = NSStackView(views: [copyPathBtn, revealBtn])
+        actionRow.orientation = .horizontal
+        actionRow.alignment = .centerY
+        actionRow.spacing = 8
 
-        let leftCol = NSStackView(views: [nameLabel, pathRow])
+        let leftCol = NSStackView(views: [nameLabel, pathLabel, actionRow])
         leftCol.orientation = .vertical
         leftCol.alignment = .leading
-        leftCol.spacing = 4
+        leftCol.spacing = 5
         leftCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         // 右侧大号总大小（使用主文字色，精确字节数放入悬停提示）
@@ -343,36 +345,59 @@ final class FileInspectorWindowController: MSWindowController {
             }
         }
 
-        let desiredScrollHeight: CGFloat = topItems.isEmpty
-            ? 52
-            : min(max(CGFloat(topItems.count) * 30 + 22, 68), 360)
-
         bodyContainer.addArrangedSubview(scrollCard)
+        let widthConstraint = scrollCard.widthAnchor.constraint(equalTo: bodyContainer.widthAnchor)
+        let docWidthConstraint = doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
         NSLayoutConstraint.activate([
-            scrollCard.widthAnchor.constraint(equalTo: bodyContainer.widthAnchor),
-            scrollCard.heightAnchor.constraint(equalToConstant: desiredScrollHeight),
-            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            widthConstraint,
+            docWidthConstraint,
             list.topAnchor.constraint(equalTo: doc.topAnchor),
             list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
             list.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
             list.bottomAnchor.constraint(equalTo: doc.bottomAnchor)
         ])
 
-        // 窗口高度跟着实际内容行数平滑贴合，不留大块空余
-        adjustWindowHeightToFitContent(targetContentHeight: 152 + desiredScrollHeight)
+        // 精确测量列表真实排版高度（不再手算估算，彻底消除列表底部多余空白）
+        rootEffectView.layoutSubtreeIfNeeded()
+        doc.layoutSubtreeIfNeeded()
+        let naturalListHeight = ceil(list.fittingSize.height)
+        let maxListHeight: CGFloat = 340
+        let desiredScrollHeight: CGFloat = topItems.isEmpty
+            ? max(naturalListHeight + 2, 44)
+            : min(max(naturalListHeight + 2, 44), maxListHeight)
+
+        let heightConstraint = scrollCard.heightAnchor.constraint(equalToConstant: desiredScrollHeight)
+        heightConstraint.priority = .defaultHigh
+        heightConstraint.isActive = true
+
+        // 窗口高度按整个 mainStack 真实拟合高度平滑贴合，最后一行下面只留正常边距
+        fitWindowHeightToMainStack(animated: true)
     }
 
-    private func adjustWindowHeightToFitContent(targetContentHeight: CGFloat) {
+    private func fitWindowHeightToMainStack(animated: Bool) {
+        guard !userDidResizeWindow else { return }
+        rootEffectView.layoutSubtreeIfNeeded()
+        let fittingContentH = ceil(mainStack.fittingSize.height) + 14 + 18
+        adjustWindowHeightToFitContent(targetContentHeight: fittingContentH, animated: animated)
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        userDidResizeWindow = true
+    }
+
+    private func adjustWindowHeightToFitContent(targetContentHeight: CGFloat, animated: Bool = true) {
         guard let win = window else { return }
-        let clampedH = min(max(round(targetContentHeight), 200), 560)
+        let screenVisibleH = (win.screen ?? NSScreen.main)?.visibleFrame.height ?? 900
+        let maxH = min(580, floor(screenVisibleH * 0.72))
+        let clampedH = min(max(round(targetContentHeight), 180), maxH)
         let currentFrame = win.frame
         let newFrameSize = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: win.contentLayoutRect.width, height: clampedH)).size
         let deltaH = newFrameSize.height - currentFrame.height
-        guard abs(deltaH) > 4 else { return }
+        guard abs(deltaH) > 2 else { return }
         var nextFrame = currentFrame
         nextFrame.size.height = newFrameSize.height
         nextFrame.origin.y -= deltaH
-        win.setFrame(nextFrame, display: true, animate: true)
+        win.setFrame(nextFrame, display: true, animate: animated)
     }
 
     private func buildBreakdownRow(item: ChildBreakdownItem, ratio: Double, barColor: NSColor) -> NSView {

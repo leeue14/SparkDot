@@ -14,6 +14,8 @@ final class OCRResultWindowController: MSWindowController {
     private let badgeIcon = NSImageView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let textView = NSTextView()
+    private var userDidResizeWindow = false
+    private let initialIdealContentHeight: CGFloat
 
     init(
         text: String,
@@ -42,14 +44,73 @@ final class OCRResultWindowController: MSWindowController {
             titleText = L("识别图片文字", "Extracted Text")
         }
 
+        let idealHeight = Self.preferredContentHeight(for: text, contentWidth: 560)
+        self.initialIdealContentHeight = idealHeight
+
         super.init(
             title: titleText,
-            contentSize: NSSize(width: 560, height: 390),
-            minSize: NSSize(width: 440, height: 280),
+            contentSize: NSSize(width: 560, height: idealHeight),
+            minSize: NSSize(width: 440, height: 200),
             resizable: true,
             autosaveKey: "OCRResultWindow"
         )
         setupUI(initialText: text)
+        applyInitialHeightPreservingOrigin()
+    }
+
+    /// 按实际文本行数计算最贴合的窗口内容高度：最矮保底 4 行字，最高不超过屏幕可用高度的 70%
+    static func preferredContentHeight(for text: String, contentWidth: CGFloat = 560) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: 13.5)
+        let horizontalPadding: CGFloat = 36 + 24 + 12 // root 左右 18×2 + textContainerInset 12×2 + 滚动条余量
+        let textWidth = max(contentWidth - horizontalPadding, 240)
+
+        let storage = NSTextStorage(string: text.isEmpty ? " " : text, attributes: [.font: font])
+        let container = NSTextContainer(size: NSSize(width: textWidth, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 5
+        let layoutManager = NSLayoutManager()
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+        layoutManager.ensureLayout(for: container)
+
+        let usedHeight = layoutManager.usedRect(for: container).height
+        let lineHeight = layoutManager.defaultLineHeight(for: font)
+        let minTextBoxHeight = ceil(lineHeight * 4) + 28 // 最矮保底 4 行字 + 上下内边距
+        let neededTextBoxHeight = ceil(usedHeight) + 32
+
+        let chromeHeight: CGFloat = 14 + 18 + 12 + 12 + 28 + 16 // 顶部、状态行、间距、底部按钮行与边距
+        let screenVisibleH = (NSScreen.main?.visibleFrame.height ?? 900)
+        let maxContentHeight = max(260, floor(screenVisibleH * 0.70) - 28)
+        let maxTextBoxHeight = max(minTextBoxHeight, maxContentHeight - chromeHeight)
+
+        let clampedTextBoxH = min(max(neededTextBoxHeight, minTextBoxHeight), maxTextBoxHeight)
+        return round(clampedTextBoxH + chromeHeight)
+    }
+
+    /// 打开时若系统从 autosave 恢复了上次的旧高度，仅保留窗口左上角位置，高度改用本次按内容算出的高度
+    private func applyInitialHeightPreservingOrigin() {
+        guard !userDidResizeWindow, let win = window else { return }
+        let currentWidth = max(win.contentLayoutRect.width, 440)
+        let targetFrameSize = win.frameRect(
+            forContentRect: NSRect(x: 0, y: 0, width: currentWidth, height: initialIdealContentHeight)
+        ).size
+        var frame = win.frame
+        let deltaH = targetFrameSize.height - frame.size.height
+        guard abs(deltaH) > 2 else { return }
+        frame.origin.y -= deltaH
+        frame.size.height = targetFrameSize.height
+        if let vf = (win.screen ?? NSScreen.main)?.visibleFrame {
+            if frame.minY < vf.minY + 12 {
+                frame.origin.y = vf.minY + 12
+            }
+            if frame.maxY > vf.maxY - 12 {
+                frame.origin.y = vf.maxY - 12 - frame.size.height
+            }
+        }
+        win.setFrame(frame, display: true, animate: false)
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        userDidResizeWindow = true
     }
 
     private func setupUI(initialText: String) {
@@ -147,7 +208,7 @@ final class OCRResultWindowController: MSWindowController {
 
         root.addArrangedSubview(scrollContainer)
         scrollContainer.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
-        scrollContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
+        scrollContainer.heightAnchor.constraint(greaterThanOrEqualToConstant: 96).isActive = true
 
         // 底部精简操作栏：仅保留「存储…」「AI」（弹出菜单）「复制全部」（默认高亮按钮）三枚，删去与红点重复的「关闭」
         let footerRow = NSStackView()
