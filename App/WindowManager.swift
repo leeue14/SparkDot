@@ -18,6 +18,7 @@ final class WindowManager {
 
     private var windowHotKeyRefs: [EventHotKeyRef] = []
     private var captureHotKeyRefs: [EventHotKeyRef] = []
+    private var alwaysOnHotKeyRefs: [EventHotKeyRef] = []
     private var hotKeyHandlerRef: EventHandlerRef?
     private var actionByHotKeyID: [UInt32: WindowAction] = [:]
     private var customHotKeyHandlers: [UInt32: () -> Void] = [:]
@@ -27,6 +28,7 @@ final class WindowManager {
     var onCaptureShortcut: (() -> Void)?
     var onCaptureOCRShortcut: (() -> Void)?
     var onCaptureTranslateShortcut: (() -> Void)?
+    var onOpenPreferencesShortcut: (() -> Void)?
 
     private init() {}
 
@@ -47,15 +49,13 @@ final class WindowManager {
             let alert = NSAlert()
             alert.messageText = L("需要授予「辅助功能」权限", "Accessibility Permission Required")
             alert.informativeText = L("""
-            窗口快捷整理需要 macOS 辅助功能权限来调整其他应用窗口的位置与大小。
+            整理其他应用的窗口需要先在系统设置里打开辅助功能权限。
 
-            请在 系统设置 → 隐私与安全性 → 辅助功能 中勾选 \(L10n.brandEnglishName)。
-            提示：如果你刚更新重装过 \(L10n.brandEnglishName) 且开关已显示蓝色开启，请先将开关关闭再重新打开（或选中后点左下角 "-" 移除后重新添加）。
+            请前往「系统设置 → 隐私与安全性 → 辅助功能」，打开「\(L10n.brandName)」开关即可。
             """, """
-            Window management requires macOS Accessibility permission to move and resize other app windows.
+            Arranging windows requires macOS Accessibility permission.
 
-            Enable \(L10n.brandEnglishName) in System Settings → Privacy & Security → Accessibility.
-            Tip: After a local rebuild, toggle the switch off and back on if it already appears enabled.
+            Enable \(L10n.brandName) in System Settings → Privacy & Security → Accessibility.
             """)
             alert.addButton(withTitle: L("打开辅助功能设置", "Open Accessibility Settings"))
             alert.addButton(withTitle: L("稍后再说", "Later"))
@@ -68,6 +68,26 @@ final class WindowManager {
         return false
     }
 
+    // MARK: - Always-On Global Shortcuts（无需辅助功能权限，防止刘海屏找不到菜单栏图标时无法进设置）
+
+    func registerAlwaysOnGlobalShortcuts() {
+        for ref in alwaysOnHotKeyRefs {
+            UnregisterEventHotKey(ref)
+        }
+        alwaysOnHotKeyRefs.removeAll()
+        installEventHandlerIfNeeded()
+
+        let sig: OSType = 0x4D53504B // 'MSPK'
+        // 201: ⌃⌥, 全局打开设置窗口
+        let hotKeyID = EventHotKeyID(signature: sig, id: 201)
+        var ref: EventHotKeyRef?
+        if RegisterEventHotKey(UInt32(kVK_ANSI_Comma), UInt32(controlKey | optionKey), hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr,
+           let unwrapped = ref {
+            alwaysOnHotKeyRefs.append(unwrapped)
+            customHotKeyHandlers[201] = { WindowManager.shared.onOpenPreferencesShortcut?() }
+        }
+    }
+
     // MARK: - Independent Capture Global Hotkey (无需辅助功能权限，默认开启 ⌥S)
 
     func applyCaptureShortcut(_ preset: CaptureShortcutPreset) {
@@ -75,7 +95,9 @@ final class WindowManager {
             UnregisterEventHotKey(ref)
         }
         captureHotKeyRefs.removeAll()
-        customHotKeyHandlers.removeAll()
+        customHotKeyHandlers.removeValue(forKey: 101)
+        customHotKeyHandlers.removeValue(forKey: 102)
+        customHotKeyHandlers.removeValue(forKey: 103)
 
         guard preset != .disabled else { return }
         installEventHandlerIfNeeded()

@@ -8,6 +8,10 @@ extension AppDelegate {
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
+        let appPrefsItem = NSMenuItem(title: L("设置…", "Settings…"), action: #selector(openPreferencesWindow), keyEquivalent: ",")
+        appPrefsItem.target = self
+        appMenu.addItem(appPrefsItem)
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: L("退出 \(L10n.brandName)", "Quit \(L10n.brandName)"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
 
@@ -93,17 +97,15 @@ extension AppDelegate {
         updateBannerItem.isHidden = true
         statusMenu.addItem(updateBannerItem)
 
-        // 1. 高频核心直达动作
+        // 1. 高频核心直达动作（第一层精简到 5–7 项，快捷键全部原生右对齐）
         smartCaptureMenuItem.target = self
         smartCaptureMenuItem.image = menuSymbol("camera.viewfinder")
         statusMenu.addItem(smartCaptureMenuItem)
 
-        captureTranslateMenuItem.target = self
-        captureTranslateMenuItem.image = menuSymbol("globe")
-        statusMenu.addItem(captureTranslateMenuItem)
-
         captureOCRMenuItem.target = self
         captureOCRMenuItem.image = menuSymbol("text.viewfinder")
+        captureOCRMenuItem.keyEquivalent = "o"
+        captureOCRMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(captureOCRMenuItem)
 
         windowRootItem.image = menuSymbol("rectangle.split.2x1")
@@ -122,56 +124,16 @@ extension AppDelegate {
 
         statusMenu.addItem(.separator())
 
-        // 2. 配置与 AI 引擎
+        // 2. AI 状态（仅开启就绪时显示）、设置、关于与退出
         aiEngineMenuItem.target = self
         aiEngineMenuItem.image = menuSymbol("sparkles")
         statusMenu.addItem(aiEngineMenuItem)
 
         prefsMenuItem.target = self
         prefsMenuItem.image = menuSymbol("gearshape")
+        prefsMenuItem.keyEquivalent = ","
+        prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
-
-        // 3. 低频运维与工具统一收纳至二级菜单
-        toolsMaintMenu.removeAllItems()
-        extStateItem.isEnabled = false
-        toolsMaintMenu.addItem(extStateItem)
-        toolsCountItem.isEnabled = false
-        toolsMaintMenu.addItem(toolsCountItem)
-        toolsMaintMenu.addItem(.separator())
-
-        enableExtMenuItem.target = self
-        toolsMaintMenu.addItem(enableExtMenuItem)
-        openExtSettingsMenuItem.target = self
-        toolsMaintMenu.addItem(openExtSettingsMenuItem)
-        toolsMaintMenu.addItem(.separator())
-
-        defaultTerminalRootItem.submenu = defaultTerminalMenu
-        toolsMaintMenu.addItem(defaultTerminalRootItem)
-        addCustomMenuItem.target = self
-        toolsMaintMenu.addItem(addCustomMenuItem)
-        removeCustomRootItem.submenu = removeCustomMenu
-        removeCustomRootItem.isHidden = true
-        toolsMaintMenu.addItem(removeCustomRootItem)
-        refreshToolsMenuItem.target = self
-        toolsMaintMenu.addItem(refreshToolsMenuItem)
-        toolsMaintMenu.addItem(.separator())
-
-        templatesMenuItem.target = self
-        toolsMaintMenu.addItem(templatesMenuItem)
-        loginItemMenuItem.target = self
-        loginItemMenuItem.state = isLaunchAtLoginEnabled() ? .on : .off
-        toolsMaintMenu.addItem(loginItemMenuItem)
-
-        toolsMaintRootItem.image = menuSymbol("wrench.and.screwdriver")
-        toolsMaintRootItem.submenu = toolsMaintMenu
-        statusMenu.addItem(toolsMaintRootItem)
-
-        statusMenu.addItem(.separator())
-
-        // 4. 更新、帮助与退出
-        checkUpdateMenuItem.target = self
-        checkUpdateMenuItem.image = menuSymbol("arrow.triangle.2.circlepath")
-        statusMenu.addItem(checkUpdateMenuItem)
 
         helpMenuItem.target = self
         helpMenuItem.image = menuSymbol("info.circle")
@@ -179,6 +141,8 @@ extension AppDelegate {
 
         quitMenuItem.target = self
         quitMenuItem.image = menuSymbol("xmark.square")
+        quitMenuItem.keyEquivalent = "q"
+        quitMenuItem.keyEquivalentModifierMask = [.command]
         statusMenu.addItem(quitMenuItem)
 
         refreshLocalizedStaticMenuTitles()
@@ -191,72 +155,63 @@ extension AppDelegate {
 
     func refreshLocalizedStaticMenuTitles() {
         statusItem?.button?.toolTip = L(
-            "\(L10n.brandFullName) — AI 时代的 macOS 效率伴侣",
-            "\(L10n.brandFullName) — Native macOS Finder & Desktop Companion"
+            "\(L10n.brandFullName) — macOS 访达右键与桌面效率伴侣",
+            "\(L10n.brandFullName) — macOS Finder & Desktop Companion"
         )
-        prefsMenuItem.title = L("偏好设置…", "Preferences…")
-        toolsMaintRootItem.title = L("维护与工具", "Maintenance & Tools")
-        toolsMaintMenu.title = toolsMaintRootItem.title
-        enableExtMenuItem.title = L("一键启用 Finder 扩展", "Enable Finder Extension")
-        openExtSettingsMenuItem.title = L("打开「系统设置 → 扩展」…", "Open System Settings → Extensions…")
-        windowRootItem.title = L("窗口快捷整理", "Arrange Windows")
+        prefsMenuItem.title = L("设置…", "Settings…")
+        windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
-        toggleHiddenFilesMenuItem.title = L("显示隐藏文件（. 开头）", "Show Hidden Files (Dotfiles)")
-        windowHotkeysToggleItem.title = L("启用全局窗口快捷键 (⌃⌥…)", "Enable Global Window Hotkeys (⌃⌥…)")
-        defaultTerminalRootItem.title = L("默认终端（用于 AI CLI）", "Default Terminal (for AI CLI)")
-        defaultTerminalMenu.title = defaultTerminalRootItem.title
-        addCustomMenuItem.title = L("添加自定义终端 / 应用…", "Add Custom Terminal / App…")
-        removeCustomRootItem.title = L("移除自定义应用", "Remove Custom App")
-        removeCustomMenu.title = removeCustomRootItem.title
-        refreshToolsMenuItem.title = L("刷新已安装开发工具", "Refresh Installed Dev Tools")
-        templatesMenuItem.title = L("打开自定义模板文件夹…", "Open Custom Templates Folder…")
-        loginItemMenuItem.title = L("开机自动启动", "Launch at Login")
-        checkUpdateMenuItem.title = L("检查更新…", "Check for Updates…")
-        helpMenuItem.title = L("关于与使用说明", "About & Help")
+        toggleHiddenFilesMenuItem.title = L("显示隐藏文件", "Show Hidden Files")
+        windowHotkeysToggleItem.title = L("启用全局窗口快捷键", "Enable Global Window Hotkeys")
+        helpMenuItem.title = L("关于\(L10n.brandName)", "About \(L10n.brandName)")
         quitMenuItem.title = L("退出 \(L10n.brandName)", "Quit \(L10n.brandName)")
         if let info = availableUpdate {
-            updateBannerItem.title = L("🎉 发现新版本 v\(info.version) — 点击下载", "🎉 New Version v\(info.version) Available — Download")
+            updateBannerItem.title = L("发现新版本 v\(info.version)…", "Update Available: v\(info.version)…")
         }
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         refreshLocalizedStaticMenuTitles()
         refreshExtensionState()
-        let tools = ExternalToolManager.loadCachedTools()
-        updateToolMenuSummary(tools)
         refreshCaptureTitles()
         setupWindowSubmenu()
         refreshAIEngineMenuTitle()
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
         windowHotkeysToggleItem.state = WindowManager.shared.hotkeysEnabled ? .on : .off
-        loginItemMenuItem.state = isLaunchAtLoginEnabled() ? .on : .off
     }
 
     func refreshAIEngineMenuTitle() {
         let cfg = ExternalToolManager.loadPreferences().effectiveAIConfig
         if cfg.isReady {
-            let shortName = cfg.activeDisplayName
-                .components(separatedBy: " (")
-                .first?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? cfg.activeDisplayName
-            aiEngineMenuItem.title = L(
-                "AI 引擎：\(shortName)…",
-                "AI Engine: \(shortName)…"
-            )
+            aiEngineMenuItem.title = L("AI 已开启", "AI Enabled")
+            aiEngineMenuItem.isHidden = false
         } else {
-            aiEngineMenuItem.title = L(
-                "AI 引擎设置…",
-                "AI Engine Settings…"
-            )
+            aiEngineMenuItem.isHidden = true
         }
     }
 
     func refreshCaptureTitles() {
-        let badge = ExternalToolManager.loadPreferences().effectiveCaptureShortcut.shortBadge
-        let baseSmart = L("智能截图", "Smart Screenshot")
-        smartCaptureMenuItem.title = badge.isEmpty ? baseSmart : "\(baseSmart)    \(badge)"
-        captureTranslateMenuItem.title = L("原位划区翻译    ⌃⌥T", "In-Place Translate    ⌃⌥T")
-        captureOCRMenuItem.title = L("识别图片文字    ⌃⌥O", "Extract Text    ⌃⌥O")
+        smartCaptureMenuItem.title = L("智能截图", "Smart Screenshot")
+        let preset = ExternalToolManager.loadPreferences().effectiveCaptureShortcut
+        switch preset {
+        case .optionS:
+            smartCaptureMenuItem.keyEquivalent = "s"
+            smartCaptureMenuItem.keyEquivalentModifierMask = [.option]
+        case .ctrlOptionS:
+            smartCaptureMenuItem.keyEquivalent = "s"
+            smartCaptureMenuItem.keyEquivalentModifierMask = [.control, .option]
+        case .shiftCmd2:
+            smartCaptureMenuItem.keyEquivalent = "2"
+            smartCaptureMenuItem.keyEquivalentModifierMask = [.shift, .command]
+        case .disabled:
+            smartCaptureMenuItem.keyEquivalent = ""
+            smartCaptureMenuItem.keyEquivalentModifierMask = []
+        }
+
+        captureOCRMenuItem.title = L("识别图片文字", "Extract Text from Image")
+        captureOCRMenuItem.keyEquivalent = "o"
+        captureOCRMenuItem.keyEquivalentModifierMask = [.control, .option]
+
         if AIRenameUndoManager.shared.hasUndoableBatch {
             let cnt = AIRenameUndoManager.shared.lastBatchCount
             undoLastRenameMenuItem.title = L("撤销上次 AI 重命名 (\(cnt) 项)", "Undo Last AI Rename (\(cnt))")
@@ -417,43 +372,42 @@ extension AppDelegate {
     func setupWindowSubmenu() {
         windowMenu.removeAllItems()
 
-        func addActionItem(_ action: WindowAction) {
+        func makeActionItem(_ action: WindowAction) -> NSMenuItem {
             let item = NSMenuItem(
-                title: "\(action.title)    \(action.shortcutHint)",
+                title: action.title,
                 action: #selector(performWindowActionFromMenu(_:)),
-                keyEquivalent: ""
+                keyEquivalent: action.menuKeyEquivalent
             )
+            item.keyEquivalentModifierMask = [.control, .option]
             item.target = self
             item.representedObject = action.rawValue
-            windowMenu.addItem(item)
+            return item
         }
 
-        // 1. 多应用一键分屏（智能整理桌面置顶）
-        addActionItem(.arrangeAutoTile)
-        addActionItem(.arrangeTwoLeftRight)
-        addActionItem(.arrangeTwoTopBottom)
-        addActionItem(.undoLastArrange)
+        // 1. 第一层只放常用 4 项
+        windowMenu.addItem(makeActionItem(.arrangeAutoTile))
+        windowMenu.addItem(makeActionItem(.arrangeTwoLeftRight))
+        windowMenu.addItem(makeActionItem(.arrangeTwoTopBottom))
+        windowMenu.addItem(makeActionItem(.undoLastArrange))
 
         windowMenu.addItem(.separator())
 
-        // 2. 当前窗口精准分屏
-        addActionItem(.leftHalf)
-        addActionItem(.rightHalf)
-        addActionItem(.topHalf)
-        addActionItem(.bottomHalf)
-        addActionItem(.maximize)
-        addActionItem(.center)
-        addActionItem(.leftTwoThirds)
-        addActionItem(.rightOneThird)
-
-        windowMenu.addItem(.separator())
-
-        // 3. 四分屏与多屏切换
-        addActionItem(.topLeft)
-        addActionItem(.topRight)
-        addActionItem(.bottomLeft)
-        addActionItem(.bottomRight)
-        addActionItem(.nextScreen)
+        // 2. 单窗口方向收进第二层子菜单
+        let singleMenu = NSMenu(title: L("单窗口位置", "Single Window"))
+        for act: WindowAction in [.leftHalf, .rightHalf, .topHalf, .bottomHalf] {
+            singleMenu.addItem(makeActionItem(act))
+        }
+        singleMenu.addItem(.separator())
+        for act: WindowAction in [.maximize, .center, .leftTwoThirds, .rightOneThird] {
+            singleMenu.addItem(makeActionItem(act))
+        }
+        singleMenu.addItem(.separator())
+        for act: WindowAction in [.topLeft, .topRight, .bottomLeft, .bottomRight, .nextScreen] {
+            singleMenu.addItem(makeActionItem(act))
+        }
+        let singleRoot = NSMenuItem(title: L("单窗口位置", "Single Window"), action: nil, keyEquivalent: "")
+        singleRoot.submenu = singleMenu
+        windowMenu.addItem(singleRoot)
 
         windowMenu.addItem(.separator())
 
@@ -490,36 +444,7 @@ extension AppDelegate {
     }
 
     func updateToolMenuSummary(_ tools: [ExternalTool]) {
-        let preferred = ExternalToolManager.resolvePreferredTerminal(from: tools)
-        toolsCountItem.title = L(
-            "已识别工具：\(tools.count) 个（默认终端：\(preferred?.name ?? "Terminal")）",
-            "Detected Tools: \(tools.count) (Default: \(preferred?.name ?? "Terminal"))"
-        )
-
-        defaultTerminalMenu.removeAllItems()
-        let terminals = tools.filter { $0.category == .terminal }
-        for term in terminals {
-            let item = NSMenuItem(title: term.name, action: #selector(selectPreferredTerminal(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = term.id
-            item.state = (term.id == preferred?.id) ? .on : .off
-            defaultTerminalMenu.addItem(item)
-        }
-
-        let prefs = ExternalToolManager.loadPreferences()
-        removeCustomMenu.removeAllItems()
-        removeCustomRootItem.isHidden = prefs.customApps.isEmpty
-        for entry in prefs.customApps {
-            let role = entry.category == .terminal ? L("终端", "Terminal") : L("应用", "App")
-            let item = NSMenuItem(
-                title: L("移除 \(entry.name)（\(role)）", "Remove \(entry.name) (\(role))"),
-                action: #selector(removeCustomAppAction(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = entry.id
-            removeCustomMenu.addItem(item)
-        }
+        preferencesController?.reloadData()
     }
 
     @objc func selectPreferredTerminal(_ sender: NSMenuItem) {

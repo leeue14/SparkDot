@@ -17,30 +17,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     var availableUpdate: ReleaseUpdateInfo?
     let updateBannerItem = NSMenuItem(title: "", action: #selector(openAvailableUpdateAction), keyEquivalent: "")
     let smartCaptureMenuItem = NSMenuItem(title: "", action: #selector(captureToClipboardAction), keyEquivalent: "")
-    let captureTranslateMenuItem = NSMenuItem(title: "", action: #selector(captureAndTranslateAction), keyEquivalent: "")
     let captureOCRMenuItem = NSMenuItem(title: "", action: #selector(captureAndOCRAction), keyEquivalent: "")
     let undoLastRenameMenuItem = NSMenuItem(title: "", action: #selector(undoLastAIRenameAction), keyEquivalent: "")
     let prefsMenuItem = NSMenuItem(title: "", action: #selector(openPreferencesWindow), keyEquivalent: ",")
     let aiEngineMenuItem = NSMenuItem(title: "", action: #selector(openAIEnginePreferences), keyEquivalent: "")
-    let toolsMaintMenu = NSMenu(title: "")
-    let toolsMaintRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let extStateItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let toolsCountItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let enableExtMenuItem = NSMenuItem(title: "", action: #selector(enableFinderExtensionAction), keyEquivalent: "")
-    let openExtSettingsMenuItem = NSMenuItem(title: "", action: #selector(openExtensionsSettings), keyEquivalent: "")
-    let defaultTerminalMenu = NSMenu(title: "")
-    let defaultTerminalRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let addCustomMenuItem = NSMenuItem(title: "", action: #selector(addCustomAppAction), keyEquivalent: "")
-    let refreshToolsMenuItem = NSMenuItem(title: "", action: #selector(refreshToolsAction), keyEquivalent: "")
-    let templatesMenuItem = NSMenuItem(title: "", action: #selector(openTemplatesFolder), keyEquivalent: "")
     let windowMenu = NSMenu(title: "")
     let windowRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toggleHiddenFilesMenuItem = NSMenuItem(title: "", action: #selector(toggleHiddenFilesAction), keyEquivalent: "")
     let windowHotkeysToggleItem = NSMenuItem(title: "", action: #selector(toggleWindowHotkeysAction), keyEquivalent: "")
-    let removeCustomMenu = NSMenu(title: "")
-    let removeCustomRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let loginItemMenuItem = NSMenuItem(title: "", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-    let checkUpdateMenuItem = NSMenuItem(title: "", action: #selector(checkUpdatesManuallyAction), keyEquivalent: "")
     let helpMenuItem = NSMenuItem(title: "", action: #selector(showAboutAndHelpAlert), keyEquivalent: "")
     let quitMenuItem = NSMenuItem(title: "", action: #selector(quitAppAction), keyEquivalent: "q")
 
@@ -77,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             self?.presentExtensionDisabledGuideIfNeeded()
         }
 
-        // 绑定全局截图热键回调（独立默认开启 ⌥S，不依赖辅助功能权限）
+        // 绑定全局截图与设置热键回调（不依赖辅助功能权限）
         WindowManager.shared.onCaptureShortcut = { [weak self] in
             self?.captureToClipboardAction()
         }
@@ -87,6 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         WindowManager.shared.onCaptureTranslateShortcut = { [weak self] in
             self?.captureAndTranslateAction()
         }
+        WindowManager.shared.onOpenPreferencesShortcut = { [weak self] in
+            self?.openPreferencesWindow()
+        }
+        WindowManager.shared.registerAlwaysOnGlobalShortcuts()
 
         let prefs = ExternalToolManager.loadPreferences()
         WindowManager.shared.applyCaptureShortcut(prefs.effectiveCaptureShortcut)

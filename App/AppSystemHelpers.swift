@@ -3,10 +3,8 @@ import FinderSync
 
 extension AppDelegate {
     func refreshExtensionState() {
-        let enabled = isFinderExtensionEnabled()
-        extStateItem.title = enabled
-            ? L("● Finder 扩展：已启用", "● Finder Extension: Enabled")
-            : L("○ Finder 扩展：未启用", "○ Finder Extension: Disabled")
+        _ = isFinderExtensionEnabled()
+        preferencesController?.reloadData()
     }
 
     func isFinderExtensionEnabled() -> Bool {
@@ -469,7 +467,7 @@ extension AppDelegate {
             }
             ToastHUD.shared.show(message: L("已开启开机自动启动", "Launch at Login Enabled"))
         }
-        loginItemMenuItem.state = isLaunchAtLoginEnabled() ? .on : .off
+        preferencesController?.reloadData()
     }
 
     func runShell(_ path: String, arguments: [String]) -> String {

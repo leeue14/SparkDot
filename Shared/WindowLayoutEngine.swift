@@ -35,8 +35,8 @@ enum WindowAction: String, CaseIterable {
         case .maximize:            return L("铺满屏幕", "Fill Screen")
         case .center:              return L("舒适居中", "Center Window")
         case .nextScreen:          return L("移至下一显示器", "Move to Next Display")
-        case .arrangeTwoLeftRight: return L("双应用一键左右分屏", "Split Two Left / Right")
-        case .arrangeTwoTopBottom: return L("双应用一键上下分屏", "Split Two Top / Bottom")
+        case .arrangeTwoLeftRight: return L("双应用左右分屏", "Split Two Left / Right")
+        case .arrangeTwoTopBottom: return L("双应用上下分屏", "Split Two Top / Bottom")
         case .arrangeAutoTile:     return L("智能整理窗口", "Smart Arrange Windows")
         case .undoLastArrange:     return L("撤销上次整理", "Undo Last Arrange")
         }
@@ -61,6 +61,29 @@ enum WindowAction: String, CaseIterable {
         case .arrangeTwoTopBottom: return "⌃⌥V"
         case .arrangeAutoTile:     return "⌃⌥A"
         case .undoLastArrange:     return "⌃⌥Z"
+        }
+    }
+
+    /// 供 NSMenuItem.keyEquivalent 使用的原生键位字符（配合 [.control, .option] 由系统靠右对齐绘制）
+    var menuKeyEquivalent: String {
+        switch self {
+        case .leftHalf:            return "\u{F702}"
+        case .rightHalf:           return "\u{F703}"
+        case .topHalf:             return "\u{F700}"
+        case .bottomHalf:          return "\u{F701}"
+        case .topLeft:             return "1"
+        case .topRight:            return "2"
+        case .bottomLeft:          return "3"
+        case .bottomRight:         return "4"
+        case .leftTwoThirds:       return "["
+        case .rightOneThird:       return "]"
+        case .maximize:            return "\r"
+        case .center:              return "c"
+        case .nextScreen:          return "n"
+        case .arrangeTwoLeftRight: return "h"
+        case .arrangeTwoTopBottom: return "v"
+        case .arrangeAutoTile:     return "a"
+        case .undoLastArrange:     return "z"
         }
     }
 }
