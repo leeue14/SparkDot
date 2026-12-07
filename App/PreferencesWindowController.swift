@@ -103,47 +103,80 @@ final class PreferencesViewModel: ObservableObject {
     @Published var aiVisionEnabled: Bool = true
     @Published var aiLocalCLI: LocalAICLIProvider = .agy
     @Published var aiLocalCLIPath: String? = nil
+    @Published var installedLocalCLIPaths: [LocalAICLIProvider: String] = [:]
     @Published var aiTesting: Bool = false
     @Published var aiTestResultSuccess: Bool? = nil
     @Published var aiTestResultMessage: String = ""
 
     private var isReloading = false
 
+    private func notifySettingsChangedAsync() {
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.preferencesDidChangeSettings()
+        }
+    }
+
+    private func refreshInstalledLocalCLIPaths() {
+        var map: [LocalAICLIProvider: String] = [:]
+        for cli in LocalAICLIProvider.allCases {
+            if let path = ExternalToolManager.resolveLocalAICLIPath(for: cli) {
+                map[cli] = path
+            }
+        }
+        if installedLocalCLIPaths != map {
+            installedLocalCLIPaths = map
+        }
+    }
+
     func reload() {
         isReloading = true
         defer {
             isReloading = false
-            revision &+= 1
         }
 
         let prefs = ExternalToolManager.loadPreferences()
         let tools = ExternalToolManager.loadCachedTools()
 
-        finderExtensionEnabled = delegate?.preferencesIsFinderExtensionEnabled() ?? false
-        accessibilityEnabled = WindowManager.hasAccessibilityPermission
-        appLanguage = prefs.effectiveAppLanguage
-        launchAtLogin = delegate?.preferencesIsLaunchAtLoginEnabled() ?? false
-        autoCheckUpdates = prefs.effectiveAutoCheckUpdates
-        autoCopyOCR = prefs.effectiveAutoCopyOCRResult
-        captureShortcut = prefs.effectiveCaptureShortcut
+        let nextExt = delegate?.preferencesIsFinderExtensionEnabled() ?? false
+        if finderExtensionEnabled != nextExt { finderExtensionEnabled = nextExt }
+        let nextAx = WindowManager.hasAccessibilityPermission
+        if accessibilityEnabled != nextAx { accessibilityEnabled = nextAx }
+        let nextLang = prefs.effectiveAppLanguage
+        if appLanguage != nextLang { appLanguage = nextLang }
+        let nextLogin = delegate?.preferencesIsLaunchAtLoginEnabled() ?? false
+        if launchAtLogin != nextLogin { launchAtLogin = nextLogin }
+        let nextAutoUpd = prefs.effectiveAutoCheckUpdates
+        if autoCheckUpdates != nextAutoUpd { autoCheckUpdates = nextAutoUpd }
+        let nextAutoCopy = prefs.effectiveAutoCopyOCRResult
+        if autoCopyOCR != nextAutoCopy { autoCopyOCR = nextAutoCopy }
+        let nextCap = prefs.effectiveCaptureShortcut
+        if captureShortcut != nextCap { captureShortcut = nextCap }
 
-        menuVisibility = prefs.effectiveMenuVisibility
-        showIWorkTemplates = prefs.effectiveShowIWorkTemplates
+        let nextVis = prefs.effectiveMenuVisibility
+        if menuVisibility != nextVis { menuVisibility = nextVis }
+        let nextIWork = prefs.effectiveShowIWorkTemplates
+        if showIWorkTemplates != nextIWork { showIWorkTemplates = nextIWork }
 
-        detectedTools = tools
-        preferredTerminalID = ExternalToolManager.resolvePreferredTerminal(from: tools, prefs: prefs)?.id ?? ""
+        if detectedTools != tools { detectedTools = tools }
+        let nextPrefTerm = ExternalToolManager.resolvePreferredTerminal(from: tools, prefs: prefs)?.id ?? ""
+        if preferredTerminalID != nextPrefTerm { preferredTerminalID = nextPrefTerm }
+
+        let nextOpenWith: Set<String>
         if let explicit = prefs.enabledOpenWithToolIDs {
             // 只算本机还装着的软件，卸掉的不占 5 个名额
             let installed = Set(tools.map(\.id))
-            selectedOpenWithIDs = Set(explicit.filter { installed.contains($0) }.prefix(ExternalToolManager.maxOpenWithMenuTools))
+            nextOpenWith = Set(explicit.filter { installed.contains($0) }.prefix(ExternalToolManager.maxOpenWithMenuTools))
         } else {
-            selectedOpenWithIDs = Set(ExternalToolManager.defaultSelectedOpenWithToolIDs(from: tools, preferences: prefs))
+            nextOpenWith = Set(ExternalToolManager.defaultSelectedOpenWithToolIDs(from: tools, preferences: prefs))
         }
-        customApps = prefs.customApps
-        openWithLimitWarning = false
+        if selectedOpenWithIDs != nextOpenWith { selectedOpenWithIDs = nextOpenWith }
+        if customApps != prefs.customApps { customApps = prefs.customApps }
+        if openWithLimitWarning { openWithLimitWarning = false }
 
-        windowHotkeysEnabled = WindowManager.shared.hotkeysEnabled
-        windowGap = prefs.effectiveWindowGap
+        let nextHotkeys = WindowManager.shared.hotkeysEnabled
+        if windowHotkeysEnabled != nextHotkeys { windowHotkeysEnabled = nextHotkeys }
+        let nextGap = prefs.effectiveWindowGap
+        if windowGap != nextGap { windowGap = nextGap }
 
         var cfg = prefs.effectiveAIConfig
         let savedKey = AISecretStore.loadAPIKey() ?? ""
@@ -154,7 +187,9 @@ final class PreferencesViewModel: ObservableObject {
             updated.aiConfig = cfg
             ExternalToolManager.savePreferences(updated)
         }
-        let detectedCLI = ExternalToolManager.resolveLocalAICLIPath(for: cfg.localCLI)
+
+        refreshInstalledLocalCLIPaths()
+        let detectedCLI = installedLocalCLIPaths[cfg.localCLI]
         if let p = detectedCLI, cfg.localCLIPath != p {
             cfg.localCLIPath = p
             var updated = ExternalToolManager.loadPreferences()
@@ -162,32 +197,33 @@ final class PreferencesViewModel: ObservableObject {
             ExternalToolManager.savePreferences(updated)
         }
 
-        aiEnabled = cfg.enabled
-        aiMode = cfg.mode
-        aiPreset = cfg.preset
-        aiBaseURL = cfg.baseURL
-        aiModel = cfg.model
-        aiAPIKey = savedKey
-        aiVisionEnabled = cfg.visionEnabled
-        aiLocalCLI = cfg.localCLI
-        aiLocalCLIPath = detectedCLI
+        if aiEnabled != cfg.enabled { aiEnabled = cfg.enabled }
+        if aiMode != cfg.mode { aiMode = cfg.mode }
+        if aiPreset != cfg.preset { aiPreset = cfg.preset }
+        if aiBaseURL != cfg.baseURL { aiBaseURL = cfg.baseURL }
+        if aiModel != cfg.model { aiModel = cfg.model }
+        if aiAPIKey != savedKey { aiAPIKey = savedKey }
+        if aiVisionEnabled != cfg.visionEnabled { aiVisionEnabled = cfg.visionEnabled }
+        if aiLocalCLI != cfg.localCLI { aiLocalCLI = cfg.localCLI }
+        if aiLocalCLIPath != detectedCLI { aiLocalCLIPath = detectedCLI }
         if !aiTesting {
-            aiTestResultSuccess = nil
-            aiTestResultMessage = ""
+            if aiTestResultSuccess != nil { aiTestResultSuccess = nil }
+            if !aiTestResultMessage.isEmpty { aiTestResultMessage = "" }
         }
     }
 
     // MARK: - General Mutations
 
     func setLanguage(_ chosen: AppLanguage) {
-        guard !isReloading else { return }
+        guard !isReloading, appLanguage != chosen else { return }
         appLanguage = chosen
         var prefs = ExternalToolManager.loadPreferences()
         prefs.appLanguage = chosen
         ExternalToolManager.savePreferences(prefs)
-        revision &+= 1
-        onLanguageChange?()
-        delegate?.preferencesDidChangeSettings()
+        DispatchQueue.main.async { [weak self] in
+            self?.onLanguageChange?()
+            self?.delegate?.preferencesDidChangeSettings()
+        }
         ToastHUD.shared.show(
             message: L("语言已切换为 \(chosen.displayTitle)", "Language set to \(chosen.displayTitle)"),
             symbol: "globe",
@@ -227,7 +263,7 @@ final class PreferencesViewModel: ObservableObject {
         prefs.captureShortcut = preset
         ExternalToolManager.savePreferences(prefs)
         WindowManager.shared.applyCaptureShortcut(preset)
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
         ToastHUD.shared.show(
             message: preset == .disabled
                 ? L("已关闭截图快捷键", "Screenshot shortcut disabled")
@@ -260,7 +296,7 @@ final class PreferencesViewModel: ObservableObject {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.menuVisibility = vis
         ExternalToolManager.savePreferences(prefs)
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
     }
 
     func setShowIWorkTemplates(_ enabled: Bool) {
@@ -269,7 +305,7 @@ final class PreferencesViewModel: ObservableObject {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.showIWorkTemplates = enabled
         ExternalToolManager.savePreferences(prefs)
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
     }
 
     // MARK: - Tools & Apps Mutations
@@ -310,7 +346,7 @@ final class PreferencesViewModel: ObservableObject {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.enabledOpenWithToolIDs = ordered
         ExternalToolManager.savePreferences(prefs)
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
     }
 
     func refreshTools() {
@@ -353,7 +389,7 @@ final class PreferencesViewModel: ObservableObject {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.windowHotkeysEnabled = enabled
         ExternalToolManager.savePreferences(prefs)
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             self?.accessibilityEnabled = WindowManager.hasAccessibilityPermission
         }
@@ -418,7 +454,7 @@ final class PreferencesViewModel: ObservableObject {
         } else {
             AgyWarmSession.shared.shutdown()
         }
-        delegate?.preferencesDidChangeSettings()
+        notifySettingsChangedAsync()
 
         if showToast {
             if !saveKeyOK {
@@ -449,20 +485,23 @@ final class PreferencesViewModel: ObservableObject {
     }
 
     func setAIMode(_ mode: AIEngineMode) {
-        guard !isReloading else { return }
+        guard !isReloading, aiMode != mode else { return }
         _ = persistAIConfig(showToast: false)
         aiMode = mode
         if mode == .localCLI {
-            aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+            refreshInstalledLocalCLIPaths()
+            aiLocalCLIPath = installedLocalCLIPaths[aiLocalCLI]
         }
         aiTestResultSuccess = nil
         aiTestResultMessage = ""
         _ = persistAIConfig(showToast: false)
-        onLayoutChange?()
+        DispatchQueue.main.async { [weak self] in
+            self?.onLayoutChange?()
+        }
     }
 
     func setAIPreset(_ preset: AIProviderPreset) {
-        guard !isReloading else { return }
+        guard !isReloading, aiPreset != preset else { return }
         aiPreset = preset
         if !preset.defaultBaseURL.isEmpty {
             aiBaseURL = preset.defaultBaseURL
@@ -472,22 +511,26 @@ final class PreferencesViewModel: ObservableObject {
     }
 
     func setAIVisionEnabled(_ enabled: Bool) {
-        guard !isReloading else { return }
+        guard !isReloading, aiVisionEnabled != enabled else { return }
         aiVisionEnabled = enabled
         _ = persistAIConfig(showToast: false)
     }
 
     func setAILocalCLI(_ cli: LocalAICLIProvider) {
-        guard !isReloading else { return }
+        guard !isReloading, aiLocalCLI != cli else { return }
         aiLocalCLI = cli
-        aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: cli)
+        aiLocalCLIPath = installedLocalCLIPaths[cli] ?? ExternalToolManager.resolveLocalAICLIPath(for: cli)
+        if let p = aiLocalCLIPath {
+            installedLocalCLIPaths[cli] = p
+        }
         aiTestResultSuccess = nil
         aiTestResultMessage = ""
         _ = persistAIConfig(showToast: false)
     }
 
     func redetectLocalCLI() {
-        aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+        refreshInstalledLocalCLIPaths()
+        aiLocalCLIPath = installedLocalCLIPaths[aiLocalCLI]
         _ = persistAIConfig(showToast: false)
     }
 
@@ -610,9 +653,17 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         window?.makeKeyAndOrderFront(nil)
     }
 
+    private var reloadScheduled = false
+
     func reloadData() {
-        viewModel.reload()
-        refreshToolbarTitles()
+        guard !reloadScheduled else { return }
+        reloadScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.reloadScheduled = false
+            self.viewModel.reload()
+            self.refreshToolbarTitles()
+        }
     }
 
     private func selectTab(_ tab: PreferencesTab, animated: Bool) {
@@ -770,7 +821,7 @@ private struct GeneralSettingsTab: View {
             Section(L("基本偏好", "Preferences")) {
                 Picker(L("界面语言", "Language"), selection: Binding(
                     get: { vm.appLanguage },
-                    set: { vm.setLanguage($0) }
+                    set: { val in DispatchQueue.main.async { vm.setLanguage(val) } }
                 )) {
                     ForEach(AppLanguage.allCases, id: \.self) { lang in
                         Text(lang.displayTitle).tag(lang)
@@ -785,7 +836,7 @@ private struct GeneralSettingsTab: View {
 
                 Picker(L("智能截图快捷键", "Screenshot Shortcut"), selection: Binding(
                     get: { vm.captureShortcut },
-                    set: { vm.setCaptureShortcut($0) }
+                    set: { val in DispatchQueue.main.async { vm.setCaptureShortcut(val) } }
                 )) {
                     ForEach(CaptureShortcutPreset.allCases, id: \.self) { preset in
                         Text(preset.displayTitle).tag(preset)
@@ -988,7 +1039,7 @@ private struct ToolsSettingsTab: View {
                 } else {
                     Picker(L("用于启动 AI 命令行", "Used for AI CLIs"), selection: Binding(
                         get: { vm.preferredTerminalID },
-                        set: { vm.setPreferredTerminal($0) }
+                        set: { val in DispatchQueue.main.async { vm.setPreferredTerminal(val) } }
                     )) {
                         ForEach(terminals, id: \.id) { term in
                             Text(term.name).tag(term.id)
@@ -1233,7 +1284,7 @@ private struct AISettingsTab: View {
 
                 Picker(L("接入方式", "Mode"), selection: Binding(
                     get: { vm.aiMode },
-                    set: { vm.setAIMode($0) }
+                    set: { val in DispatchQueue.main.async { vm.setAIMode(val) } }
                 )) {
                     Text(L("自己填 API Key", "Your Own API Key")).tag(AIEngineMode.api)
                     Text(L("本机命令行（免 Key）", "Local CLI (No Key)")).tag(AIEngineMode.localCLI)
@@ -1245,7 +1296,7 @@ private struct AISettingsTab: View {
                 Section(L("API 设置", "API Settings")) {
                     Picker(L("服务商", "Provider"), selection: Binding(
                         get: { vm.aiPreset },
-                        set: { vm.setAIPreset($0) }
+                        set: { val in DispatchQueue.main.async { vm.setAIPreset(val) } }
                     )) {
                         ForEach(AIProviderPreset.allCases, id: \.self) { preset in
                             Text(preset.displayTitle).tag(preset)
@@ -1305,10 +1356,10 @@ private struct AISettingsTab: View {
                 Section(L("本机命令行", "Local CLI")) {
                     Picker(L("选择工具", "CLI Tool"), selection: Binding(
                         get: { vm.aiLocalCLI },
-                        set: { vm.setAILocalCLI($0) }
+                        set: { val in DispatchQueue.main.async { vm.setAILocalCLI(val) } }
                     )) {
                         ForEach(LocalAICLIProvider.allCases, id: \.self) { cli in
-                            let installed = ExternalToolManager.resolveLocalAICLIPath(for: cli) != nil
+                            let installed = vm.installedLocalCLIPaths[cli] != nil
                             Text(installed ? "\(cli.displayTitle) (\(L("已安装", "Installed")))" : "\(cli.displayTitle) (\(L("未找到", "Not found")))")
                                 .tag(cli)
                         }

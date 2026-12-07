@@ -439,8 +439,10 @@ extension AppDelegate {
         )
     }
 
-    func updateToolMenuSummary(_ tools: [ExternalTool]) {
-        preferencesController?.reloadData()
+    func updateToolMenuSummary(_ tools: [ExternalTool], syncPreferences: Bool = true) {
+        if syncPreferences {
+            preferencesController?.reloadData()
+        }
     }
 
     @objc func selectPreferredTerminal(_ sender: NSMenuItem) {

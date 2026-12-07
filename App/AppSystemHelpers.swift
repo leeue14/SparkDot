@@ -2,9 +2,11 @@ import Cocoa
 import FinderSync
 
 extension AppDelegate {
-    func refreshExtensionState() {
+    func refreshExtensionState(syncPreferences: Bool = true) {
         _ = isFinderExtensionEnabled()
-        preferencesController?.reloadData()
+        if syncPreferences {
+            preferencesController?.reloadData()
+        }
     }
 
     func isFinderExtensionEnabled() -> Bool {
@@ -439,9 +441,9 @@ extension AppDelegate {
     func preferencesDidChangeSettings() {
         setupEditMenu()
         refreshLocalizedStaticMenuTitles()
-        refreshExtensionState()
+        refreshExtensionState(syncPreferences: false)
         let tools = ExternalToolManager.loadCachedTools()
-        updateToolMenuSummary(tools)
+        updateToolMenuSummary(tools, syncPreferences: false)
         refreshCaptureTitles()
         setupWindowSubmenu()
         refreshAIEngineMenuTitle()
@@ -476,7 +478,6 @@ extension AppDelegate {
             }
             ToastHUD.shared.show(message: L("已开启开机自动启动", "Launch at Login Enabled"))
         }
-        preferencesController?.reloadData()
     }
 
     func runShell(_ path: String, arguments: [String]) -> String {
