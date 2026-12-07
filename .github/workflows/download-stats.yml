@@ -1,0 +1,41 @@
+name: Update Download Stats
+
+on:
+  schedule:
+    # 每天北京时间 00:00 (UTC 16:00) 记录一次累计与当日新增下载量
+    - cron: "0 16 * * *"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "download-stats"
+  cancel-in-progress: false
+
+jobs:
+  update-stats:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch release download counts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/update_download_stats.py --output website/stats/downloads.json --only-if-changed
+
+      - name: Commit updated stats
+        run: |
+          if git diff --quiet -- website/stats/downloads.json; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/stats/downloads.json
+          git commit -m "chore(stats): update daily release download counts"
+          git push origin main

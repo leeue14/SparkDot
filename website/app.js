@@ -44,6 +44,7 @@ const i18n = {
     "m.swiftLabel": "纯原生 Swift",
     "m.depLabel": "第三方依赖",
     "m.testLabel": "全量单测护航",
+    "m.downloadsLabel": "累计下载",
     "f1.title": "访达右键全套补强",
     "f1.desc": "复制路径、原生弹窗新建嵌套文件、剪贴板一键存为 .png/.json/.md、切换系统隐藏点文件、真实图标快开 Ghostty / iTerm2 / Cursor / Antigravity。",
     "f2.title": "⌥S 冻结截图 · ⌃⌥T 原位覆译",
@@ -178,6 +179,7 @@ const i18n = {
     "m.swiftLabel": "Native Swift",
     "m.depLabel": "3rd-Party Deps",
     "m.testLabel": "Unit Tests Passing",
+    "m.downloadsLabel": "Total Downloads",
     "f1.title": "Finder Right-Click Essentials",
     "f1.desc": "Copy paths, create nested files, save clipboard as .png/.json/.md, toggle dotfiles, and open folders in Ghostty / iTerm2 / Cursor / Antigravity with real app icons.",
     "f2.title": "⌥S Freeze Capture · ⌃⌥T In-Place Translate",
@@ -305,6 +307,8 @@ const ctxResults = {
   }
 };
 
+let cachedDownloadStats = null;
+
 function applyTheme(theme) {
   currentTheme = theme;
   document.documentElement.setAttribute("data-theme", theme);
@@ -325,6 +329,7 @@ function applyLang(lang) {
     }
   });
   updateTranslateDemoUI();
+  renderDownloadStats(cachedDownloadStats);
 }
 
 function updateTranslateDemoUI() {
@@ -515,6 +520,39 @@ const observer = new IntersectionObserver(
 );
 document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 
+// Download Stats (served from static daily snapshot to avoid API rate limits)
+function renderDownloadStats(stats) {
+  if (!stats || typeof stats.total !== "number") return;
+  const countEl = document.getElementById("totalDownloadsCount");
+  const pillEl = document.getElementById("downloadsMetricPill");
+  if (countEl) {
+    countEl.textContent = stats.total.toLocaleString();
+  }
+  if (pillEl) {
+    const dateStr = (stats.updated_at || "").slice(0, 10);
+    const dmg = typeof stats.dmg_total === "number" ? stats.dmg_total : 0;
+    const zip = typeof stats.zip_total === "number" ? stats.zip_total : 0;
+    const latestTag = stats.latest_version || "";
+    const latestCnt = typeof stats.latest_downloads === "number" ? stats.latest_downloads : 0;
+    pillEl.title =
+      currentLang === "zh"
+        ? `DMG（含 Homebrew）: ${dmg} · ZIP（含应用内更新）: ${zip} · ${latestTag}: ${latestCnt} · 更新于 ${dateStr}`
+        : `DMG (incl. Homebrew): ${dmg} · ZIP (incl. in-app updates): ${zip} · ${latestTag}: ${latestCnt} · Updated ${dateStr}`;
+  }
+}
+
+async function loadDownloadStats() {
+  try {
+    const resp = await fetch("./stats/downloads.json", { cache: "no-cache" });
+    if (!resp.ok) return;
+    cachedDownloadStats = await resp.json();
+    renderDownloadStats(cachedDownloadStats);
+  } catch {
+    // Keep static fallback count silently
+  }
+}
+
 // Initialize
 applyTheme(currentTheme);
 applyLang(currentLang);
+loadDownloadStats();
