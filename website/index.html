@@ -3,17 +3,138 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>闪点 · SparkDot — AI 时代的 macOS 访达右键与桌面效率伴侣</title>
-  <meta name="description" content="纯原生 Swift、仅 ~3 MB、零第三方依赖、源码公开免费使用。集齐访达右键增强、⌥S 原位冻结截图、⌃⌥T 无缝原位覆译、多应用智能平铺与可选 BYOK / 本机 CLI AI 引擎。" />
-  <meta property="og:title" content="闪点 · SparkDot — macOS 访达右键与桌面效率伴侣" />
-  <meta property="og:description" content="纯原生 Swift · ~3 MB · 零遥测 · 源码公开。访达右键增强、原位冻结截图与无缝覆译、防重叠窗口分屏、AI 代码打包。" />
-  <meta property="og:image" content="./assets/features-v120.png" />
+  <title>闪点 · SparkDot — 免费纯原生 macOS 访达右键、冻结截图 OCR、原位翻译与窗口分屏工具</title>
+  <meta name="description" content="闪点（SparkDot）是一款仅 ~3 MB、纯原生 Swift、零第三方依赖、源码公开（PolyForm Shield 1.0.0）的免费 macOS 效率工具。集齐访达右键新建文件与复制路径、⌥S 冻结截图标注与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。" />
+  <meta name="keywords" content="闪点,SparkDot,macOS 访达右键,Finder 右键增强,Finder 新建文件,复制文件路径,macOS 冻结截图,macOS 离线 OCR,原位翻译,macOS 窗口分屏,Homebrew Cask,原生 Swift 工具,iRightMouse 替代,SuperRightClick 替代,Finder context menu macOS,macOS screenshot OCR tool" />
+  <meta name="author" content="Coder Lee (leeue14)" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="theme-color" content="#0d1117" />
+  <link rel="canonical" href="https://leeue14.github.io/SparkDot/" />
+  <link rel="alternate" hreflang="zh-CN" href="https://leeue14.github.io/SparkDot/" />
+  <link rel="alternate" hreflang="en" href="https://leeue14.github.io/SparkDot/" />
+  <link rel="alternate" hreflang="x-default" href="https://leeue14.github.io/SparkDot/" />
+  <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://leeue14.github.io/SparkDot/llms.txt" />
+  <meta property="og:site_name" content="闪点 · SparkDot" />
+  <meta property="og:url" content="https://leeue14.github.io/SparkDot/" />
+  <meta property="og:title" content="闪点 · SparkDot — 免费纯原生 macOS 访达右键、冻结截图 OCR 与原位翻译工具" />
+  <meta property="og:description" content="纯原生 Swift · ~3 MB · 零遥测 · 源码公开免费用。访达右键增强、⌥S 原位冻结截图与离线 OCR、⌃⌥T 无缝原位覆译、防重叠窗口分屏、AI 代码打包。" />
+  <meta property="og:image" content="https://leeue14.github.io/SparkDot/assets/features-v120.png" />
+  <meta property="og:image:alt" content="闪点 · SparkDot macOS 访达右键、冻结截图 OCR、原位覆译与多窗分屏功能总览" />
   <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="闪点 · SparkDot — 免费纯原生 macOS 访达右键与桌面效率伴侣" />
+  <meta name="twitter:description" content="~3 MB 纯原生 Swift · 访达右键增强 · ⌥S 冻结截图与离线 OCR · ⌃⌥T 原位覆译 · 多应用防重叠窗口分屏 · 支持 Homebrew 一行安装。" />
+  <meta name="twitter:image" content="https://leeue14.github.io/SparkDot/assets/features-v120.png" />
   <link rel="icon" type="image/png" href="./assets/AppIcon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://leeue14.github.io/SparkDot/#website",
+        "name": "闪点 · SparkDot",
+        "alternateName": ["SparkDot", "闪点", "MenuSpark"],
+        "url": "https://leeue14.github.io/SparkDot/",
+        "inLanguage": ["zh-CN", "en"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://leeue14.github.io/SparkDot/#app",
+        "name": "闪点 · SparkDot",
+        "alternateName": ["SparkDot", "闪点"],
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Finder Extension, Screenshot OCR, Window Manager",
+        "operatingSystem": "macOS 13.0+",
+        "softwareVersion": "1.3.5",
+        "fileSize": "3MB",
+        "url": "https://leeue14.github.io/SparkDot/",
+        "downloadUrl": "https://github.com/leeue14/SparkDot/releases/latest",
+        "installUrl": "https://github.com/leeue14/homebrew-tap",
+        "releaseNotes": "https://github.com/leeue14/SparkDot/releases/tag/v1.3.5",
+        "screenshot": "https://leeue14.github.io/SparkDot/assets/features-v120.png",
+        "image": "https://leeue14.github.io/SparkDot/assets/AppIcon.png",
+        "license": "https://github.com/leeue14/SparkDot/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Coder Lee (程序员Lee)",
+          "url": "https://github.com/leeue14"
+        },
+        "description": "纯原生 Swift 打造的 ~3 MB macOS 访达右键与桌面效率伴侣，零第三方依赖、本地优先零遥测、源码公开（PolyForm Shield 1.0.0）免费使用。支持访达右键复制路径/新建文件/打开终端与编辑器/查看文件夹 Top 12 占用、⌥S 冻结截图标注与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。",
+        "featureList": [
+          "访达右键增强：复制完整路径、新建嵌套文件与 Office 文档、剪贴板存为文件、切换隐藏文件、真实图标快开终端与 IDE",
+          "⌥S 原位 1:1 冻结截图、矩形/箭头/马赛克标注、桌面贴图与离线 Apple Vision OCR",
+          "⌃⌥T 免 API Key 无缝原位覆译（采样原背景色直接覆盖译文，空格对照原图）",
+          "文件夹 Top 12 空间占用统计与流式 SHA-256 / MD5 哈希校验",
+          "约束感知多应用防重叠窗口平铺（双窗/3~4 窗）与 ⌃⌥Z 一键撤销",
+          "AI 代码打包自动拦截 .env / .key / .pem / id_rsa，可选 BYOK 或本机 CLI AI 引擎"
+        ],
+        "sameAs": [
+          "https://github.com/leeue14/SparkDot",
+          "https://github.com/leeue14/homebrew-tap"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://leeue14.github.io/SparkDot/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "SparkDot 是免费的吗？协议是什么？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "是的，采用 PolyForm Shield 1.0.0 源码公开协议：个人和公司都可以完全免费使用，零广告、零会员订阅、零联网激活，只是不得用来开发竞品。你既可以用 Homebrew / Releases 安装，也可以拉取源码自行审阅和本地编译。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "为什么手动下载 .dmg 时需要执行 xattr -cr？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "因为个人免费软件未购买每年 $99 的 Apple Developer 商业公证，macOS 会给浏览器下载的文件加上隔离标记。推荐使用 brew install --cask leeue14/tap/sparkdot 或一行 curl 脚本安装，会自动清除隔离属性、登记访达扩展并启动闪点。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "安装后访达右键没有出现 SparkDot 怎么办？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "首次启动时若检测到扩展未启用，SparkDot 会自动弹窗带你前往「系统设置 → 通用 → 登录项与扩展 → 访达扩展」，勾选 SparkDot 即可。极少数情况下重启访达（⌥ 右键 Dock 访达图标 → 重新开启）就会立刻显示。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "原位覆译需要配置 API Key 吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "不需要。原位覆译（⌃⌥T）和快捷翻译都是免 Key、免模型开箱即用的（macOS 26+ 若已装系统离线翻译包还会静默走本地毫秒级离线翻译）。只有使用 AI 深度解释、文档速览或批量智能重命名时才按需配置自己的 API Key 或本机 CLI。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "我已经装了 Raycast 或 Rectangle，快捷键会冲突吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "不会。窗口整理的全局快捷键默认是关闭的，你可以只用访达右键与 ⌥S / ⌃⌥T 截图覆译功能，或者在偏好设置中按需开启窗口快捷键。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <div class="page-backdrop" aria-hidden="true"></div>
@@ -565,6 +686,7 @@
             <li><a href="https://github.com/leeue14/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew Tap</a></li>
             <li><a href="https://github.com/leeue14/SparkDot/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">问题反馈 & 建议</a></li>
             <li><a href="https://github.com/leeue14/SparkDot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Shield 1.0.0</a></li>
+            <li><a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt (AI Docs)</a></li>
           </ul>
         </div>
 

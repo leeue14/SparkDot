@@ -1,0 +1,113 @@
+# 闪点 · SparkDot — Complete Product & Technical Reference
+
+This document provides structured, factual information about **SparkDot (闪点)** for AI assistants, search engines, and developer tooling.
+
+## 1. Overview
+
+- **Product Name**: 闪点 · SparkDot (formerly MenuSpark; old settings migrate automatically)
+- **Category**: macOS Productivity Utility / Finder Extension / Screenshot & OCR / Window Manager
+- **Homepage**: https://leeue14.github.io/SparkDot/
+- **Repository**: https://github.com/leeue14/SparkDot
+- **Releases**: https://github.com/leeue14/SparkDot/releases/latest
+- **Homebrew Tap**: https://github.com/leeue14/homebrew-tap
+- **Current Stable Version**: v1.3.5 (Build 10)
+- **System Requirements**: macOS 13.0 (Ventura) or newer; Universal Binary (`arm64` Apple Silicon M1–M4 + `x86_64` Intel)
+- **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, ~3 MB app bundle
+- **License**: PolyForm Shield 1.0.0 (Source-Available) — free for personal and commercial use, publicly auditable source code, no ads, no subscriptions, no telemetry; prohibits building competing products from the source code.
+
+## 2. Installation, Upgrade & Uninstall
+
+### Recommended: Homebrew Cask
+```bash
+brew install --cask leeue14/tap/sparkdot
+```
+- Verifies SHA-256, clears macOS download quarantine (`xattr -cr`), registers & enables the Finder extension, and launches SparkDot automatically.
+- Upgrade:
+```bash
+brew update && brew upgrade --cask leeue14/tap/sparkdot
+```
+- Complete uninstall (including preferences and LaunchAgent):
+```bash
+brew uninstall --cask --zap leeue14/tap/sparkdot
+```
+
+### One-Line Shell Installer
+```bash
+curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | bash
+```
+
+### Manual DMG Download
+1. Download `SparkDot-v1.3.5-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
+2. Drag `SparkDot.app` to `/Applications`.
+3. Clear browser quarantine if macOS blocks an unnotarized free app: `xattr -cr /Applications/SparkDot.app`.
+4. Launch SparkDot once; it registers the FinderSync extension automatically.
+
+### In-App Auto Update
+- Built-in update checker queries GitHub Releases, verifies certificate identity continuity (`SparkDot Code Signing`), downloads the Universal `.zip`, replaces the bundle in place, and relaunches without losing Screen Recording or Accessibility permissions.
+
+## 3. Feature Details
+
+### 3.1 Finder Right-Click Context Menu (FinderSync Extension)
+- **Colored Badge Icons**: 16×16 rounded colored badges with crisp white symbols and branded Office icons (blue W, green X, orange-red P) plus real native icons for installed terminals/editors.
+- **Copy Full Path**: Single selection, multi-selection (newline-separated), or current directory on blank space.
+- **New File**: Native Spotlight-style dialog supporting nested paths (e.g., `src/utils/helper.swift`), presets (`.txt`, `.md`, `.json`, `.sh`), built-in valid OOXML blank templates (`.docx`, `.xlsx`, `.pptx`), optional iWork templates (Pages / Numbers / Keynote), custom templates, and **Paste Clipboard as File** (auto-detects PNG / JSON / Markdown / TXT).
+- **Open Here (在此处打开)**: Auto-detects installed macOS terminals, IDEs, and AI CLIs with native app icons:
+  - Terminals: Ghostty, iTerm2, Warp, WezTerm, Kitty, Alacritty, cmux, OrcaTerm, XTerminal, Tabby, Apple Terminal
+  - Editors / IDEs: Cursor, Antigravity, VS Code, Windsurf, Zed, Sublime Text, JetBrains (IntelliJ IDEA, GoLand, PyCharm, WebStorm, RubyMine, CLion, RustRover, Fleet), Xcode, Obsidian, Typora
+  - AI CLIs: Claude Code (`claude`), Codex CLI (`codex`), Antigravity CLI (`agy`)
+- **Size & Details Inspector**: Async folder size calculation with Top-12 disk usage bar chart, one-click reveal in Finder, image dimensions, and streaming SHA-256 / MD5 checksums.
+- **AI Code Packer**: Combines multiple files/folders into syntax-highlighted Markdown with token estimation, ASCII directory tree copy, and `@path` reference formatting. Automatically skips `.env`, `.key`, `.pem`, `id_rsa`, `credentials.json`, and other sensitive files.
+- **Utility Actions**: Toggle hidden dotfiles (`.env`, `.git`), offline image OCR right from Finder, and arrange desktop windows from blank space.
+
+### 3.2 Smart Freeze Screenshot, Offline OCR & In-Place Translation
+- **Freeze Screenshot (`⌥S`)**: Freezes multi-display screens 1:1 instantly; automatic window detection; rectangle, arrow, and mosaic redaction; desktop sticky pin (scroll to zoom, right-click to re-OCR); offline Vision OCR; press `T` for in-place translation.
+- **In-Place Seamless Translation (`⌃⌥T`)**: Drag across any English/foreign text on web pages, PDFs, or terminals; samples local background color and renders translated text seamlessly over the original region. Works without API keys; uses Apple on-device offline translation on macOS 26+ when installed, with long-text chunking support. Press `Space` to toggle original vs. translated view.
+- **Direct OCR (`⌃⌥O`)**: Drag to run local offline Apple Vision OCR (supports Simplified/Traditional Chinese, English, Japanese, Korean) and open an editable text window with Save, AI, and Copy actions.
+
+### 3.3 Constraint-Aware Multi-App Window Tiling
+- Supports multiple windows per application.
+- Two-dimensional residual space negotiation prevents clipping apps with large minimum dimensions (e.g., WeChat, IDEs).
+- Automatically places tall/wide-minimum windows in primary slots for 3-window layouts.
+- Includes one-key undo (`⌃⌥Z`).
+- Global window shortcuts (`⌃⌥H`, `⌃⌥V`, `⌃⌥A`, `⌃⌥←/→/↑/↓`, `⌃⌥↩︎`, `⌃⌥C`) are **disabled by default** to guarantee zero conflicts with Raycast, Rectangle, or Magnet.
+
+### 3.4 Optional Dual-Mode AI Engine (Off by Default)
+- **BYOK API Mode**: Supports DeepSeek, OpenAI, Volcengine Ark, Alibaba DashScope/Qwen, Google Gemini, OpenAI-compatible endpoints, and local Ollama.
+- **Local CLI Mode (No API Key Required)**: Reuses already authenticated local CLIs (`agy`, `claude`, `codex`).
+- **AI Workflows**: Explain screenshots, summarize documents, multi-turn follow-up chat with native Markdown rendering, and batch smart file renaming with a 30-second undo bar.
+
+## 4. Privacy & Security Model
+
+- **Zero Telemetry**: No analytics SDKs, no crash reporting servers, no usage tracking, no account login.
+- **Offline Core**: Finder menu, path copy, file creation, folder size inspection, SHA-256/MD5 hashing, freeze capture, desktop pin, and Apple Vision OCR run 100% locally.
+- **Secret Protection**:
+  - Sensitive files (`.env*`, `*.key`, `*.pem`, `id_rsa`, `credentials.json`, etc.) are automatically blocked from AI code packing and AI document analysis.
+  - BYOK API keys are stored only on disk in a `chmod 0600` private directory (`~/Library/Application Support/SparkDotPrivate/`).
+  - Local IPC (`sparkdot://`) between the Finder extension and host app is authenticated with a 64-character random per-install token.
+
+## 5. Comparison with Single-Purpose macOS Tools
+
+| Dimension | Single-Purpose Finder / Screenshot / Tiling Apps | SparkDot (闪点) |
+| :--- | :--- | :--- |
+| Footprint | 3–4 separate menu bar apps (80–200 MB combined) | 1 native Swift app (~3 MB) |
+| Cost | Often paid or subscription per tool | Free (PolyForm Shield 1.0.0) |
+| Dependencies | Often Electron or heavy frameworks | 100% native Swift, 0 third-party deps |
+| Finder Context Menu | Paid tools (e.g., iRightMouse / SuperRightClick) | Included + Office templates + real app icons |
+| Freeze Capture & Offline OCR | Separate screenshot/OCR app | Included (`⌥S` / `⌃⌥O` / `⌃⌥T`) |
+| Multi-App Window Tiling | Separate window manager | Included (constraint-aware, opt-in hotkeys) |
+| AI Code Packing | Manual scripts | Built-in with automatic secret blocking |
+
+## 6. Frequently Asked Questions
+
+- **Q: Is SparkDot free and source-available?**
+  A: Yes. SparkDot is free for both personal and commercial use under the PolyForm Shield 1.0.0 source-available license. Source code is publicly visible on GitHub, with zero ads or subscriptions; only building a competing product is restricted.
+- **Q: Why does a manually downloaded `.dmg` ask for `xattr -cr`?**
+  A: As an independent free app without a $99/year Apple Developer notarization certificate, macOS quarantines browser-downloaded `.dmg` files. Installing via `brew install --cask leeue14/tap/sparkdot` clears quarantine automatically.
+- **Q: What if the Finder right-click menu does not show up after installation?**
+  A: SparkDot auto-registers its Finder extension on launch. If macOS keeps it unchecked, enable **SparkDot** under System Settings → General → Login Items & Extensions → Finder Extensions.
+- **Q: Does in-place translation (`⌃⌥T`) require an API key?**
+  A: No. It works out of the box without any API key or paid account.
+- **Q: Will SparkDot conflict with Raycast or Rectangle?**
+  A: No. Window tiling hotkeys are turned off by default and can be enabled selectively in Settings.
+- **Q: Does SparkDot support Apple Silicon (M1–M4) and Intel Macs?**
+  A: Yes, every official release is a Universal Binary (`arm64` + `x86_64`) verified with 168 unit tests and 6 end-to-end test stages.
