@@ -125,8 +125,24 @@ final class NewFileWindowController: MSWindowController, NSTextFieldDelegate {
     }
 
     func showAndFocus() {
+        let defaultExt = "txt"
+        let defaultName = FileCreationHelper.uniqueURL(
+            in: targetDirectory,
+            baseName: L("未命名", "untitled"),
+            ext: defaultExt
+        ).lastPathComponent
+        if nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            nameField.stringValue = defaultName
+        }
+        _ = validateInput()
         presentAndFocus()
         window?.makeFirstResponder(nameField)
+        // 打开即选中文件名主干（不含后缀），直接敲字可替换、直接按回车立刻创建
+        if let editor = nameField.currentEditor() {
+            let full = nameField.stringValue
+            let baseLen = (full as NSString).deletingPathExtension.count
+            editor.selectedRange = NSRange(location: 0, length: baseLen > 0 ? baseLen : full.count)
+        }
     }
 
     override func onWindowWillClose() {

@@ -561,6 +561,12 @@ struct TestRunner {
         capPrefs.enabledOpenWithToolIDs = []
         expect(ExternalToolManager.resolveMenuOpenWithTools(from: openWithTools, preferences: capPrefs).isEmpty, "Open With respects empty explicit selection")
 
+        // 25. 大小与详情：统一 1 位小数与零值项省略测试
+        expect(FileInspectorWindowController.formatByteCount(1_000_000) == "1.0 MB", "1,000,000 bytes formats with 1 decimal place as 1.0 MB")
+        expect(FileInspectorWindowController.formatByteCount(31_500_000) == "31.5 MB", "31.5 MB keeps 1 decimal place")
+        expect(FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 个文件" || FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 files", "zero folder count omitted")
+        expect(!FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0).contains("0"), "summary contains no 0 item")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

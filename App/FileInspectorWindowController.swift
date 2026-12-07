@@ -39,7 +39,7 @@ final class FileInspectorWindowController: MSWindowController {
         self.onClose = onClose
 
         let isSingleRegularFile = Self.isSingleFile(urls)
-        let initialHeight: CGFloat = isSingleRegularFile ? 360 : 490
+        let initialHeight: CGFloat = isSingleRegularFile ? 320 : 280
 
         let winTitle: String
         if urls.count == 1, let first = urls.first {
@@ -51,9 +51,9 @@ final class FileInspectorWindowController: MSWindowController {
         super.init(
             title: winTitle,
             contentSize: NSSize(width: 600, height: initialHeight),
-            minSize: NSSize(width: 520, height: 240),
+            minSize: NSSize(width: 520, height: 190),
             resizable: true,
-            autosaveKey: "FileInspectorWindow"
+            autosaveKey: nil
         )
         setupUI(isSingleFile: isSingleRegularFile)
     }
@@ -165,9 +165,9 @@ final class FileInspectorWindowController: MSWindowController {
         leftCol.spacing = 4
         leftCol.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        // 右侧大号总大小
+        // 右侧大号总大小（使用主文字色，精确字节数放入悬停提示）
         sizeHeroLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 22, weight: .bold)
-        sizeHeroLabel.textColor = .systemBlue
+        sizeHeroLabel.textColor = .labelColor
         sizeHeroLabel.alignment = .right
 
         sizeDetailLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
@@ -229,7 +229,7 @@ final class FileInspectorWindowController: MSWindowController {
         hashStack.alignment = .leading
         hashStack.spacing = 10
 
-        let hashTitle = NSTextField(labelWithString: L("完整性校验（本地流式计算）", "Checksums (Local Streaming)"))
+        let hashTitle = NSTextField(labelWithString: L("文件校验", "Checksums"))
         hashTitle.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
         hashStack.addArrangedSubview(hashTitle)
 
@@ -311,7 +311,7 @@ final class FileInspectorWindowController: MSWindowController {
 
         let topItems = Array(items.prefix(12))
         let denom = max(Double(totalBytes), 1.0)
-        let barColors: [NSColor] = [.systemBlue, .systemPurple, .systemTeal, .systemOrange, .systemIndigo, .systemGreen]
+        let accentBarColor = NSColor.controlAccentColor
 
         if topItems.isEmpty {
             let empty = NSTextField(labelWithString: L("该目录为空或无子项。", "This folder is empty."))
@@ -319,28 +319,48 @@ final class FileInspectorWindowController: MSWindowController {
             empty.textColor = .secondaryLabelColor
             list.addArrangedSubview(empty)
         } else {
-            for (idx, item) in topItems.enumerated() {
+            for item in topItems {
                 let ratio = min(max(Double(item.sizeBytes) / denom, 0.0), 1.0)
                 let row = buildBreakdownRow(
                     item: item,
                     ratio: ratio,
-                    barColor: barColors[idx % barColors.count]
+                    barColor: accentBarColor
                 )
                 list.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: list.widthAnchor, constant: -24).isActive = true
             }
         }
 
+        let desiredScrollHeight: CGFloat = topItems.isEmpty
+            ? 52
+            : min(max(CGFloat(topItems.count) * 30 + 22, 68), 360)
+
         bodyContainer.addArrangedSubview(scroll)
         NSLayoutConstraint.activate([
             scroll.widthAnchor.constraint(equalTo: bodyContainer.widthAnchor),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 260),
+            scroll.heightAnchor.constraint(equalToConstant: desiredScrollHeight),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             list.topAnchor.constraint(equalTo: doc.topAnchor),
             list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
             list.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
             list.bottomAnchor.constraint(equalTo: doc.bottomAnchor)
         ])
+
+        // 窗口高度跟着实际内容行数平滑贴合，不留大块空余
+        adjustWindowHeightToFitContent(targetContentHeight: 152 + desiredScrollHeight)
+    }
+
+    private func adjustWindowHeightToFitContent(targetContentHeight: CGFloat) {
+        guard let win = window else { return }
+        let clampedH = min(max(round(targetContentHeight), 200), 560)
+        let currentFrame = win.frame
+        let newFrameSize = win.frameRect(forContentRect: NSRect(x: 0, y: 0, width: win.contentLayoutRect.width, height: clampedH)).size
+        let deltaH = newFrameSize.height - currentFrame.height
+        guard abs(deltaH) > 4 else { return }
+        var nextFrame = currentFrame
+        nextFrame.size.height = newFrameSize.height
+        nextFrame.origin.y -= deltaH
+        win.setFrame(nextFrame, display: true, animate: true)
     }
 
     private func buildBreakdownRow(item: ChildBreakdownItem, ratio: Double, barColor: NSColor) -> NSView {
@@ -387,10 +407,12 @@ final class FileInspectorWindowController: MSWindowController {
         sizeLabel.translatesAutoresizingMaskIntoConstraints = false
         sizeLabel.widthAnchor.constraint(equalToConstant: 78).isActive = true
 
-        let locateBtn = NSButton(title: "定位", target: self, action: #selector(handleLocateItem(_:)))
+        let locateBtn = MSNativeButton(title: "", target: self, action: #selector(handleLocateItem(_:)))
+        locateBtn.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: L("在访达中显示", "Reveal in Finder"))
+        locateBtn.imagePosition = .imageOnly
         locateBtn.bezelStyle = .rounded
         locateBtn.controlSize = .mini
-        locateBtn.toolTip = item.url.path
+        locateBtn.toolTip = L("在访达中显示：\(item.url.path)", "Reveal in Finder: \(item.url.path)")
         locateBtn.identifier = NSUserInterfaceItemIdentifier(item.url.path)
 
         let row = NSStackView(views: [icon, nameLabel, track, pctLabel, sizeLabel, locateBtn])
@@ -414,7 +436,10 @@ final class FileInspectorWindowController: MSWindowController {
                 DispatchQueue.main.async {
                     self.progressSpinner.stopAnimation(nil)
                     self.sizeHeroLabel.stringValue = Self.formatByteCount(bytes)
-                    self.sizeDetailLabel.stringValue = "\(Self.formatExactBytes(bytes)) 字节"
+                    let exactTip = L("\(Self.formatExactBytes(bytes)) 字节", "\(Self.formatExactBytes(bytes)) bytes")
+                    self.sizeHeroLabel.toolTip = exactTip
+                    self.sizeDetailLabel.stringValue = L("1 个文件", "1 file")
+                    self.sizeDetailLabel.toolTip = exactTip
                 }
                 return
             }
@@ -459,7 +484,8 @@ final class FileInspectorWindowController: MSWindowController {
                     let snapDirs = totalDirs
                     DispatchQueue.main.async {
                         self.sizeHeroLabel.stringValue = Self.formatByteCount(snapBytes)
-                        self.sizeDetailLabel.stringValue = "扫描中… \(snapFiles) 文件 · \(snapDirs) 文件夹"
+                        let summary = Self.formatCountSummary(files: snapFiles, dirs: snapDirs)
+                        self.sizeDetailLabel.stringValue = summary.isEmpty ? L("扫描中…", "Scanning…") : L("扫描中 · \(summary)", "Scanning · \(summary)")
                     }
                 }
             }
@@ -473,8 +499,11 @@ final class FileInspectorWindowController: MSWindowController {
             DispatchQueue.main.async {
                 if self.isCancelled() { return }
                 self.progressSpinner.stopAnimation(nil)
+                let exactTip = L("\(Self.formatExactBytes(finalBytes)) 字节", "\(Self.formatExactBytes(finalBytes)) bytes")
                 self.sizeHeroLabel.stringValue = Self.formatByteCount(finalBytes)
-                self.sizeDetailLabel.stringValue = "\(Self.formatExactBytes(finalBytes)) 字节 · \(finalFiles) 文件 · \(finalDirs) 文件夹"
+                self.sizeHeroLabel.toolTip = exactTip
+                self.sizeDetailLabel.stringValue = Self.formatCountSummary(files: finalFiles, dirs: finalDirs)
+                self.sizeDetailLabel.toolTip = exactTip
                 self.renderBreakdown(items: finalBreakdown, totalBytes: finalBytes)
             }
         }
@@ -593,11 +622,32 @@ final class FileInspectorWindowController: MSWindowController {
         return Int64(rv?.fileSize ?? 0)
     }
 
+    /// 统一保留 1 位小数的体积格式化（如 1.0 MB / 31.5 MB），小于 1 KB 显示字节数
     static func formatByteCount(_ bytes: Int64) -> String {
-        let fmt = ByteCountFormatter()
-        fmt.countStyle = .file
-        fmt.allowedUnits = [.useBytes, .useKB, .useMB, .useGB, .useTB]
-        return fmt.string(fromByteCount: bytes)
+        let value = Double(max(bytes, 0))
+        if value < 1000 {
+            return "\(Int64(value)) B"
+        }
+        let units = ["KB", "MB", "GB", "TB"]
+        var scaled = value / 1000.0
+        var unitIdx = 0
+        while scaled >= 1000.0 && unitIdx < units.count - 1 {
+            scaled /= 1000.0
+            unitIdx += 1
+        }
+        return String(format: "%.1f %@", scaled, units[unitIdx])
+    }
+
+    /// 数量摘要：为零的项（如 0 文件夹）不显示
+    static func formatCountSummary(files: Int, dirs: Int) -> String {
+        var parts: [String] = []
+        if files > 0 {
+            parts.append(L("\(files) 个文件", files == 1 ? "1 file" : "\(files) files"))
+        }
+        if dirs > 0 {
+            parts.append(L("\(dirs) 个文件夹", dirs == 1 ? "1 folder" : "\(dirs) folders"))
+        }
+        return parts.joined(separator: " · ")
     }
 
     static func formatExactBytes(_ bytes: Int64) -> String {

@@ -31,7 +31,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     private var taskCache: [AITaskKind: CachedTabState] = [:]
 
     private let modeSegment = MSNativeSegmentedControl(
-        labels: [L("翻译", "Translate"), L("解释", "Explain"), L("转 MD", "Markdown"), L("速览", "Summary")],
+        labels: [L("翻译", "Translate"), L("解释", "Explain"), L("转 MD", "Markdown"), L("总结", "Summary")],
         trackingMode: .selectOne,
         target: nil,
         action: nil
@@ -223,6 +223,18 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     private func updateHeader(for task: AITaskKind) {
         let visionTag = imageDataURI != nil ? L(" · 识图", " · Vision") : ""
         window?.title = "\(task.title) — \(sourceLabel)\(visionTag)"
+        switch task {
+        case .summarize:
+            followUpField.placeholderString = L("继续问这份文件，按回车发送…", "Ask more about this file and press Return…")
+        case .explain:
+            followUpField.placeholderString = L("给条修复命令，或继续追问…", "Ask for a fix command or follow-up…")
+        case .translate:
+            followUpField.placeholderString = L("换种说法，或继续追问…", "Ask to rephrase or follow up…")
+        case .toMarkdown:
+            followUpField.placeholderString = L("调整排版格式，或继续追问…", "Adjust formatting or follow up…")
+        case .batchRename:
+            followUpField.placeholderString = L("继续调整命名规则，按回车发送…", "Refine the naming rule and press Return…")
+        }
     }
 
     private func saveCurrentTabToCacheIfCompleted() {
@@ -441,9 +453,9 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
         if !textView.string.isEmpty {
             appendStyled("\n\n──────────────\n", color: .tertiaryLabelColor, weight: .regular)
         }
-        appendStyled(L("你：", "You: "), color: .systemBlue, weight: .semibold)
-        appendStyled("\(question)\n\n", color: .labelColor, weight: .medium)
-        appendStyled("AI:\n", color: .systemPurple, weight: .semibold)
+        appendStyled(L("你\n", "You\n"), color: .controlAccentColor, weight: .semibold)
+        appendStyled("\(question)\n\n", color: .labelColor, weight: .regular)
+        appendStyled("AI\n", color: .secondaryLabelColor, weight: .semibold)
 
         executeStreamTurn(isFollowUp: true)
     }

@@ -382,7 +382,7 @@ final class AIRenameWindowController: MSWindowController {
                 subtitle: failedMessages.isEmpty ? renamedURLs.first?.lastPathComponent : L("另有 \(failedMessages.count) 项跳过", "\(failedMessages.count) skipped"),
                 symbol: "pencil.line",
                 tint: .systemGreen,
-                duration: 15.0,
+                duration: 30.0,
                 actionTitle: L("撤销", "Undo"),
                 onAction: {
                     AIRenameUndoManager.shared.undoLastBatch()
