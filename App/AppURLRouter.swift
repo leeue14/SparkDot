@@ -38,6 +38,9 @@ extension AppDelegate {
         appLogger.info("Received action: \(components.host ?? "unknown", privacy: .public)")
 
         switch components.host {
+        case "open-settings":
+            openPreferencesWindow()
+
         case "new-file":
             guard let dirPath = queryMap["dir"], !dirPath.isEmpty else { return }
             let dirURL = URL(fileURLWithPath: dirPath, isDirectory: true)

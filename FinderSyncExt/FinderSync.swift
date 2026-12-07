@@ -194,62 +194,55 @@ final class FinderSync: FIFinderSync {
 
         let menu = NSMenu(title: "")
 
-        // 0. 空白处高频动作置顶：整理窗口 ▸（子菜单首项为一键智能平铺） + 智能截图
-        if menuKind == .contextualMenuForContainer {
-            if visibility.showWindowArrange {
-                let winRoot = NSMenuItem(title: L("整理窗口", "Arrange Windows"), action: nil, keyEquivalent: "")
-                winRoot.image = menuIcon("rectangle.grid.2x2")
+        // 构建各功能项的复用工厂，方便空白处右键瘦身（主层 5~6 项 +「更多」子菜单）与选中文件右键各自编排
+        func makeWindowArrangeItem() -> NSMenuItem? {
+            guard visibility.showWindowArrange else { return nil }
+            let winRoot = NSMenuItem(title: L("整理窗口", "Arrange Windows"), action: nil, keyEquivalent: "")
+            winRoot.image = menuIcon("rectangle.grid.2x2")
 
-                let winSub = NSMenu(title: L("整理窗口", "Arrange Windows"))
-                let winItems: [(title: String, action: String, symbol: String)] = [
-                    (L("智能整理桌面 (2~4 窗)", "Auto Tile Windows (2–4)"), "arrangeAutoTile", "rectangle.grid.2x2"),
-                    (L("双应用左右分屏", "Split Two Left / Right"), "arrangeTwoLeftRight", "rectangle.split.2x1"),
-                    (L("双应用上下分屏", "Split Two Top / Bottom"), "arrangeTwoTopBottom", "rectangle.split.1x2"),
-                    (L("当前窗口铺满屏幕", "Fill Screen"), "maximize", "arrow.up.left.and.arrow.down.right"),
-                    (L("当前窗口舒适居中", "Center Window"), "center", "rectangle.center.inset.filled"),
-                    (L("撤销上次整理", "Undo Last Arrange"), "undoLastArrange", "arrow.uturn.backward")
-                ]
-                for wi in winItems {
-                    let item = NSMenuItem(title: wi.title, action: #selector(handleWindowAction(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.tag = registerPayload(MenuPayload(windowAction: wi.action))
-                    item.image = menuIcon(wi.symbol)
-                    winSub.addItem(item)
-                }
-
-                winRoot.submenu = winSub
-                menu.addItem(winRoot)
+            let winSub = NSMenu(title: L("整理窗口", "Arrange Windows"))
+            let winItems: [(title: String, action: String, symbol: String)] = [
+                (L("智能整理窗口", "Smart Arrange Windows"), "arrangeAutoTile", "rectangle.grid.2x2"),
+                (L("双应用左右分屏", "Split Two Left / Right"), "arrangeTwoLeftRight", "rectangle.split.2x1"),
+                (L("双应用上下分屏", "Split Two Top / Bottom"), "arrangeTwoTopBottom", "rectangle.split.1x2"),
+                (L("当前窗口铺满屏幕", "Fill Screen"), "maximize", "arrow.up.left.and.arrow.down.right"),
+                (L("当前窗口舒适居中", "Center Window"), "center", "rectangle.center.inset.filled"),
+                (L("撤销上次整理", "Undo Last Arrange"), "undoLastArrange", "arrow.uturn.backward")
+            ]
+            for wi in winItems {
+                let item = NSMenuItem(title: wi.title, action: #selector(handleWindowAction(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = registerPayload(MenuPayload(windowAction: wi.action))
+                item.image = menuIcon(wi.symbol)
+                winSub.addItem(item)
             }
-
-            if visibility.showOCR, let dir = createDir {
-                let snapItem = NSMenuItem(title: L("智能截图", "Smart Screenshot"), action: #selector(handleSmartCapture(_:)), keyEquivalent: "")
-                snapItem.target = self
-                snapItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
-                snapItem.image = menuIcon("camera.viewfinder")
-                menu.addItem(snapItem)
-            }
+            winRoot.submenu = winSub
+            return winRoot
         }
 
-        // 1. 复制路径
-        if visibility.showCopyPath && !activeURLs.isEmpty {
+        func makeSmartCaptureItem() -> NSMenuItem? {
+            guard visibility.showOCR, let dir = createDir else { return nil }
+            let snapItem = NSMenuItem(title: L("智能截图", "Smart Screenshot"), action: #selector(handleSmartCapture(_:)), keyEquivalent: "")
+            snapItem.target = self
+            snapItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
+            snapItem.image = menuIcon("camera.viewfinder")
+            return snapItem
+        }
+
+        func makeCopyPathItem() -> NSMenuItem? {
+            guard visibility.showCopyPath && !activeURLs.isEmpty else { return nil }
             let copyTitle = activeURLs.count > 1
                 ? L("复制路径 (\(activeURLs.count) 项)", "Copy Paths (\(activeURLs.count))")
                 : L("复制路径", "Copy Path")
             let copyItem = NSMenuItem(title: copyTitle, action: #selector(handleCopyPath(_:)), keyEquivalent: "")
             copyItem.target = self
-            copyItem.tag = registerPayload(MenuPayload(
-                targetDirectory: createDir,
-                selectedURLs: activeURLs,
-                builtinType: nil,
-                templateURL: nil,
-                toolId: nil
-            ))
+            copyItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
             copyItem.image = menuIcon("link")
-            menu.addItem(copyItem)
+            return copyItem
         }
 
-        // 2. 新建文件 ▸
-        if visibility.showNewFile, let dir = createDir {
+        func makeNewFileItem() -> NSMenuItem? {
+            guard visibility.showNewFile, let dir = createDir else { return nil }
             let newFileRoot = NSMenuItem(title: L("新建文件", "New File"), action: nil, keyEquivalent: "")
             newFileRoot.image = menuIcon("doc.badge.plus")
 
@@ -257,7 +250,7 @@ final class FinderSync: FIFinderSync {
 
             let customItem = NSMenuItem(title: L("自定义文件名…", "Custom Filename…"), action: #selector(handleCustomNewFile(_:)), keyEquivalent: "")
             customItem.target = self
-            customItem.tag = registerPayload(MenuPayload(targetDirectory: dir, selectedURLs: [], builtinType: nil, templateURL: nil, toolId: nil))
+            customItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
             customItem.image = menuIcon("square.and.pencil")
             subMenu.addItem(customItem)
 
@@ -276,34 +269,32 @@ final class FinderSync: FIFinderSync {
             }
 
             let templates = FileCreationHelper.listUserTemplates()
-            if !templates.isEmpty {
-                for templateURL in templates {
-                    let item = NSMenuItem(title: templateURL.lastPathComponent, action: #selector(handleTemplateCreate(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.tag = registerPayload(MenuPayload(targetDirectory: dir, templateURL: templateURL))
-                    item.image = menuIcon("doc.on.doc")
-                    subMenu.addItem(item)
-                }
+            for templateURL in templates {
+                let item = NSMenuItem(title: templateURL.lastPathComponent, action: #selector(handleTemplateCreate(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = registerPayload(MenuPayload(targetDirectory: dir, templateURL: templateURL))
+                item.image = menuIcon("doc.on.doc")
+                subMenu.addItem(item)
             }
 
             newFileRoot.submenu = subMenu
-            menu.addItem(newFileRoot)
+            return newFileRoot
         }
 
-        // 3. 识别图片文字（仅选中图片时直接显示在一级菜单，一秒直达）
-        if visibility.showOCR && !imageURLs.isEmpty {
+        func makeOCRImageItem() -> NSMenuItem? {
+            guard visibility.showOCR && !imageURLs.isEmpty else { return nil }
             let ocrTitle = imageURLs.count > 1
                 ? L("识别图片文字 (\(imageURLs.count) 张)", "Extract Text (\(imageURLs.count) Images)")
-                : L("识别图片文字", "Extract Text (OCR)")
+                : L("识别图片文字", "Extract Text")
             let ocrItem = NSMenuItem(title: ocrTitle, action: #selector(handleOCRImage(_:)), keyEquivalent: "")
             ocrItem.target = self
-            ocrItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs, builtinType: nil, templateURL: nil, toolId: nil))
+            ocrItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs))
             ocrItem.image = menuIcon("text.viewfinder")
-            menu.addItem(ocrItem)
+            return ocrItem
         }
 
-        // 4. 更多复制 ▸（人话文案，一眼看懂点了会复制什么）
-        if visibility.showMoreCopy && !activeURLs.isEmpty {
+        func makeMoreCopyItem() -> NSMenuItem? {
+            guard visibility.showMoreCopy && !activeURLs.isEmpty else { return nil }
             let moreCopyRoot = NSMenuItem(title: L("更多复制", "More Copy"), action: nil, keyEquivalent: "")
             moreCopyRoot.image = menuIcon("doc.on.doc")
 
@@ -325,70 +316,58 @@ final class FinderSync: FIFinderSync {
 
             let packItem = NSMenuItem(title: packTitle, action: #selector(handlePackAI(_:)), keyEquivalent: "")
             packItem.target = self
-            packItem.tag = registerPayload(MenuPayload(targetDirectory: openTargetDir, selectedURLs: activeURLs, builtinType: nil, templateURL: nil, toolId: nil))
+            packItem.tag = registerPayload(MenuPayload(targetDirectory: openTargetDir, selectedURLs: activeURLs))
             packItem.image = menuIcon("doc.text.magnifyingglass")
             moreSub.addItem(packItem)
 
             if let treeDir = openTargetDir {
                 let treeItem = NSMenuItem(title: L("复制目录结构树", "Copy Directory Tree"), action: #selector(handleCopyTree(_:)), keyEquivalent: "")
                 treeItem.target = self
-                treeItem.tag = registerPayload(MenuPayload(targetDirectory: treeDir, selectedURLs: [], builtinType: nil, templateURL: nil, toolId: nil))
+                treeItem.tag = registerPayload(MenuPayload(targetDirectory: treeDir))
                 treeItem.image = menuIcon("list.bullet.indent")
                 moreSub.addItem(treeItem)
             }
 
-            let atItem = NSMenuItem(title: L("复制 @路径（Cursor / Claude 用）", "Copy @Path (for Cursor / Claude)"), action: #selector(handleCopyAtRef(_:)), keyEquivalent: "")
+            let atItem = NSMenuItem(title: L("复制 @路径", "Copy @Path"), action: #selector(handleCopyAtRef(_:)), keyEquivalent: "")
             atItem.target = self
-            atItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, builtinType: nil, templateURL: nil, toolId: nil))
+            atItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
             atItem.image = menuIcon("at")
             moreSub.addItem(atItem)
 
             moreCopyRoot.submenu = moreSub
-            menu.addItem(moreCopyRoot)
+            return moreCopyRoot
         }
 
-        // 5. 在此处打开 ▸（使用各软件真实 App 图标，紧凑排列无多余空白）
-        if visibility.showOpenWith, let openDir = openTargetDir {
-            let tools = ExternalToolManager.loadCachedTools()
-            if !tools.isEmpty {
-                let openRoot = NSMenuItem(title: L("在此处打开", "Open Here With"), action: nil, keyEquivalent: "")
-                openRoot.image = menuIcon("terminal")
+        func makeOpenWithItem() -> NSMenuItem? {
+            guard visibility.showOpenWith, let openDir = openTargetDir else { return nil }
+            let allTools = ExternalToolManager.loadCachedTools()
+            let selectedTools = ExternalToolManager.resolveMenuOpenWithTools(from: allTools, preferences: userPrefs)
+            guard !selectedTools.isEmpty else { return nil }
 
-                let openSub = NSMenu(title: L("在此处打开", "Open Here With"))
-                let preferredTermID = ExternalToolManager.resolvePreferredTerminal(from: tools)?.id
+            let openRoot = NSMenuItem(title: L("在此处打开", "Open Here With"), action: nil, keyEquivalent: "")
+            openRoot.image = menuIcon("terminal")
 
-                var terminals = tools.filter { $0.category == .terminal }
-                if let pid = preferredTermID, let idx = terminals.firstIndex(where: { $0.id == pid }), idx > 0 {
-                    let pref = terminals.remove(at: idx)
-                    terminals.insert(pref, at: 0)
-                }
-                let aiCLIs = tools.filter { $0.category == .aiCLI }
-                let editors = tools.filter { $0.category == .editor }
+            let openSub = NSMenu(title: L("在此处打开", "Open Here With"))
+            let preferredTermID = ExternalToolManager.resolvePreferredTerminal(from: allTools, prefs: userPrefs)?.id
+            let terminalCount = selectedTools.filter { $0.category == .terminal }.count
 
-                func addGroup(_ group: [ExternalTool], markDefaultTerminal: Bool = false) {
-                    for tool in group {
-                        let title = (markDefaultTerminal && tool.id == preferredTermID && terminals.count > 1)
-                            ? L("\(tool.name)（默认）", "\(tool.name) (Default)")
-                            : tool.name
-                        let item = NSMenuItem(title: title, action: #selector(handleOpenTool(_:)), keyEquivalent: "")
-                        item.target = self
-                        item.tag = registerPayload(MenuPayload(targetDirectory: openDir, selectedURLs: [], builtinType: nil, templateURL: nil, toolId: tool.id))
-                        item.image = toolMenuIcon(for: tool)
-                        openSub.addItem(item)
-                    }
-                }
-
-                addGroup(terminals, markDefaultTerminal: true)
-                addGroup(aiCLIs)
-                addGroup(editors)
-
-                openRoot.submenu = openSub
-                menu.addItem(openRoot)
+            for tool in selectedTools {
+                let title = (tool.category == .terminal && tool.id == preferredTermID && terminalCount > 1)
+                    ? L("\(tool.name)（默认）", "\(tool.name) (Default)")
+                    : tool.name
+                let item = NSMenuItem(title: title, action: #selector(handleOpenTool(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = registerPayload(MenuPayload(targetDirectory: openDir, toolId: tool.id))
+                item.image = toolMenuIcon(for: tool)
+                openSub.addItem(item)
             }
+
+            openRoot.submenu = openSub
+            return openRoot
         }
 
-        // 5.2 查看大小与详情（一级菜单直达，支持单文件哈希/分辨率、文件夹总大小与 Top 12 空间排行）
-        if visibility.showFileInspector && !activeURLs.isEmpty {
+        func makeInspectItem() -> NSMenuItem? {
+            guard visibility.showFileInspector && !activeURLs.isEmpty else { return nil }
             let inspectTitle = activeURLs.count > 1
                 ? L("查看总大小与详情 (\(activeURLs.count) 项)", "Size & Details (\(activeURLs.count))")
                 : L("查看大小与详情", "Size & Details")
@@ -396,17 +375,17 @@ final class FinderSync: FIFinderSync {
             inspectItem.target = self
             inspectItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
             inspectItem.image = menuIcon("info.circle")
-            menu.addItem(inspectItem)
+            return inspectItem
         }
 
-        // 5.5 AI 助手 ▸（仅在用户已于「AI 引擎」开启并配置就绪时显示，未配置时零打扰）
-        if userPrefs.effectiveAIConfig.isReady && visibility.showAIAssistant && !activeURLs.isEmpty {
+        func makeAIAssistantItem() -> NSMenuItem? {
+            guard userPrefs.effectiveAIConfig.isReady && visibility.showAIAssistant && !activeURLs.isEmpty else { return nil }
             let aiRoot = NSMenuItem(title: L("AI 助手", "AI Assistant"), action: nil, keyEquivalent: "")
             aiRoot.image = menuIcon("wand.and.stars")
 
             let aiSub = NSMenu(title: L("AI 助手", "AI Assistant"))
 
-            let sumItem = NSMenuItem(title: L("AI 速览内容（PDF / 文档 / 目录）", "AI Summarize (PDF / Doc / Folder)"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
+            let sumItem = NSMenuItem(title: L("AI 总结", "AI Summary"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             sumItem.target = self
             sumItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "summarize"))
             sumItem.image = menuIcon("sparkles.rectangle.stack")
@@ -423,24 +402,24 @@ final class FinderSync: FIFinderSync {
                 aiSub.addItem(renameItem)
             }
 
-            let transItem = NSMenuItem(title: L("AI 翻译内容", "AI Translate"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
+            let transItem = NSMenuItem(title: L("翻译", "Translate"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             transItem.target = self
             transItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "translate"))
             transItem.image = menuIcon("character.book.closed")
             aiSub.addItem(transItem)
 
-            let explainItem = NSMenuItem(title: L("AI 解释 / 查错", "AI Explain / Debug"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
+            let explainItem = NSMenuItem(title: L("AI 解释", "AI Explain"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             explainItem.target = self
             explainItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "explain"))
             explainItem.image = menuIcon("lightbulb")
             aiSub.addItem(explainItem)
 
             aiRoot.submenu = aiSub
-            menu.addItem(aiRoot)
+            return aiRoot
         }
 
-        // 6. 显示隐藏文件（采用 macOS 原生勾选开关风格）
-        if visibility.showToggleHiddenFiles && menuKind == .contextualMenuForContainer {
+        func makeToggleHiddenItem() -> NSMenuItem? {
+            guard visibility.showToggleHiddenFiles && menuKind == .contextualMenuForContainer else { return nil }
             let currentlyShowing = FinderHiddenFilesHelper.readStateForExtension()
             let item = NSMenuItem(
                 title: L("显示隐藏文件", "Show Hidden Files"),
@@ -450,7 +429,47 @@ final class FinderSync: FIFinderSync {
             item.target = self
             item.state = currentlyShowing ? .on : .off
             item.image = menuIcon("eye")
-            menu.addItem(item)
+            return item
+        }
+
+        func makeSettingsItem() -> NSMenuItem {
+            let item = NSMenuItem(
+                title: L("闪点设置…", "SparkDot Settings…"),
+                action: #selector(handleOpenSettings(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.image = menuIcon("gearshape")
+            return item
+        }
+
+        if menuKind == .contextualMenuForContainer {
+            // 空白处右键：第一层精简为 5~6 项（复制路径、新建文件、在此处打开、AI 助手、智能截图、更多）
+            if let item = makeCopyPathItem() { menu.addItem(item) }
+            if let item = makeNewFileItem() { menu.addItem(item) }
+            if let item = makeOpenWithItem() { menu.addItem(item) }
+            if let item = makeAIAssistantItem() { menu.addItem(item) }
+            if let item = makeSmartCaptureItem() { menu.addItem(item) }
+
+            let moreRoot = NSMenuItem(title: L("更多", "More"), action: nil, keyEquivalent: "")
+            moreRoot.image = menuIcon("ellipsis.circle")
+            let moreSub = NSMenu(title: L("更多", "More"))
+            if let item = makeWindowArrangeItem() { moreSub.addItem(item) }
+            if let item = makeMoreCopyItem() { moreSub.addItem(item) }
+            if let item = makeInspectItem() { moreSub.addItem(item) }
+            if let item = makeToggleHiddenItem() { moreSub.addItem(item) }
+            moreSub.addItem(makeSettingsItem())
+            moreRoot.submenu = moreSub
+            menu.addItem(moreRoot)
+        } else {
+            // 选中文件右键：保持一级 6~7 项直达
+            if let item = makeCopyPathItem() { menu.addItem(item) }
+            if let item = makeNewFileItem() { menu.addItem(item) }
+            if let item = makeOCRImageItem() { menu.addItem(item) }
+            if let item = makeMoreCopyItem() { menu.addItem(item) }
+            if let item = makeOpenWithItem() { menu.addItem(item) }
+            if let item = makeInspectItem() { menu.addItem(item) }
+            if let item = makeAIAssistantItem() { menu.addItem(item) }
         }
 
         guard !menu.items.isEmpty else { return nil }
@@ -627,6 +646,12 @@ final class FinderSync: FIFinderSync {
 
     @objc private func handleToggleHiddenFiles(_ sender: NSMenuItem) {
         if let url = FileCreationHelper.makeActionURL(action: "toggle-hidden-files", queryItems: []) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func handleOpenSettings(_ sender: NSMenuItem) {
+        if let url = FileCreationHelper.makeActionURL(action: "open-settings", queryItems: []) {
             NSWorkspace.shared.open(url)
         }
     }

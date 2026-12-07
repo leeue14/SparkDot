@@ -541,6 +541,26 @@ struct TestRunner {
         let cleanEN = UpdateChecker.plainTextReleaseNotes(from: rawMD, isEnglish: true)
         expect(cleanEN.contains("· Cert-Pinned: verifies SHA-256") && !cleanEN.contains("**"), "EN release notes select English section")
 
+        // 24. 「在此处打开」默认精选（1 终端 + 1 编辑器）与最多 5 项上限测试
+        let openWithTools: [ExternalTool] = [
+            ExternalTool(id: "cmux", name: "cmux", category: .terminal, kind: .app, targetPath: "/Applications/cmux.app", sfSymbol: "terminal"),
+            ExternalTool(id: "terminal", name: "Terminal", category: .terminal, kind: .app, targetPath: "/System/Applications/Utilities/Terminal.app", sfSymbol: "terminal"),
+            ExternalTool(id: "cli-claude", name: "Claude Code", category: .aiCLI, kind: .terminalCLI, targetPath: "/usr/local/bin/claude", sfSymbol: "wand.and.stars", cliCommand: "/usr/local/bin/claude"),
+            ExternalTool(id: "cursor", name: "Cursor", category: .editor, kind: .app, targetPath: "/Applications/Cursor.app", sfSymbol: "chevron.left.forwardslash.chevron.right"),
+            ExternalTool(id: "vscode", name: "VS Code", category: .editor, kind: .app, targetPath: "/Applications/Visual Studio Code.app", sfSymbol: "chevron.left.forwardslash.chevron.right"),
+            ExternalTool(id: "idea", name: "IntelliJ IDEA", category: .editor, kind: .app, targetPath: "/Applications/IntelliJ IDEA.app", sfSymbol: "chevron.left.forwardslash.chevron.right"),
+            ExternalTool(id: "obsidian", name: "Obsidian", category: .editor, kind: .app, targetPath: "/Applications/Obsidian.app", sfSymbol: "book.closed")
+        ]
+        let defaultOpenWith = ExternalToolManager.resolveMenuOpenWithTools(from: openWithTools, preferences: .empty)
+        expect(defaultOpenWith.count == 2, "default Open With selects 1 terminal + 1 editor")
+        expect(defaultOpenWith.contains(where: { $0.category == .terminal }) && defaultOpenWith.contains(where: { $0.category == .editor }), "default Open With has both terminal and editor")
+        var capPrefs = UserPreferences.empty
+        capPrefs.enabledOpenWithToolIDs = openWithTools.map(\.id)
+        let cappedOpenWith = ExternalToolManager.resolveMenuOpenWithTools(from: openWithTools, preferences: capPrefs)
+        expect(cappedOpenWith.count == 5, "Open With caps explicit selections at 5 tools")
+        capPrefs.enabledOpenWithToolIDs = []
+        expect(ExternalToolManager.resolveMenuOpenWithTools(from: openWithTools, preferences: capPrefs).isEmpty, "Open With respects empty explicit selection")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

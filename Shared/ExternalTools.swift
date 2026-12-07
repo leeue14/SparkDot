@@ -372,6 +372,10 @@ struct UserPreferences: Codable, Equatable {
     var aiConfig: AIConfig?
     var appLanguage: AppLanguage?
     var autoCopyOCRResult: Bool?
+    /// 右键「在此处打开」勾选的软件 ID 列表（nil 表示默认只勾 1 个终端 + 1 个编辑器，最多 5 个）
+    var enabledOpenWithToolIDs: [String]?
+    /// 「新建文件」是否显示 Pages / Numbers / Keynote（默认关闭，设置中可开）
+    var showIWorkTemplates: Bool?
 
     init(
         preferredTerminalID: String? = nil,
@@ -385,7 +389,9 @@ struct UserPreferences: Codable, Equatable {
         lastUpdateCheckTimestamp: Double? = nil,
         aiConfig: AIConfig? = nil,
         appLanguage: AppLanguage? = nil,
-        autoCopyOCRResult: Bool? = false
+        autoCopyOCRResult: Bool? = false,
+        enabledOpenWithToolIDs: [String]? = nil,
+        showIWorkTemplates: Bool? = false
     ) {
         self.preferredTerminalID = preferredTerminalID
         self.customApps = customApps
@@ -399,6 +405,8 @@ struct UserPreferences: Codable, Equatable {
         self.aiConfig = aiConfig
         self.appLanguage = appLanguage
         self.autoCopyOCRResult = autoCopyOCRResult
+        self.enabledOpenWithToolIDs = enabledOpenWithToolIDs
+        self.showIWorkTemplates = showIWorkTemplates
     }
 
     var effectiveWindowGap: CGFloat {
@@ -430,10 +438,50 @@ struct UserPreferences: Codable, Equatable {
         autoCopyOCRResult ?? false
     }
 
+    var effectiveShowIWorkTemplates: Bool {
+        showIWorkTemplates ?? false
+    }
+
     static let empty = UserPreferences()
 }
 
 enum ExternalToolManager {
+    static let maxOpenWithMenuTools = 5
+
+    /// 当用户尚未手动挑选「在此处打开」软件时，默认选中本机已安装的 1 个终端 + 1 个主力编辑器
+    static func defaultSelectedOpenWithToolIDs(from tools: [ExternalTool], preferences: UserPreferences) -> [String] {
+        var ids: [String] = []
+        if let term = resolvePreferredTerminal(from: tools, prefs: preferences) {
+            ids.append(term.id)
+        } else if let firstTerm = tools.first(where: { $0.category == .terminal }) {
+            ids.append(firstTerm.id)
+        }
+        if let editor = tools.first(where: { $0.category == .editor }) {
+            ids.append(editor.id)
+        }
+        return Array(ids.prefix(maxOpenWithMenuTools))
+    }
+
+    /// 返回当前应在右键「在此处打开」中展示的软件列表（严格遵循设置勾选，最多 5 个）
+    static func resolveMenuOpenWithTools(from tools: [ExternalTool], preferences: UserPreferences) -> [ExternalTool] {
+        let selectedIDs: Set<String>
+        if let explicit = preferences.enabledOpenWithToolIDs {
+            selectedIDs = Set(explicit)
+        } else {
+            selectedIDs = Set(defaultSelectedOpenWithToolIDs(from: tools, preferences: preferences))
+        }
+        guard !selectedIDs.isEmpty else { return [] }
+
+        let preferredTermID = resolvePreferredTerminal(from: tools, prefs: preferences)?.id
+        var terminals = tools.filter { $0.category == .terminal && selectedIDs.contains($0.id) }
+        if let pid = preferredTermID, let idx = terminals.firstIndex(where: { $0.id == pid }), idx > 0 {
+            let pref = terminals.remove(at: idx)
+            terminals.insert(pref, at: 0)
+        }
+        let aiCLIs = tools.filter { $0.category == .aiCLI && selectedIDs.contains($0.id) }
+        let editors = tools.filter { $0.category == .editor && selectedIDs.contains($0.id) }
+        return Array((terminals + aiCLIs + editors).prefix(maxOpenWithMenuTools))
+    }
     static var cacheFileURL: URL {
         AppConfig.appSupportDirectoryURL.appendingPathComponent("tools.json")
     }
