@@ -97,16 +97,16 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
             modeSegment.selectedSegment = idx
         }
 
-        // 中间阅读区
+        // 中间阅读区（使用系统原生动态 textBackgroundColor，切深浅色实时同步）
         let scrollView = NSScrollView()
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = true
-        scrollView.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.65)
+        scrollView.backgroundColor = .textBackgroundColor
+        scrollView.borderType = .noBorder
         scrollView.wantsLayer = true
         scrollView.layer?.cornerRadius = 10
-        scrollView.layer?.borderWidth = 0.75
-        scrollView.layer?.borderColor = NSColor.separatorColor.cgColor
+        scrollView.layer?.masksToBounds = true
 
         textView.isEditable = true
         textView.isSelectable = true
@@ -123,13 +123,14 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
         scrollView.documentView = textView
 
         // 追问输入栏（极简轻量，按回车直接带着上下文继续问）
-        let followUpBox = NSView()
+        let followUpBox = MSDynamicSurfaceView(
+            fillColor: .textBackgroundColor,
+            fillAlpha: 0.92,
+            borderColor: .separatorColor,
+            borderWidth: 0.75,
+            cornerRadius: 9
+        )
         followUpBox.translatesAutoresizingMaskIntoConstraints = false
-        followUpBox.wantsLayer = true
-        followUpBox.layer?.cornerRadius = 9
-        followUpBox.layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.72).cgColor
-        followUpBox.layer?.borderWidth = 0.75
-        followUpBox.layer?.borderColor = NSColor.separatorColor.cgColor
 
         followUpField.placeholderString = L("继续追问，按回车发送…（如：给条修复命令 / 再精简一点）", "Ask a follow-up and press Return…")
         followUpField.font = NSFont.systemFont(ofSize: 13)

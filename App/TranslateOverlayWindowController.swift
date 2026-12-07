@@ -724,12 +724,13 @@ final class TranslateOverlayWindowController: MSWindowController {
 
     /// 极简干净的译文视图：上方轻淡原文摘要 + 中间清晰醒目译文（可直接划选/编辑）
     private func buildCleanCardView(isLoading: Bool, errorMessage: String?) -> NSView {
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 10
-        card.layer?.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.55).cgColor
-        card.layer?.borderWidth = 0.6
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
+        let card = MSDynamicSurfaceView(
+            fillColor: .textBackgroundColor,
+            fillAlpha: 0.88,
+            borderColor: .separatorColor,
+            borderWidth: 0.6,
+            cornerRadius: 10
+        )
 
         let origSingle = sourceTextAll.replacingOccurrences(of: "\n", with: " ")
         let origLabel = NSTextField(labelWithString: origSingle)

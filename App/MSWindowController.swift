@@ -5,6 +5,52 @@ final class MSWindowEffectView: NSVisualEffectView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// 自动响应深浅色与增强对比度外观切换的圆角卡片容器（避免静态 .cgColor 在切换外观时发黑）
+final class MSDynamicSurfaceView: NSView {
+    var fillColor: NSColor
+    var fillAlpha: CGFloat
+    var borderColor: NSColor
+    var borderWidth: CGFloat
+    var cornerRadius: CGFloat
+
+    init(
+        frame: NSRect = .zero,
+        fillColor: NSColor = .controlBackgroundColor,
+        fillAlpha: CGFloat = 0.85,
+        borderColor: NSColor = .separatorColor,
+        borderWidth: CGFloat = 0.75,
+        cornerRadius: CGFloat = 10
+    ) {
+        self.fillColor = fillColor
+        self.fillAlpha = fillAlpha
+        self.borderColor = borderColor
+        self.borderWidth = borderWidth
+        self.cornerRadius = cornerRadius
+        super.init(frame: frame)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerRadius = cornerRadius
+            layer?.masksToBounds = true
+            layer?.backgroundColor = fillColor.withAlphaComponent(fillAlpha).cgColor
+            layer?.borderWidth = borderWidth
+            layer?.borderColor = borderWidth > 0 ? borderColor.cgColor : nil
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
 /// 统一标准系统窗口：标准红黄绿标题栏、Esc/⌘W 关闭、普通窗口层级不抢占前台
 class MSBaseWindow: NSWindow {
     var closesOnEscape: Bool = true

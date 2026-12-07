@@ -287,15 +287,27 @@ final class FileInspectorWindowController: MSWindowController {
         header.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
         bodyContainer.addArrangedSubview(header)
 
+        let scrollCard = MSDynamicSurfaceView(
+            fillColor: .controlBackgroundColor,
+            fillAlpha: 0.72,
+            borderColor: .separatorColor,
+            borderWidth: 0.75,
+            cornerRadius: 10
+        )
+        scrollCard.translatesAutoresizingMaskIntoConstraints = false
+
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = true
-        scroll.drawsBackground = true
-        scroll.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.45)
-        scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = 10
-        scroll.layer?.borderWidth = 0.75
-        scroll.layer?.borderColor = NSColor.separatorColor.cgColor
+        scroll.borderType = .noBorder
+        scroll.drawsBackground = false
+        scrollCard.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: scrollCard.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: scrollCard.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: scrollCard.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: scrollCard.bottomAnchor)
+        ])
 
         let doc = InspectorFlippedView()
         doc.translatesAutoresizingMaskIntoConstraints = false
@@ -335,10 +347,10 @@ final class FileInspectorWindowController: MSWindowController {
             ? 52
             : min(max(CGFloat(topItems.count) * 30 + 22, 68), 360)
 
-        bodyContainer.addArrangedSubview(scroll)
+        bodyContainer.addArrangedSubview(scrollCard)
         NSLayoutConstraint.activate([
-            scroll.widthAnchor.constraint(equalTo: bodyContainer.widthAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: desiredScrollHeight),
+            scrollCard.widthAnchor.constraint(equalTo: bodyContainer.widthAnchor),
+            scrollCard.heightAnchor.constraint(equalToConstant: desiredScrollHeight),
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             list.topAnchor.constraint(equalTo: doc.topAnchor),
             list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
@@ -379,18 +391,23 @@ final class FileInspectorWindowController: MSWindowController {
 
         // 占比条容器
         let trackWidth: CGFloat = 140
-        let track = NSView()
-        track.wantsLayer = true
-        track.layer?.cornerRadius = 3.5
-        track.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
+        let track = MSDynamicSurfaceView(
+            fillColor: .labelColor,
+            fillAlpha: 0.08,
+            borderWidth: 0,
+            cornerRadius: 3.5
+        )
         track.translatesAutoresizingMaskIntoConstraints = false
         track.widthAnchor.constraint(equalToConstant: trackWidth).isActive = true
         track.heightAnchor.constraint(equalToConstant: 7).isActive = true
 
-        let fill = NSView(frame: NSRect(x: 0, y: 0, width: max(3, trackWidth * CGFloat(ratio)), height: 7))
-        fill.wantsLayer = true
-        fill.layer?.cornerRadius = 3.5
-        fill.layer?.backgroundColor = barColor.withAlphaComponent(0.88).cgColor
+        let fill = MSDynamicSurfaceView(
+            frame: NSRect(x: 0, y: 0, width: max(3, trackWidth * CGFloat(ratio)), height: 7),
+            fillColor: barColor,
+            fillAlpha: 0.88,
+            borderWidth: 0,
+            cornerRadius: 3.5
+        )
         track.addSubview(fill)
 
         let pctStr = ratio < 0.001 && item.sizeBytes > 0 ? "<0.1%" : String(format: "%.1f%%", ratio * 100)
@@ -696,12 +713,13 @@ final class FileInspectorWindowController: MSWindowController {
     // MARK: - Small UI Helpers
 
     private func makeCard(_ inner: NSView) -> NSView {
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 11
-        card.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.55).cgColor
-        card.layer?.borderWidth = 0.7
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
+        let card = MSDynamicSurfaceView(
+            fillColor: .controlBackgroundColor,
+            fillAlpha: 0.72,
+            borderColor: .separatorColor,
+            borderWidth: 0.7,
+            cornerRadius: 11
+        )
         card.translatesAutoresizingMaskIntoConstraints = false
 
         inner.translatesAutoresizingMaskIntoConstraints = false

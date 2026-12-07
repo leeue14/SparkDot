@@ -96,13 +96,14 @@ final class OCRResultWindowController: MSWindowController {
         root.addArrangedSubview(headerRow)
         headerRow.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
 
-        // 圆角滚动文本框
-        let scrollContainer = NSView()
-        scrollContainer.wantsLayer = true
-        scrollContainer.layer?.cornerRadius = 10
-        scrollContainer.layer?.masksToBounds = true
-        scrollContainer.layer?.borderWidth = 0.8
-        scrollContainer.layer?.borderColor = NSColor.separatorColor.cgColor
+        // 圆角滚动文本框（动态响应深浅色与增强对比度）
+        let scrollContainer = MSDynamicSurfaceView(
+            fillColor: .textBackgroundColor,
+            fillAlpha: 0.92,
+            borderColor: .separatorColor,
+            borderWidth: 0.8,
+            cornerRadius: 10
+        )
         scrollContainer.translatesAutoresizingMaskIntoConstraints = false
 
         let scrollView = NSScrollView()
@@ -110,8 +111,7 @@ final class OCRResultWindowController: MSWindowController {
         scrollView.hasHorizontalScroller = false
         scrollView.borderType = .noBorder
         scrollView.autohidesScrollers = true
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.78)
+        scrollView.drawsBackground = false
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
         textView.minSize = NSSize(width: 0, height: 0)

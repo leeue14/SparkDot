@@ -130,11 +130,11 @@ final class AIRenameWindowController: MSWindowController {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = true
-        scroll.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.55)
+        scroll.backgroundColor = .textBackgroundColor
+        scroll.borderType = .noBorder
         scroll.wantsLayer = true
         scroll.layer?.cornerRadius = 10
-        scroll.layer?.borderWidth = 0.75
-        scroll.layer?.borderColor = NSColor.separatorColor.cgColor
+        scroll.layer?.masksToBounds = true
 
         let docView = FlippedContentView()
         docView.translatesAutoresizingMaskIntoConstraints = false

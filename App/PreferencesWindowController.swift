@@ -515,17 +515,17 @@ final class PreferencesViewModel: ObservableObject {
     func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
         switch tab {
         case .general:
-            return 510
+            return 560
         case .contextMenu:
-            return 565
+            return 600
         case .tools:
             let toolRows = min(max(detectedTools.count, 3), 8)
             let customExtra = customApps.isEmpty ? 0 : min(customApps.count * 34 + 28, 120)
-            return CGFloat(280 + toolRows * 34 + customExtra)
+            return CGFloat(310 + toolRows * 34 + customExtra)
         case .windows:
-            return 450
+            return 495
         case .ai:
-            return aiMode == .api ? 545 : 445
+            return aiMode == .api ? 585 : 485
         }
     }
 }
