@@ -19,13 +19,17 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 mkdir -p "$EXT_BUNDLE/Contents/MacOS"
 
-echo "==> 从 Resources/AppIcon.png 生成 AppIcon.icns"
+echo "==> 从 Resources/AppIcon.png 与 AppIcon_small.png 生成 AppIcon.icns"
 ICON_SRC="$ROOT_DIR/Resources/AppIcon.png"
+ICON_SMALL_SRC="$ROOT_DIR/Resources/AppIcon_small.png"
+if [[ ! -f "$ICON_SMALL_SRC" ]]; then
+    ICON_SMALL_SRC="$ICON_SRC"
+fi
 ICONSET_DIR="$BUILD_DIR/AppIcon.iconset"
 mkdir -p "$ICONSET_DIR"
-sips -z 16 16     "$ICON_SRC" --out "$ICONSET_DIR/icon_16x16.png" >/dev/null
-sips -z 32 32     "$ICON_SRC" --out "$ICONSET_DIR/icon_16x16@2x.png" >/dev/null
-sips -z 32 32     "$ICON_SRC" --out "$ICONSET_DIR/icon_32x32.png" >/dev/null
+sips -z 16 16     "$ICON_SMALL_SRC" --out "$ICONSET_DIR/icon_16x16.png" >/dev/null
+sips -z 32 32     "$ICON_SMALL_SRC" --out "$ICONSET_DIR/icon_16x16@2x.png" >/dev/null
+sips -z 32 32     "$ICON_SMALL_SRC" --out "$ICONSET_DIR/icon_32x32.png" >/dev/null
 sips -z 64 64     "$ICON_SRC" --out "$ICONSET_DIR/icon_32x32@2x.png" >/dev/null
 sips -z 128 128   "$ICON_SRC" --out "$ICONSET_DIR/icon_128x128.png" >/dev/null
 sips -z 256 256   "$ICON_SRC" --out "$ICONSET_DIR/icon_128x128@2x.png" >/dev/null

@@ -1,0 +1,35 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "display-p3:0.20000,0.22000,0.28000,1.00000",
+      "display-p3:0.07500,0.08500,0.11500,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "context_menu.png",
+          "name": "ContextMenu"
+        },
+        {
+          "image-name": "spark_star.png",
+          "name": "SparkStar"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.45
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [],
+    "squares": "shared"
+  }
+}
