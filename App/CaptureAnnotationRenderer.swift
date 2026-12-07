@@ -16,7 +16,7 @@ extension CaptureFreezeCanvasView {
                 maskPath.windingRule = .evenOdd
                 maskPath.fill()
 
-                accentGreen.withAlphaComponent(0.9).setStroke()
+                NSColor.controlAccentColor.withAlphaComponent(0.92).setStroke()
                 let border = NSBezierPath(rect: hoveredWindowRect.insetBy(dx: 1, dy: 1))
                 border.lineWidth = 2.0
                 border.stroke()
@@ -69,10 +69,10 @@ extension CaptureFreezeCanvasView {
         }
         NSGraphicsContext.restoreGraphicsState()
 
-        // 4. 绘制选框边框（普通模式翠绿 / 原位翻译模式炽金）+ 8 个拖拽手柄点
+        // 4. 绘制选框边框（系统强调色 / 原位翻译模式炽金）+ 8 个拖拽手柄点
         let borderAccent = (startMode == .instantTranslate)
             ? NSColor(calibratedRed: 0.96, green: 0.70, blue: 0.22, alpha: 1.0)
-            : accentGreen
+            : NSColor.controlAccentColor
         borderAccent.setStroke()
         let border = NSBezierPath(rect: selectionRect.insetBy(dx: 0.75, dy: 0.75))
         border.lineWidth = 1.5
@@ -139,15 +139,25 @@ extension CaptureFreezeCanvasView {
         ]
         let str = NSAttributedString(string: label, attributes: attrs)
         let sz = str.size()
-        let pw = sz.width + 14
-        let ph = sz.height + 6
-        var y = selectionRect.maxY + 6
-        if y + ph + 6 > bounds.height {
-            y = selectionRect.maxY - ph - 6
+        let pw = ceil(sz.width + 14)
+        let ph = ceil(sz.height + 6)
+
+        // 优先放在选框正上方外面（不遮挡选区内容）；仅当选框贴近屏幕顶端放不下时，才回退放到选框内部左上角
+        var y = selectionRect.maxY + 8
+        let insideTop = (y + ph + 4 > bounds.height)
+        if insideTop {
+            y = selectionRect.maxY - ph - 8
         }
-        let rect = NSRect(x: selectionRect.minX, y: y, width: pw, height: ph)
-        NSColor.black.withAlphaComponent(0.72).setFill()
+        let rawX = insideTop ? (selectionRect.minX + 8) : selectionRect.minX
+        let x = min(max(rawX, 4), bounds.width - pw - 4)
+        let rect = NSRect(x: round(x), y: round(y), width: pw, height: ph)
+
+        NSColor(calibratedWhite: 0.08, alpha: 0.80).setFill()
         NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+        NSColor.white.withAlphaComponent(0.18).setStroke()
+        let stroke = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)
+        stroke.lineWidth = 0.7
+        stroke.stroke()
         str.draw(at: NSPoint(x: rect.minX + 7, y: rect.minY + 3))
     }
 

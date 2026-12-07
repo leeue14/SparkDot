@@ -30,20 +30,15 @@ extension CaptureFreezeCanvasView {
             self?.updateHoverTip(for: btn, text: tip)
         }
 
-        // 克制高质感调色板：常态统一象牙白，悬停点亮专属品牌光晕；仅保留「AI 解释」微紫与「✓ 复制」翡翠绿两枚视觉锚点
+        // 统一单色高质感调色板：常态象牙白、悬停亮白、选中/完成使用 macOS 系统强调色（controlAccentColor）
         let ivoryWhite = NSColor.white.withAlphaComponent(0.92)
         let mutedWhite = NSColor.white.withAlphaComponent(0.76)
-        let appleBlue  = NSColor(calibratedRed: 0.30, green: 0.66, blue: 1.00, alpha: 1.0)
-        let iceCyan    = NSColor(calibratedRed: 0.34, green: 0.84, blue: 1.00, alpha: 1.0)
-        let softViolet = NSColor(calibratedRed: 0.78, green: 0.58, blue: 1.00, alpha: 1.0)
-        let warmAmber  = NSColor(calibratedRed: 1.00, green: 0.76, blue: 0.30, alpha: 1.0)
-        let mintGreen  = NSColor(calibratedRed: 0.26, green: 0.88, blue: 0.56, alpha: 1.0)
-        let coralRed   = NSColor(calibratedRed: 1.00, green: 0.44, blue: 0.44, alpha: 1.0)
+        let accent     = NSColor.controlAccentColor
 
-        // 1. 标注工具组（笔触 1.65px 统一精雕矢量，选中亮苹果蓝）
+        // 1. 标注工具组（矩形、圆形、箭头、打码、撤销）
         let rectBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.rectIcon(color: ivoryWhite),
-            hoverImage: CaptureIconFactory.rectIcon(color: appleBlue),
+            hoverImage: CaptureIconFactory.rectIcon(color: .white),
             caption: L("矩形", "Rect"),
             tip: L("矩形高亮框", "Rectangle Annotation"),
             onHover: showTip
@@ -51,7 +46,7 @@ extension CaptureFreezeCanvasView {
 
         let ellipseBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.ellipseIcon(color: ivoryWhite),
-            hoverImage: CaptureIconFactory.ellipseIcon(color: appleBlue),
+            hoverImage: CaptureIconFactory.ellipseIcon(color: .white),
             caption: L("圆形", "Oval"),
             tip: L("圆形 / 椭圆标注", "Oval Annotation"),
             onHover: showTip
@@ -59,7 +54,7 @@ extension CaptureFreezeCanvasView {
 
         let arrowBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.arrowIcon(color: ivoryWhite),
-            hoverImage: CaptureIconFactory.arrowIcon(color: appleBlue),
+            hoverImage: CaptureIconFactory.arrowIcon(color: .white),
             caption: L("箭头", "Arrow"),
             tip: L("指示箭头", "Arrow Annotation"),
             onHover: showTip
@@ -67,9 +62,9 @@ extension CaptureFreezeCanvasView {
 
         let mosaicBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.mosaicIcon(color: ivoryWhite),
-            hoverImage: CaptureIconFactory.mosaicIcon(color: appleBlue),
+            hoverImage: CaptureIconFactory.mosaicIcon(color: .white),
             caption: L("打码", "Blur"),
-            tip: L("马赛克打码（拖框整块打满 · 按住 Shift 连续画笔）", "Mosaic Blur (Drag Box · Hold Shift for Brush)"),
+            tip: L("拖框打码，按住 Shift 用画笔", "Drag box to blur, hold Shift for brush"),
             onHover: showTip
         ) { [weak self] in self?.toggleTool(.mosaic) }
 
@@ -85,13 +80,13 @@ extension CaptureFreezeCanvasView {
         self.toolButtons = [.rect: rectBtn, .ellipse: ellipseBtn, .arrow: arrowBtn, .mosaic: mosaicBtn]
         self.undoButton = undoBtn
 
-        // 2. 核心效率组（常态高雅纯白统一基调，悬停亮专属微光；AI 解释自带流光紫锚点）
+        // 2. 文字工具组（提字、全文、翻译、解释 — 全部统一单色）
         let ocrBtn = ToolbarIconButton(
             symbol: "text.viewfinder",
-            caption: L("提字", "OCR"),
+            caption: L("提字", "Text"),
             tint: ivoryWhite,
-            hoverTint: iceCyan,
-            tip: L("离线 OCR 提字并直接复制", "Offline OCR & Copy"),
+            hoverTint: .white,
+            tip: L("在本机识别图中文字并复制", "Extract & Copy Text Locally"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .extractOCR) }
 
@@ -100,23 +95,24 @@ extension CaptureFreezeCanvasView {
             caption: L("全文", "Edit"),
             tint: ivoryWhite,
             hoverTint: .white,
-            tip: L("打开全文编辑窗（划选 / 改字 / 存 .txt .md）", "Open Full OCR Editor"),
+            tip: L("打开全文编辑窗（划选 / 修改 / 存储）", "Open Full Text Editor"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .expandOCR) }
 
         let transBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.translateIcon(color: ivoryWhite),
-            hoverImage: CaptureIconFactory.translateIcon(color: appleBlue),
+            hoverImage: CaptureIconFactory.translateIcon(color: .white),
             caption: L("翻译", "Trans"),
-            tip: L("免 Key 极速翻译（支持原图覆译）", "Fast Translate (Overlay Supported)"),
+            tip: L("翻译（支持原图覆译）", "Translate (Overlay Supported)"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .fastTranslate) }
 
+        // 3. 结果操作组（钉住、保存、取消、完成 — 完成按钮采用系统强调色）
         let pinBtn = ToolbarIconButton(
             symbol: "pin",
             caption: L("钉住", "Pin"),
             tint: ivoryWhite,
-            hoverTint: warmAmber,
+            hoverTint: .white,
             tip: L("原地钉在桌面最前（滚轮缩放 · 右键可提字/翻译）", "Pin on Screen (Scroll to Zoom)"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .pinImage) }
@@ -125,17 +121,16 @@ extension CaptureFreezeCanvasView {
             symbol: "arrow.down.to.line",
             caption: saveTitle,
             tint: ivoryWhite,
-            hoverTint: mintGreen,
+            hoverTint: .white,
             tip: L("\(saveTitle)为 PNG 图片", "Save as PNG"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .saveImage) }
 
-        // 3. 收尾操作组（极简关闭 + 翡翠绿高光主胶囊）
         let cancelBtn = ToolbarIconButton(
             symbol: "xmark",
             caption: nil,
             tint: mutedWhite,
-            hoverTint: coralRed,
+            hoverTint: .white,
             tip: L("取消截图 (Esc)", "Cancel (Esc)"),
             onHover: showTip
         ) { [weak self] in self?.onCancel() }
@@ -145,23 +140,24 @@ extension CaptureFreezeCanvasView {
             caption: nil,
             tint: .white,
             tip: L("复制图片到剪贴板 (回车 / 双击 / ⌘C)", "Copy Image (Return / Double-Click / ⌘C)"),
-            primaryColor: accentGreen,
+            primaryColor: accent,
             onHover: showTip
         ) { [weak self] in self?.finish(with: .copyImage) }
 
+        // 三组清晰分区，组间留白 + 细分隔线
         var items: [NSView] = [rectBtn, ellipseBtn, arrowBtn, mosaicBtn, undoBtn, makeBarDivider(), ocrBtn, expandOCRBtn, transBtn]
         if aiReady {
             let aiBtn = ToolbarIconButton(
                 symbol: "sparkles",
                 caption: L("解释", "AI"),
-                tint: softViolet,
-                hoverTint: NSColor(calibratedRed: 0.88, green: 0.72, blue: 1.0, alpha: 1.0),
-                tip: L("AI 解释报错 / 代码 / 文档（支持追问）", "AI Explain & Follow-up Chat"),
+                tint: ivoryWhite,
+                hoverTint: .white,
+                tip: L("AI 解释（支持追问）", "AI Explain & Follow-up Chat"),
                 onHover: showTip
             ) { [weak self] in self?.finish(with: .aiExplain) }
             items.append(aiBtn)
         }
-        items.append(contentsOf: [pinBtn, saveBtn, makeBarDivider(), cancelBtn, okBtn])
+        items.append(contentsOf: [makeBarDivider(), pinBtn, saveBtn, cancelBtn, okBtn])
 
         let stack = NSStackView(views: items)
         stack.orientation = .horizontal
@@ -211,13 +207,23 @@ extension CaptureFreezeCanvasView {
     }
 
     func makeBarDivider() -> NSView {
-        let v = NSView()
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        v.heightAnchor.constraint(equalToConstant: 18).isActive = true
-        v.wantsLayer = true
-        v.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.16).cgColor
-        return v
+        let wrap = NSView()
+        wrap.translatesAutoresizingMaskIntoConstraints = false
+        wrap.widthAnchor.constraint(equalToConstant: 11).isActive = true
+        wrap.heightAnchor.constraint(equalToConstant: 24).isActive = true
+
+        let line = NSView()
+        line.translatesAutoresizingMaskIntoConstraints = false
+        line.wantsLayer = true
+        line.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        wrap.addSubview(line)
+        NSLayoutConstraint.activate([
+            line.centerXAnchor.constraint(equalTo: wrap.centerXAnchor),
+            line.centerYAnchor.constraint(equalTo: wrap.centerYAnchor),
+            line.widthAnchor.constraint(equalToConstant: 1),
+            line.heightAnchor.constraint(equalToConstant: 20)
+        ])
+        return wrap
     }
 
     func toggleTool(_ tool: CaptureAnnotationTool) {
@@ -574,20 +580,24 @@ final class ToolbarIconButton: NSView {
             layer?.backgroundColor = primary.withAlphaComponent(isHovering ? 1.0 : 0.92).cgColor
             iconView.image = normalImage
         } else if isSelected {
-            layer?.backgroundColor = NSColor(calibratedRed: 0.24, green: 0.56, blue: 1.0, alpha: 0.30).cgColor
+            // 选中态使用高对比系统强调色实底 + 纯白图标/文字，与未选中态一眼区分
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.92).cgColor
             layer?.borderWidth = 0.75
-            layer?.borderColor = NSColor(calibratedRed: 0.36, green: 0.70, blue: 1.0, alpha: 0.55).cgColor
+            layer?.borderColor = NSColor.white.withAlphaComponent(0.32).cgColor
             captionLabel?.textColor = .white
+            captionLabel?.font = NSFont.systemFont(ofSize: 10.0, weight: .semibold)
             iconView.image = hoverImage ?? normalImage
         } else if isHovering {
-            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.12).cgColor
+            layer?.backgroundColor = NSColor.white.withAlphaComponent(0.14).cgColor
             layer?.borderWidth = 0
             captionLabel?.textColor = .white
+            captionLabel?.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
             iconView.image = hoverImage ?? normalImage
         } else {
             layer?.backgroundColor = NSColor.clear.cgColor
             layer?.borderWidth = 0
             captionLabel?.textColor = NSColor.white.withAlphaComponent(0.80)
+            captionLabel?.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
             iconView.image = normalImage
         }
     }
