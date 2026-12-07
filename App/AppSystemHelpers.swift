@@ -182,7 +182,7 @@ extension AppDelegate {
         """, """
         Author: \(AppConfig.authorNameEn) (@leeue14) · Douyin: \(AppConfig.douyinName)
         GitHub: \(AppConfig.githubRepoURL)
-        Local-first · Pure Native Swift · Optional BYOK / Local Official CLI
+        Local-first · Pure Native Swift · Optional API Key / Local CLI
 
         Right-click files, folders, or empty space in Finder:
         1. Copy & Pack for AI: copy paths, pack folder code (secrets filtered), copy directory tree, or copy @paths.

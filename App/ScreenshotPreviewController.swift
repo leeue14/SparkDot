@@ -217,7 +217,7 @@ final class ScreenshotPreviewController: NSObject {
             symbol: "character.book.closed",
             title: "翻译",
             tint: NSColor(calibratedRed: 0.36, green: 0.64, blue: 1.0, alpha: 1),
-            tooltip: "极速翻译图中文字（支持原图覆译）",
+            tooltip: L("翻译图中文字（支持原图覆译）", "Translate text in image (overlay supported)"),
             target: self,
             action: #selector(handleFastTranslate)
         )

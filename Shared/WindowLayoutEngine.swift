@@ -37,7 +37,7 @@ enum WindowAction: String, CaseIterable {
         case .nextScreen:          return L("移至下一显示器", "Move to Next Display")
         case .arrangeTwoLeftRight: return L("双应用一键左右分屏", "Split Two Left / Right")
         case .arrangeTwoTopBottom: return L("双应用一键上下分屏", "Split Two Top / Bottom")
-        case .arrangeAutoTile:     return L("多应用一键智能平铺 (2~4 窗)", "Auto Tile (2–4 Windows)")
+        case .arrangeAutoTile:     return L("智能整理窗口", "Smart Arrange Windows")
         case .undoLastArrange:     return L("撤销上次整理", "Undo Last Arrange")
         }
     }

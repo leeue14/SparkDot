@@ -167,12 +167,11 @@ extension AppDelegate {
                         return
                     }
                     self?.writeClipboard(result.markdown)
-                    let tokenStr = AIContextPacker.formatTokens(result.estimatedTokens)
-                    var sub = L("\(result.fileCount) 个文件 · \(tokenStr)", "\(result.fileCount) file(s) · \(tokenStr)")
+                    var sub = L("\(result.fileCount) 个文件", "\(result.fileCount) file(s)")
                     if result.sensitiveSkippedCount > 0 {
-                        sub += L(" · 已屏蔽 \(result.sensitiveSkippedCount) 密钥", " · \(result.sensitiveSkippedCount) secret(s) filtered")
+                        sub += L("，挡掉了 \(result.sensitiveSkippedCount) 个密钥文件", ", blocked \(result.sensitiveSkippedCount) secret file(s)")
                     } else if result.skippedCount > 0 {
-                        sub += L("（跳过 \(result.skippedCount)）", " (skipped \(result.skippedCount))")
+                        sub += L("，跳过了 \(result.skippedCount) 个文件", ", skipped \(result.skippedCount)")
                     }
                     ToastHUD.shared.show(
                         message: L("已打包为 AI 上下文", "Packed for AI"),
@@ -215,7 +214,7 @@ extension AppDelegate {
                         self?.writeClipboard(text)
                         ToastHUD.shared.show(
                             message: L("已提取图片文字", "Text Extracted"),
-                            subtitle: L("共 \(text.count) 字 · 本地离线 Vision OCR", "\(text.count) chars · Offline Vision OCR"),
+                            subtitle: L("共 \(text.count) 字 · 在本机识别，不上传", "\(text.count) chars · Recognized locally"),
                             symbol: "text.viewfinder",
                             tint: .systemPurple,
                             duration: 1.8

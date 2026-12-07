@@ -13,7 +13,7 @@ enum AITaskKind: String {
         case .translate:   return L("AI 翻译", "AI Translate")
         case .explain:     return L("AI 解释", "AI Explain")
         case .toMarkdown:  return L("转 Markdown", "To Markdown")
-        case .summarize:   return L("AI 速览", "AI Summary")
+        case .summarize:   return L("AI 总结", "AI Summary")
         case .batchRename: return L("AI 智能重命名", "AI Smart Rename")
         }
     }

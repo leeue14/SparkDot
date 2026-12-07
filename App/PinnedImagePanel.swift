@@ -266,7 +266,7 @@ final class WeChatPinnedContentView: NSView {
         expandItem.target = self
         menu.addItem(expandItem)
 
-        let transItem = NSMenuItem(title: L("极速翻译", "Fast Translate"), action: #selector(pinTranslate), keyEquivalent: "")
+        let transItem = NSMenuItem(title: L("翻译", "Translate"), action: #selector(pinTranslate), keyEquivalent: "")
         transItem.target = self
         menu.addItem(transItem)
 

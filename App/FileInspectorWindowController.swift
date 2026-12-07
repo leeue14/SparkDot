@@ -152,7 +152,7 @@ final class FileInspectorWindowController: MSWindowController {
         pathLabel.toolTip = pathText
 
         let copyPathBtn = MSNativeButton.make(title: L("复制路径", "Copy Path"), target: self, action: #selector(handleCopyPath), controlSize: .mini)
-        let revealBtn = MSNativeButton.make(title: L("访达显示", "Reveal"), target: self, action: #selector(handleRevealRoot), controlSize: .mini)
+        let revealBtn = MSNativeButton.make(title: L("在访达中显示", "Reveal in Finder"), target: self, action: #selector(handleRevealRoot), controlSize: .mini)
 
         let pathRow = NSStackView(views: [pathLabel, copyPathBtn, revealBtn])
         pathRow.orientation = .horizontal

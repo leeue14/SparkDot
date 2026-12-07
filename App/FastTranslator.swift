@@ -292,8 +292,8 @@ enum FastTranslator {
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             if gtxSucceededChunks > 0 || fallbackSucceededChunks > 0 {
                 let engine = fallbackSucceededChunks > 0 && gtxSucceededChunks == 0
-                    ? "⚡ 极速翻译 (备用) · \(ms)ms"
-                    : "⚡ 极速神经翻译 · \(ms)ms"
+                    ? "⚡ 翻译 (备用) · \(ms)ms"
+                    : "⚡ 翻译 · \(ms)ms"
                 let fullText = finalBlocks.filter { !$0.isEmpty }.joined(separator: "\n")
                 let res = FastTranslationResult(
                     translatedBlocks: finalBlocks,
@@ -304,8 +304,8 @@ enum FastTranslator {
                 )
                 completion(.success(res))
             } else {
-                let detail = lastErrorMsg ?? "极速翻译网络不可用，请检查网络或下载 Apple 离线语言包"
-                completion(.failure(NSError(domain: "SparkDot.Translate", code: 4, userInfo: [NSLocalizedDescriptionKey: "极速翻译失败：\(detail)"])))
+                let detail = lastErrorMsg ?? L("翻译网络不可用，请检查网络或下载 Apple 离线语言包", "Translation network unavailable")
+                completion(.failure(NSError(domain: "SparkDot.Translate", code: 4, userInfo: [NSLocalizedDescriptionKey: L("翻译失败：\(detail)", "Translation failed: \(detail)")])))
             }
         }
     }

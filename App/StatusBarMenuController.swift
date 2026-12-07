@@ -256,7 +256,7 @@ extension AppDelegate {
         let baseSmart = L("智能截图", "Smart Screenshot")
         smartCaptureMenuItem.title = badge.isEmpty ? baseSmart : "\(baseSmart)    \(badge)"
         captureTranslateMenuItem.title = L("原位划区翻译    ⌃⌥T", "In-Place Translate    ⌃⌥T")
-        captureOCRMenuItem.title = L("截图直接提字 (OCR)    ⌃⌥O", "Capture & Extract Text (OCR)    ⌃⌥O")
+        captureOCRMenuItem.title = L("识别图片文字    ⌃⌥O", "Extract Text    ⌃⌥O")
         if AIRenameUndoManager.shared.hasUndoableBatch {
             let cnt = AIRenameUndoManager.shared.lastBatchCount
             undoLastRenameMenuItem.title = L("撤销上次 AI 重命名 (\(cnt) 项)", "Undo Last AI Rename (\(cnt))")

@@ -596,6 +596,8 @@ final class FinderSync: FIFinderSync {
             "Split Two Left / Right": "arrangeTwoLeftRight",
             "双应用上下分屏": "arrangeTwoTopBottom",
             "Split Two Top / Bottom": "arrangeTwoTopBottom",
+            "智能整理窗口": "arrangeAutoTile",
+            "Smart Arrange Windows": "arrangeAutoTile",
             "智能整理桌面 (2~4 窗)": "arrangeAutoTile",
             "Auto Tile Windows (2–4)": "arrangeAutoTile",
             "多应用智能平铺 (2~4 窗)": "arrangeAutoTile",

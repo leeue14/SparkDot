@@ -254,8 +254,8 @@ enum AIEngineMode: String, Codable, CaseIterable {
 
     var displayTitle: String {
         switch self {
-        case .api:      return L("API 接口（自带 Key / Ollama）", "API Endpoint (BYOK / Ollama)")
-        case .localCLI: return L("本机官方 CLI（免 Key · 用订阅额度）", "Local CLI (No Key · Subscription)")
+        case .api:      return L("自己填 API Key", "API Key")
+        case .localCLI: return L("本机命令行工具（免 Key）", "Local CLI (No Key)")
         }
     }
 }

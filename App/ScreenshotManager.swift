@@ -119,7 +119,7 @@ final class ScreenshotManager {
                 CaptureGuideOverlay.shared.hide()
                 self?.endCapture()
             }
-            CaptureGuideOverlay.shared.show(modeText: "截图直接提字 (OCR)")
+            CaptureGuideOverlay.shared.show(modeText: L("识别图片文字", "Extract Text"))
             let ok = self?.runScreencapture(["-i", "-x", tempURL.path]) ?? false
             CaptureGuideOverlay.shared.hide()
             guard ok, FileManager.default.fileExists(atPath: tempURL.path) else {
