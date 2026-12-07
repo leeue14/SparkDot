@@ -97,52 +97,96 @@ final class FinderSync: FIFinderSync {
         return tag
     }
 
-    // MARK: - 原生单色 SF Symbols 图标
-    // macOS 26 起用系统模板图：访达按菜单状态自己上色，鼠标移上去会跟文字一起变白（12-07 在 macOS 26 实测确认）。
-    // 更早的系统以前测过访达会丢掉模板标记，图标会变成黑色，所以旧系统还按深浅色先涂成固定的灰。
+    // MARK: - 彩色方块图标
+    // 12-07 起改成「彩色圆角方块 + 白色图标」，跟微信、系统设置那排图标一个样子，
+    // 混在访达一堆单色系统菜单里一眼能认出哪些是闪点的。按功能分颜色，子菜单沿用父项颜色。
+    // 非模板图：鼠标移上去不会变白，保持原色（微信的图标也是这样）；新旧系统、深浅色下都一样清楚。
 
-    private static let finderHonorsTemplateIcons: Bool = {
-        if #available(macOS 26, *) { return true }
-        return false
-    }()
-
-    private var isSystemDarkMode: Bool {
-        if let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, kCFPreferencesAnyApplication) as? String {
-            return style.caseInsensitiveCompare("Dark") == .orderedSame
-        }
-        return UserDefaults.standard.string(forKey: "AppleInterfaceStyle")?.caseInsensitiveCompare("Dark") == .orderedSame
+    private enum MenuTint {
+        static let copy = NSColor(srgbRed: 0.04, green: 0.52, blue: 1.00, alpha: 1)    // 蓝：复制类
+        static let create = NSColor(srgbRed: 0.20, green: 0.70, blue: 0.33, alpha: 1)  // 绿：新建
+        static let capture = NSColor(srgbRed: 1.00, green: 0.55, blue: 0.00, alpha: 1) // 橙：识别文字、截图
+        static let open = NSColor(srgbRed: 0.35, green: 0.36, blue: 0.42, alpha: 1)    // 深灰：在此处打开
+        static let inspect = NSColor(srgbRed: 0.00, green: 0.66, blue: 0.72, alpha: 1) // 青：大小与详情
+        static let ai = NSColor(srgbRed: 0.62, green: 0.32, blue: 0.95, alpha: 1)      // 紫：AI 助手
+        static let window = NSColor(srgbRed: 0.35, green: 0.34, blue: 0.84, alpha: 1)  // 靛蓝：整理窗口
+        static let utility = NSColor(srgbRed: 0.56, green: 0.56, blue: 0.60, alpha: 1) // 灰：更多、隐藏文件、设置
+        // 新建文件里的 Office / iWork：用大家熟悉的颜色，一眼对上是哪种文件
+        static let word = NSColor(srgbRed: 0.09, green: 0.35, blue: 0.74, alpha: 1)
+        static let excel = NSColor(srgbRed: 0.06, green: 0.49, blue: 0.25, alpha: 1)
+        static let powerPoint = NSColor(srgbRed: 0.82, green: 0.28, blue: 0.15, alpha: 1)
+        static let pages = NSColor(srgbRed: 1.00, green: 0.58, blue: 0.00, alpha: 1)
+        static let numbers = NSColor(srgbRed: 0.18, green: 0.72, blue: 0.30, alpha: 1)
+        static let keynote = NSColor(srgbRed: 0.10, green: 0.55, blue: 1.00, alpha: 1)
     }
 
-    private func menuIcon(_ symbolName: String, fallback: String = "sparkles") -> NSImage? {
+    private func menuIcon(_ symbolName: String, fallback: String = "sparkles", color: NSColor) -> NSImage? {
         let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
         guard let symbol = base else { return nil }
-        let cfg = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .regular)
+        let cfg = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
         guard let configured = symbol.withSymbolConfiguration(cfg) else { return nil }
-        let useTemplate = Self.finderHonorsTemplateIcons
-        let tint: NSColor = useTemplate
-            ? .black
-            : (isSystemDarkMode ? NSColor(calibratedWhite: 0.95, alpha: 0.92) : NSColor(calibratedWhite: 0.18, alpha: 0.88))
 
-        // 统一画进 16×16 画布，保证每一行图标大小、对齐一致
-        let canvasSize = NSSize(width: 16, height: 16)
-        let rendered = NSImage(size: canvasSize, flipped: false) { _ in
-            let symSize = configured.size
-            let scale = min(15.0 / max(symSize.width, 1), 15.0 / max(symSize.height, 1), 1.0)
-            let drawW = symSize.width * scale
-            let drawH = symSize.height * scale
-            let drawRect = NSRect(
-                x: (canvasSize.width - drawW) / 2.0,
-                y: (canvasSize.height - drawH) / 2.0,
-                width: drawW,
-                height: drawH
-            )
-            configured.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
-            tint.set()
-            NSRect(origin: .zero, size: canvasSize).fill(using: .sourceAtop)
+        // 先单独把符号涂成白色，再贴到彩色方块上（直接在方块上 sourceAtop 会把整个方块涂白）
+        let symSize = configured.size
+        let whiteSymbol = NSImage(size: symSize, flipped: false) { rect in
+            configured.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1.0)
+            NSColor.white.set()
+            rect.fill(using: .sourceAtop)
             return true
         }
-        rendered.isTemplate = useTemplate
+
+        let maxSide: CGFloat = 10.5
+        let scale = min(maxSide / max(symSize.width, 1), maxSide / max(symSize.height, 1), 1.0)
+        let drawSize = NSSize(width: symSize.width * scale, height: symSize.height * scale)
+        return badgeIcon(color: color) { canvas in
+            let drawRect = NSRect(
+                x: (canvas.width - drawSize.width) / 2.0,
+                y: (canvas.height - drawSize.height) / 2.0,
+                width: drawSize.width,
+                height: drawSize.height
+            )
+            whiteSymbol.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+        }
+    }
+
+    /// 方块里放一个白色粗体字母，给 Word / Excel / PPT 用：大家认这三样靠「蓝 W、绿 X、橙红 P」
+    private func letterIcon(_ letter: String, color: NSColor) -> NSImage {
+        let baseFont = NSFont.systemFont(ofSize: 11, weight: .heavy)
+        let font = baseFont.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? baseFont
+        let text = NSAttributedString(string: letter, attributes: [.font: font, .foregroundColor: NSColor.white])
+        let textSize = text.size()
+        return badgeIcon(color: color) { canvas in
+            // 按字形的大写高度居中，比按整行高度居中更正
+            let y = (canvas.height - font.capHeight) / 2.0 + font.descender
+            text.draw(at: NSPoint(x: (canvas.width - textSize.width) / 2.0, y: y))
+        }
+    }
+
+    /// 新建文件子菜单里每种文件对应的图标：Office / iWork 用各自好认的颜色，其他保持「新建」的绿色
+    private func officeMenuIcon(for kind: OfficeTemplateKind) -> NSImage? {
+        switch kind {
+        case .docx: return letterIcon("W", color: MenuTint.word)
+        case .xlsx: return letterIcon("X", color: MenuTint.excel)
+        case .pptx: return letterIcon("P", color: MenuTint.powerPoint)
+        case .pages: return menuIcon("pencil.tip", fallback: kind.sfSymbol, color: MenuTint.pages)
+        case .numbers: return menuIcon("chart.bar.fill", fallback: kind.sfSymbol, color: MenuTint.numbers)
+        case .key: return menuIcon("play.rectangle.fill", fallback: kind.sfSymbol, color: MenuTint.keynote)
+        }
+    }
+
+    /// 统一画进 16×16 画布的圆角彩色方块，保证每一行图标大小、对齐一致
+    private func badgeIcon(color: NSColor, glyph: @escaping (NSSize) -> Void) -> NSImage {
+        let canvasSize = NSSize(width: 16, height: 16)
+        let rendered = NSImage(size: canvasSize, flipped: false) { _ in
+            let badgeRect = NSRect(origin: .zero, size: canvasSize).insetBy(dx: 0.5, dy: 0.5)
+            let badge = NSBezierPath(roundedRect: badgeRect, xRadius: 3.8, yRadius: 3.8)
+            let top = color.blended(withFraction: 0.18, of: .white) ?? color
+            NSGradient(starting: top, ending: color)?.draw(in: badge, angle: -90)
+            glyph(canvasSize)
+            return true
+        }
+        rendered.isTemplate = false
         return rendered
     }
 
@@ -153,7 +197,7 @@ final class FinderSync: FIFinderSync {
             img.isTemplate = false
             return img
         }
-        return menuIcon(tool.sfSymbol, fallback: "terminal")
+        return menuIcon(tool.sfSymbol, fallback: "terminal", color: MenuTint.open)
     }
 
     // MARK: - Context Menu
@@ -210,7 +254,7 @@ final class FinderSync: FIFinderSync {
         func makeWindowArrangeItem() -> NSMenuItem? {
             guard visibility.showWindowArrange else { return nil }
             let winRoot = NSMenuItem(title: L("整理窗口", "Arrange Windows"), action: nil, keyEquivalent: "")
-            winRoot.image = menuIcon("rectangle.grid.2x2")
+            winRoot.image = menuIcon("rectangle.grid.2x2", color: MenuTint.window)
 
             let winSub = NSMenu(title: L("整理窗口", "Arrange Windows"))
             let winItems: [(title: String, action: String, symbol: String)] = [
@@ -225,7 +269,7 @@ final class FinderSync: FIFinderSync {
                 let item = NSMenuItem(title: wi.title, action: #selector(handleWindowAction(_:)), keyEquivalent: "")
                 item.target = self
                 item.tag = registerPayload(MenuPayload(windowAction: wi.action))
-                item.image = menuIcon(wi.symbol)
+                item.image = menuIcon(wi.symbol, color: MenuTint.window)
                 winSub.addItem(item)
             }
             winRoot.submenu = winSub
@@ -237,7 +281,7 @@ final class FinderSync: FIFinderSync {
             let snapItem = NSMenuItem(title: L("智能截图", "Smart Screenshot"), action: #selector(handleSmartCapture(_:)), keyEquivalent: "")
             snapItem.target = self
             snapItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
-            snapItem.image = menuIcon("camera.viewfinder")
+            snapItem.image = menuIcon("camera.viewfinder", color: MenuTint.capture)
             return snapItem
         }
 
@@ -249,14 +293,14 @@ final class FinderSync: FIFinderSync {
             let copyItem = NSMenuItem(title: copyTitle, action: #selector(handleCopyPath(_:)), keyEquivalent: "")
             copyItem.target = self
             copyItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
-            copyItem.image = menuIcon("link")
+            copyItem.image = menuIcon("link", color: MenuTint.copy)
             return copyItem
         }
 
         func makeNewFileItem() -> NSMenuItem? {
             guard visibility.showNewFile, let dir = createDir else { return nil }
             let newFileRoot = NSMenuItem(title: L("新建文件", "New File"), action: nil, keyEquivalent: "")
-            newFileRoot.image = menuIcon("doc.badge.plus")
+            newFileRoot.image = menuIcon("doc.badge.plus", color: MenuTint.create)
 
             let subMenu = NSMenu(title: L("新建文件", "New File"))
 
@@ -265,7 +309,7 @@ final class FinderSync: FIFinderSync {
                 let item = NSMenuItem(title: kind.title, action: #selector(handleOfficeCreate(_:)), keyEquivalent: "")
                 item.target = self
                 item.tag = registerPayload(MenuPayload(targetDirectory: dir, officeKind: kind))
-                item.image = menuIcon(kind.sfSymbol, fallback: "doc.text")
+                item.image = officeMenuIcon(for: kind)
                 subMenu.addItem(item)
             }
             if userPrefs.effectiveShowIWorkTemplates {
@@ -273,7 +317,7 @@ final class FinderSync: FIFinderSync {
                     let item = NSMenuItem(title: kind.title, action: #selector(handleOfficeCreate(_:)), keyEquivalent: "")
                     item.target = self
                     item.tag = registerPayload(MenuPayload(targetDirectory: dir, officeKind: kind))
-                    item.image = menuIcon(kind.sfSymbol, fallback: "doc.text")
+                    item.image = officeMenuIcon(for: kind)
                     subMenu.addItem(item)
                 }
             }
@@ -281,20 +325,20 @@ final class FinderSync: FIFinderSync {
             let customItem = NSMenuItem(title: L("自定义文件名…", "Custom Filename…"), action: #selector(handleCustomNewFile(_:)), keyEquivalent: "")
             customItem.target = self
             customItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
-            customItem.image = menuIcon("square.and.pencil")
+            customItem.image = menuIcon("square.and.pencil", color: MenuTint.create)
             subMenu.addItem(customItem)
 
             let pasteItem = NSMenuItem(title: L("粘贴剪贴板为文件", "Save Clipboard as File"), action: #selector(handlePasteAsFile(_:)), keyEquivalent: "")
             pasteItem.target = self
             pasteItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
-            pasteItem.image = menuIcon("clipboard")
+            pasteItem.image = menuIcon("clipboard", color: MenuTint.create)
             subMenu.addItem(pasteItem)
 
             for fileType in BuiltinFileType.defaults {
                 let item = NSMenuItem(title: fileType.title, action: #selector(handleQuickCreate(_:)), keyEquivalent: "")
                 item.target = self
                 item.tag = registerPayload(MenuPayload(targetDirectory: dir, builtinType: fileType))
-                item.image = menuIcon(fileType.sfSymbol, fallback: "doc.text")
+                item.image = menuIcon(fileType.sfSymbol, fallback: "doc.text", color: MenuTint.create)
                 subMenu.addItem(item)
             }
 
@@ -303,7 +347,7 @@ final class FinderSync: FIFinderSync {
                 let item = NSMenuItem(title: templateURL.lastPathComponent, action: #selector(handleTemplateCreate(_:)), keyEquivalent: "")
                 item.target = self
                 item.tag = registerPayload(MenuPayload(targetDirectory: dir, templateURL: templateURL))
-                item.image = menuIcon("doc.on.doc")
+                item.image = menuIcon("doc.on.doc", color: MenuTint.create)
                 subMenu.addItem(item)
             }
 
@@ -319,14 +363,14 @@ final class FinderSync: FIFinderSync {
             let ocrItem = NSMenuItem(title: ocrTitle, action: #selector(handleOCRImage(_:)), keyEquivalent: "")
             ocrItem.target = self
             ocrItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs))
-            ocrItem.image = menuIcon("text.viewfinder")
+            ocrItem.image = menuIcon("text.viewfinder", color: MenuTint.capture)
             return ocrItem
         }
 
         func makeMoreCopyItem() -> NSMenuItem? {
             guard visibility.showMoreCopy && !activeURLs.isEmpty else { return nil }
             let moreCopyRoot = NSMenuItem(title: L("更多复制", "More Copy"), action: nil, keyEquivalent: "")
-            moreCopyRoot.image = menuIcon("doc.on.doc")
+            moreCopyRoot.image = menuIcon("doc.on.doc", color: MenuTint.copy)
 
             let moreSub = NSMenu(title: L("更多复制", "More Copy"))
 
@@ -347,21 +391,21 @@ final class FinderSync: FIFinderSync {
             let packItem = NSMenuItem(title: packTitle, action: #selector(handlePackAI(_:)), keyEquivalent: "")
             packItem.target = self
             packItem.tag = registerPayload(MenuPayload(targetDirectory: openTargetDir, selectedURLs: activeURLs))
-            packItem.image = menuIcon("doc.text.magnifyingglass")
+            packItem.image = menuIcon("doc.text.magnifyingglass", color: MenuTint.copy)
             moreSub.addItem(packItem)
 
             if let treeDir = openTargetDir {
                 let treeItem = NSMenuItem(title: L("复制目录结构树", "Copy Directory Tree"), action: #selector(handleCopyTree(_:)), keyEquivalent: "")
                 treeItem.target = self
                 treeItem.tag = registerPayload(MenuPayload(targetDirectory: treeDir))
-                treeItem.image = menuIcon("list.bullet.indent")
+                treeItem.image = menuIcon("list.bullet.indent", color: MenuTint.copy)
                 moreSub.addItem(treeItem)
             }
 
             let atItem = NSMenuItem(title: L("复制 @路径", "Copy @Path"), action: #selector(handleCopyAtRef(_:)), keyEquivalent: "")
             atItem.target = self
             atItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
-            atItem.image = menuIcon("at")
+            atItem.image = menuIcon("at", color: MenuTint.copy)
             moreSub.addItem(atItem)
 
             moreCopyRoot.submenu = moreSub
@@ -375,7 +419,7 @@ final class FinderSync: FIFinderSync {
             guard !selectedTools.isEmpty else { return nil }
 
             let openRoot = NSMenuItem(title: L("在此处打开", "Open Here With"), action: nil, keyEquivalent: "")
-            openRoot.image = menuIcon("terminal")
+            openRoot.image = menuIcon("terminal", color: MenuTint.open)
 
             let openSub = NSMenu(title: L("在此处打开", "Open Here With"))
             let preferredTermID = ExternalToolManager.resolvePreferredTerminal(from: allTools, prefs: userPrefs)?.id
@@ -404,21 +448,21 @@ final class FinderSync: FIFinderSync {
             let inspectItem = NSMenuItem(title: inspectTitle, action: #selector(handleInspectFiles(_:)), keyEquivalent: "")
             inspectItem.target = self
             inspectItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs))
-            inspectItem.image = menuIcon("info.circle")
+            inspectItem.image = menuIcon("info", fallback: "info.circle", color: MenuTint.inspect)
             return inspectItem
         }
 
         func makeAIAssistantItem() -> NSMenuItem? {
             guard userPrefs.effectiveAIConfig.isReady && visibility.showAIAssistant && !activeURLs.isEmpty else { return nil }
             let aiRoot = NSMenuItem(title: L("AI 助手", "AI Assistant"), action: nil, keyEquivalent: "")
-            aiRoot.image = menuIcon("wand.and.stars")
+            aiRoot.image = menuIcon("wand.and.stars", color: MenuTint.ai)
 
             let aiSub = NSMenu(title: L("AI 助手", "AI Assistant"))
 
             let sumItem = NSMenuItem(title: L("AI 总结", "AI Summary"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             sumItem.target = self
             sumItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "summarize"))
-            sumItem.image = menuIcon("sparkles.rectangle.stack")
+            sumItem.image = menuIcon("sparkles.rectangle.stack", color: MenuTint.ai)
             aiSub.addItem(sumItem)
 
             if menuKind == .contextualMenuForItems {
@@ -428,20 +472,20 @@ final class FinderSync: FIFinderSync {
                 let renameItem = NSMenuItem(title: renameTitle, action: #selector(handleAIAction(_:)), keyEquivalent: "")
                 renameItem.target = self
                 renameItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "rename"))
-                renameItem.image = menuIcon("pencil.line", fallback: "square.and.pencil")
+                renameItem.image = menuIcon("pencil.line", fallback: "square.and.pencil", color: MenuTint.ai)
                 aiSub.addItem(renameItem)
             }
 
             let transItem = NSMenuItem(title: L("翻译", "Translate"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             transItem.target = self
             transItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "translate"))
-            transItem.image = menuIcon("character.book.closed")
+            transItem.image = menuIcon("character.book.closed", color: MenuTint.ai)
             aiSub.addItem(transItem)
 
             let explainItem = NSMenuItem(title: L("AI 解释", "AI Explain"), action: #selector(handleAIAction(_:)), keyEquivalent: "")
             explainItem.target = self
             explainItem.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: activeURLs, aiAction: "explain"))
-            explainItem.image = menuIcon("lightbulb")
+            explainItem.image = menuIcon("lightbulb", color: MenuTint.ai)
             aiSub.addItem(explainItem)
 
             aiRoot.submenu = aiSub
@@ -458,7 +502,7 @@ final class FinderSync: FIFinderSync {
             )
             item.target = self
             item.state = currentlyShowing ? .on : .off
-            item.image = menuIcon("eye")
+            item.image = menuIcon("eye", color: MenuTint.utility)
             return item
         }
 
@@ -469,7 +513,7 @@ final class FinderSync: FIFinderSync {
                 keyEquivalent: ""
             )
             item.target = self
-            item.image = menuIcon("gearshape")
+            item.image = menuIcon("gearshape", color: MenuTint.utility)
             return item
         }
 
@@ -482,7 +526,7 @@ final class FinderSync: FIFinderSync {
             if let item = makeSmartCaptureItem() { menu.addItem(item) }
 
             let moreRoot = NSMenuItem(title: L("更多", "More"), action: nil, keyEquivalent: "")
-            moreRoot.image = menuIcon("ellipsis.circle")
+            moreRoot.image = menuIcon("ellipsis", fallback: "ellipsis.circle", color: MenuTint.utility)
             let moreSub = NSMenu(title: L("更多", "More"))
             if let item = makeWindowArrangeItem() { moreSub.addItem(item) }
             if let item = makeMoreCopyItem() { moreSub.addItem(item) }
