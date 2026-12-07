@@ -567,6 +567,12 @@ struct TestRunner {
         expect(FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 个文件" || FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 files", "zero folder count omitted")
         expect(!FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0).contains("0"), "summary contains no 0 item")
 
+        // 26. Office / iWork 空白模板配置与开关默认值测试
+        expect(OfficeTemplateKind.officeCases == [.docx, .xlsx, .pptx], "office template cases are docx, xlsx, pptx")
+        expect(OfficeTemplateKind.iWorkCases == [.pages, .numbers, .key], "iWork template cases are pages, numbers, key")
+        expect(UserPreferences.empty.effectiveShowIWorkTemplates == false, "iWork templates default to off")
+        expect(OfficeTemplateKind.docx.templateFileName == "Blank.docx" && OfficeTemplateKind.pptx.templateFileName == "Blank.pptx", "template filenames match")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

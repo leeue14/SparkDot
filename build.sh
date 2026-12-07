@@ -156,6 +156,9 @@ done
 if [[ -f "$ROOT_DIR/Resources/SponsorQR.jpg" ]]; then
     cp "$ROOT_DIR/Resources/SponsorQR.jpg" "$APP_BUNDLE/Contents/Resources/SponsorQR.jpg"
 fi
+if [[ -d "$ROOT_DIR/Resources/OfficeTemplates" ]]; then
+    cp -R "$ROOT_DIR/Resources/OfficeTemplates" "$APP_BUNDLE/Contents/Resources/"
+fi
 
 # 优先使用持久自签名代码签名证书（固定证书哈希，后续版本升级不丢录屏与辅助功能权限）；
 # 外部用户本地编译若无该证书则自动回退到 ad-hoc 签名

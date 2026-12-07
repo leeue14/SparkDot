@@ -8,6 +8,7 @@ private struct MenuPayload {
     let targetDirectory: URL?
     let selectedURLs: [URL]
     let builtinType: BuiltinFileType?
+    let officeKind: OfficeTemplateKind?
     let templateURL: URL?
     let toolId: String?
     let windowAction: String?
@@ -17,6 +18,7 @@ private struct MenuPayload {
         targetDirectory: URL? = nil,
         selectedURLs: [URL] = [],
         builtinType: BuiltinFileType? = nil,
+        officeKind: OfficeTemplateKind? = nil,
         templateURL: URL? = nil,
         toolId: String? = nil,
         windowAction: String? = nil,
@@ -25,6 +27,7 @@ private struct MenuPayload {
         self.targetDirectory = targetDirectory
         self.selectedURLs = selectedURLs
         self.builtinType = builtinType
+        self.officeKind = officeKind
         self.templateURL = templateURL
         self.toolId = toolId
         self.windowAction = windowAction
@@ -247,6 +250,25 @@ final class FinderSync: FIFinderSync {
             newFileRoot.image = menuIcon("doc.badge.plus")
 
             let subMenu = NSMenu(title: L("新建文件", "New File"))
+
+            // 最上方：Word / Excel / PPT，以及在设置里开启后的 Pages / Numbers / Keynote
+            for kind in OfficeTemplateKind.officeCases {
+                let item = NSMenuItem(title: kind.title, action: #selector(handleOfficeCreate(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = registerPayload(MenuPayload(targetDirectory: dir, officeKind: kind))
+                item.image = menuIcon(kind.sfSymbol, fallback: "doc.text")
+                subMenu.addItem(item)
+            }
+            if userPrefs.effectiveShowIWorkTemplates {
+                for kind in OfficeTemplateKind.iWorkCases {
+                    let item = NSMenuItem(title: kind.title, action: #selector(handleOfficeCreate(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.tag = registerPayload(MenuPayload(targetDirectory: dir, officeKind: kind))
+                    item.image = menuIcon(kind.sfSymbol, fallback: "doc.text")
+                    subMenu.addItem(item)
+                }
+            }
+            subMenu.addItem(.separator())
 
             let customItem = NSMenuItem(title: L("自定义文件名…", "Custom Filename…"), action: #selector(handleCustomNewFile(_:)), keyEquivalent: "")
             customItem.target = self
@@ -674,6 +696,20 @@ final class FinderSync: FIFinderSync {
         guard !urls.isEmpty else { return }
         let items = urls.map { URLQueryItem(name: "path", value: $0.path) }
         if let url = FileCreationHelper.makeActionURL(action: "inspect-files", queryItems: items) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func handleOfficeCreate(_ sender: NSMenuItem) {
+        guard let dir = resolveTargetDirectory(for: sender),
+              let kind = payloadByTag[sender.tag]?.officeKind else { return }
+        if let url = FileCreationHelper.makeActionURL(
+            action: "office-create",
+            queryItems: [
+                URLQueryItem(name: "dir", value: dir.path),
+                URLQueryItem(name: "kind", value: kind.rawValue)
+            ]
+        ) {
             NSWorkspace.shared.open(url)
         }
     }

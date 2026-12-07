@@ -46,6 +46,13 @@ extension AppDelegate {
             let dirURL = URL(fileURLWithPath: dirPath, isDirectory: true)
             presentNewFileDialog(in: dirURL)
 
+        case "office-create":
+            guard let dirPath = queryMap["dir"], !dirPath.isEmpty,
+                  let kindRaw = queryMap["kind"],
+                  let kind = OfficeTemplateKind(rawValue: kindRaw) else { return }
+            let dirURL = URL(fileURLWithPath: dirPath, isDirectory: true)
+            createOfficeOrIWorkFile(kind: kind, in: dirURL)
+
         case "quick-create":
             guard let dirPath = queryMap["dir"], !dirPath.isEmpty,
                   let ext = queryMap["ext"] else { return }
@@ -447,6 +454,132 @@ extension AppDelegate {
                     tint: .systemOrange,
                     duration: 2.2
                 )
+            }
+        }
+    }
+
+    // MARK: - Office & iWork Blank Document Creation
+
+    func createOfficeOrIWorkFile(kind: OfficeTemplateKind, in dirURL: URL) {
+        let fm = FileManager.default
+        let targetURL = FileCreationHelper.uniqueURL(in: dirURL, baseName: kind.defaultBaseName, ext: kind.rawValue)
+
+        // 1. 优先使用内置打包的空白模板（Word / Excel / PPT 始终内置；iWork 如存在亦直接使用）
+        let bundledTemplate = Bundle.main.resourceURL?
+            .appendingPathComponent("OfficeTemplates", isDirectory: true)
+            .appendingPathComponent(kind.templateFileName)
+        let cachedTemplateDir = AppConfig.appSupportDirectoryURL
+            .appendingPathComponent("OfficeTemplatesCache", isDirectory: true)
+        let cachedTemplate = cachedTemplateDir.appendingPathComponent(kind.templateFileName)
+
+        let existingTemplate: URL? = {
+            if let bundled = bundledTemplate, fm.fileExists(atPath: bundled.path) {
+                return bundled
+            }
+            if fm.fileExists(atPath: cachedTemplate.path) {
+                return cachedTemplate
+            }
+            return nil
+        }()
+
+        if let templateURL = existingTemplate {
+            do {
+                try fm.copyItem(at: templateURL, to: targetURL)
+                revealInFinder(targetURL)
+                ToastHUD.shared.show(
+                    message: L("已新建\(kind.title)", "Created \(kind.title)"),
+                    subtitle: targetURL.lastPathComponent,
+                    symbol: kind.sfSymbol,
+                    tint: .systemGreen
+                )
+            } catch {
+                appLogger.error("office-create copy failed: \(error.localizedDescription, privacy: .public)")
+                showErrorAlert(
+                    title: L("无法新建\(kind.title)", "Failed to Create \(kind.title)"),
+                    detail: L("位置：\(dirURL.path)\n原因：\(error.localizedDescription)", "Location: \(dirURL.path)\nReason: \(error.localizedDescription)")
+                )
+            }
+            return
+        }
+
+        // 2. iWork（Pages / Numbers / Keynote）在未内置二进制模板时，直接调用本机官方 App 生成 100% 原生空白文档并缓存复用
+        guard kind.isIWork, let appName = kind.iWorkAppName, let bundleID = kind.iWorkBundleID else {
+            showErrorAlert(
+                title: L("缺少模板文件", "Missing Template"),
+                detail: L("未找到内置模板 \(kind.templateFileName)，请重新安装闪点。", "Bundled template \(kind.templateFileName) is missing.")
+            )
+            return
+        }
+
+        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil else {
+            showErrorAlert(
+                title: L("未安装 \(appName)", "\(appName) Not Installed"),
+                detail: L("请先从 App Store 免费安装 \(appName)，再使用「新建\(kind.title)」。你也可以直接使用 Word / Excel / PPT。",
+                          "Install \(appName) from the App Store first, or create Word / Excel / PowerPoint documents instead.")
+            )
+            return
+        }
+
+        ToastHUD.shared.show(
+            message: L("正在通过 \(appName) 新建…", "Creating via \(appName)…"),
+            subtitle: targetURL.lastPathComponent,
+            symbol: kind.sfSymbol,
+            tint: .systemBlue,
+            duration: 1.8
+        )
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let escapedPath = targetURL.path
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+            let script = """
+            tell application "\(appName)"
+                set newDoc to make new document
+                save newDoc in POSIX file "\(escapedPath)"
+                close newDoc saving no
+            end tell
+            """
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script]
+            let errPipe = Pipe()
+            proc.standardError = errPipe
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: targetURL.path) {
+                    // 缓存一份供后续毫秒级秒建
+                    try? FileManager.default.createDirectory(at: cachedTemplateDir, withIntermediateDirectories: true)
+                    if !FileManager.default.fileExists(atPath: cachedTemplate.path) {
+                        try? FileManager.default.copyItem(at: targetURL, to: cachedTemplate)
+                    }
+                    DispatchQueue.main.async {
+                        self?.revealInFinder(targetURL)
+                        ToastHUD.shared.show(
+                            message: L("已新建\(kind.title)", "Created \(kind.title)"),
+                            subtitle: targetURL.lastPathComponent,
+                            symbol: kind.sfSymbol,
+                            tint: .systemGreen
+                        )
+                    }
+                } else {
+                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    DispatchQueue.main.async {
+                        self?.showErrorAlert(
+                            title: L("无法新建\(kind.title)", "Failed to Create \(kind.title)"),
+                            detail: errStr.isEmpty
+                                ? L("请在系统设置中允许闪点控制 \(appName)。", "Please allow SparkDot to automate \(appName) in System Settings.")
+                                : errStr
+                        )
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self?.showErrorAlert(
+                        title: L("无法新建\(kind.title)", "Failed to Create \(kind.title)"),
+                        detail: error.localizedDescription
+                    )
+                }
             }
         }
     }

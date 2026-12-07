@@ -284,6 +284,81 @@ struct BuiltinFileType {
     }
 }
 
+/// 内置 Office（Word / Excel / PPT）与可选 iWork（Pages / Numbers / Keynote）空白模板定义
+enum OfficeTemplateKind: String, CaseIterable {
+    case docx
+    case xlsx
+    case pptx
+    case pages
+    case numbers
+    case key
+
+    static let officeCases: [OfficeTemplateKind] = [.docx, .xlsx, .pptx]
+    static let iWorkCases: [OfficeTemplateKind] = [.pages, .numbers, .key]
+
+    var isIWork: Bool {
+        switch self {
+        case .pages, .numbers, .key: return true
+        case .docx, .xlsx, .pptx: return false
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .docx:    return L("Word 文档", "Word Document")
+        case .xlsx:    return L("Excel 表格", "Excel Spreadsheet")
+        case .pptx:    return L("PPT 演示文稿", "PowerPoint Presentation")
+        case .pages:   return L("Pages 文稿", "Pages Document")
+        case .numbers: return L("Numbers 表格", "Numbers Spreadsheet")
+        case .key:     return L("Keynote 演示文稿", "Keynote Presentation")
+        }
+    }
+
+    var defaultBaseName: String {
+        switch self {
+        case .docx:    return L("未命名文档", "Untitled")
+        case .xlsx:    return L("未命名表格", "Untitled")
+        case .pptx:    return L("未命名演示文稿", "Untitled")
+        case .pages:   return L("未命名文稿", "Untitled")
+        case .numbers: return L("未命名表格", "Untitled")
+        case .key:     return L("未命名演示文稿", "Untitled")
+        }
+    }
+
+    var templateFileName: String {
+        "Blank.\(rawValue)"
+    }
+
+    var sfSymbol: String {
+        switch self {
+        case .docx:    return "doc.richtext"
+        case .xlsx:    return "tablecells"
+        case .pptx:    return "rectangle.on.rectangle.angled"
+        case .pages:   return "doc.text"
+        case .numbers: return "chart.bar.doc.horizontal"
+        case .key:     return "play.rectangle"
+        }
+    }
+
+    var iWorkAppName: String? {
+        switch self {
+        case .pages:   return "Pages"
+        case .numbers: return "Numbers"
+        case .key:     return "Keynote"
+        case .docx, .xlsx, .pptx: return nil
+        }
+    }
+
+    var iWorkBundleID: String? {
+        switch self {
+        case .pages:   return "com.apple.iWork.Pages"
+        case .numbers: return "com.apple.iWork.Numbers"
+        case .key:     return "com.apple.iWork.Keynote"
+        case .docx, .xlsx, .pptx: return nil
+        }
+    }
+}
+
 enum FileValidationError: LocalizedError, Equatable {
     case empty
     case invalidPath(String)
