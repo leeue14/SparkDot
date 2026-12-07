@@ -1,9 +1,11 @@
 import Cocoa
+import SwiftUI
 
 protocol PreferencesWindowDelegate: AnyObject {
     func preferencesIsFinderExtensionEnabled() -> Bool
     func preferencesIsLaunchAtLoginEnabled() -> Bool
     func preferencesToggleLaunchAtLogin()
+    func preferencesEnableFinderExtension()
     func preferencesOpenExtensionsSettings()
     func preferencesOpenTemplatesFolder()
     func preferencesAddCustomApp()
@@ -13,1070 +15,176 @@ protocol PreferencesWindowDelegate: AnyObject {
     func preferencesDidChangeSettings()
 }
 
-/// 现代原生毛玻璃「偏好设置」窗口（通用 / 右键菜单 / 终端与应用 / 窗口整理 / AI 引擎）
-final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
-    weak var prefsDelegate: PreferencesWindowDelegate?
+enum PreferencesTab: Int, CaseIterable {
+    case general = 0
+    case contextMenu = 1
+    case tools = 2
+    case windows = 3
+    case ai = 4
 
-    private let appTitleLabel = NSTextField(labelWithString: "")
-    private let appSubLabel = NSTextField(labelWithString: "")
-    private let segmented = NSSegmentedControl(labels: ["", "", "", "", ""], trackingMode: .selectOne, target: nil, action: nil)
-    private let pageContainer = NSView()
-    private let footerAuthorLabel = NSTextField(labelWithString: "")
-    private let footerGithubButton = NSButton(title: "", target: nil, action: nil)
-    private let footerCoffeeButton = NSButton(title: "", target: nil, action: nil)
-
-    // Tab 1: 通用
-    private let extStatusBadge = NSTextField(labelWithString: "")
-    private let axStatusBadge = NSTextField(labelWithString: "")
-    private let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let launchAtLoginCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let autoUpdateCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let autoCopyOCRCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let captureShortcutPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-
-    // Tab 2: 右键菜单开关
-    private var menuCheckboxes: [String: NSButton] = [:]
-
-    // Tab 3: 终端与应用
-    private let terminalsStack = NSStackView()
-    private let customAppsStack = NSStackView()
-
-    // Tab 4: 窗口整理
-    private let hotkeysCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let gapSlider = NSSlider(value: 8, minValue: 0, maxValue: 16, target: nil, action: nil)
-    private let gapValueLabel = NSTextField(labelWithString: "8 px")
-
-    // Tab 5: AI 引擎 (BYOK API + 本机官方 CLI)
-    private let aiEnabledCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let aiModeSegmented = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
-    private let aiPresetPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let aiBaseURLField = NSTextField(string: "")
-    private let aiModelCombo = NSComboBox(frame: .zero)
-    private let aiAPIKeySecureField = NSSecureTextField(string: "")
-    private let aiAPIKeyPlainField = NSTextField(string: "")
-    private var aiKeyRevealed = false
-    private let aiVisionCheck = NSButton(checkboxWithTitle: "", target: nil, action: nil)
-    private let aiCLIPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let aiCLIPathLabel = NSTextField(labelWithString: "")
-    private let aiTestStatusLabel = NSTextField(labelWithString: "")
-    private var aiTestButton: NSButton?
-    private var aiSelectedMode: AIEngineMode = .api
-
-    init(delegate: PreferencesWindowDelegate) {
-        self.prefsDelegate = delegate
-
-        // 使用标准 NSWindow + hidesOnDeactivate = false，切去浏览器复制 Key 时绝不自动隐藏
-        // 锁定紧凑 640×624 尺寸，所有长文本强制换行或截断，彻底杜绝超宽变形
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 624),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        win.minSize = NSSize(width: 640, height: 624)
-        win.maxSize = NSSize(width: 640, height: 624)
-        win.titleVisibility = .hidden
-        win.titlebarAppearsTransparent = true
-        win.isMovableByWindowBackground = true
-        win.isReleasedWhenClosed = false
-        win.hidesOnDeactivate = false
-        win.backgroundColor = .clear
-        win.isOpaque = false
-
-        super.init(window: win)
-        win.delegate = self
-        setupUI()
-        reloadData()
-        win.center()
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    private func setupUI() {
-        guard let window = window else { return }
-
-        let vibrancy = NSVisualEffectView(frame: window.contentRect(forFrameRect: window.frame))
-        vibrancy.material = .windowBackground
-        vibrancy.blendingMode = .behindWindow
-        vibrancy.state = .active
-        window.contentView = vibrancy
-
-        // 顶部头部（App 图标 + 名称 + 分页导航）
-        let header = NSStackView()
-        header.orientation = .vertical
-        header.alignment = .centerX
-        header.spacing = 12
-        header.translatesAutoresizingMaskIntoConstraints = false
-        vibrancy.addSubview(header)
-
-        let brandRow = NSStackView()
-        brandRow.orientation = .horizontal
-        brandRow.alignment = .centerY
-        brandRow.spacing = 10
-
-        let iconView = NSImageView()
-        iconView.image = NSApp.applicationIconImage
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.widthAnchor.constraint(equalToConstant: 36).isActive = true
-        iconView.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        brandRow.addArrangedSubview(iconView)
-
-        let titleCol = NSStackView()
-        titleCol.orientation = .vertical
-        titleCol.alignment = .leading
-        titleCol.spacing = 1
-
-        appTitleLabel.font = NSFont.systemFont(ofSize: 16, weight: .bold)
-        titleCol.addArrangedSubview(appTitleLabel)
-
-        appSubLabel.font = NSFont.systemFont(ofSize: 11.5)
-        appSubLabel.textColor = .secondaryLabelColor
-        appSubLabel.lineBreakMode = .byTruncatingTail
-        appSubLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        titleCol.addArrangedSubview(appSubLabel)
-        brandRow.addArrangedSubview(titleCol)
-
-        header.addArrangedSubview(brandRow)
-
-        segmented.segmentStyle = .texturedRounded
-        segmented.selectedSegment = 0
-        segmented.target = self
-        segmented.action = #selector(tabChanged)
-        header.addArrangedSubview(segmented)
-
-        let sep = NSBox()
-        sep.boxType = .separator
-        sep.translatesAutoresizingMaskIntoConstraints = false
-        vibrancy.addSubview(sep)
-
-        pageContainer.translatesAutoresizingMaskIntoConstraints = false
-        vibrancy.addSubview(pageContainer)
-
-        // 底部极简署名与赞赏页脚（不打扰、可点击）
-        let footerSep = NSBox()
-        footerSep.boxType = .separator
-        footerSep.translatesAutoresizingMaskIntoConstraints = false
-        vibrancy.addSubview(footerSep)
-
-        footerAuthorLabel.font = NSFont.systemFont(ofSize: 11.5)
-        footerAuthorLabel.textColor = .secondaryLabelColor
-        footerAuthorLabel.lineBreakMode = .byTruncatingTail
-        footerAuthorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        footerAuthorLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        footerGithubButton.bezelStyle = .rounded
-        footerGithubButton.controlSize = .small
-        footerGithubButton.target = self
-        footerGithubButton.action = #selector(openGitHubRepo)
-        footerGithubButton.translatesAutoresizingMaskIntoConstraints = false
-
-        footerCoffeeButton.bezelStyle = .rounded
-        footerCoffeeButton.controlSize = .small
-        footerCoffeeButton.target = self
-        footerCoffeeButton.action = #selector(openSponsorWindow)
-        footerCoffeeButton.translatesAutoresizingMaskIntoConstraints = false
-
-        vibrancy.addSubview(footerAuthorLabel)
-        vibrancy.addSubview(footerGithubButton)
-        vibrancy.addSubview(footerCoffeeButton)
-
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: vibrancy.topAnchor, constant: 24),
-            header.leadingAnchor.constraint(equalTo: vibrancy.leadingAnchor, constant: 24),
-            header.trailingAnchor.constraint(equalTo: vibrancy.trailingAnchor, constant: -24),
-
-            sep.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
-            sep.leadingAnchor.constraint(equalTo: vibrancy.leadingAnchor, constant: 20),
-            sep.trailingAnchor.constraint(equalTo: vibrancy.trailingAnchor, constant: -20),
-
-            pageContainer.topAnchor.constraint(equalTo: sep.bottomAnchor, constant: 14),
-            pageContainer.leadingAnchor.constraint(equalTo: vibrancy.leadingAnchor, constant: 24),
-            pageContainer.trailingAnchor.constraint(equalTo: vibrancy.trailingAnchor, constant: -24),
-            pageContainer.bottomAnchor.constraint(equalTo: footerSep.topAnchor, constant: -10),
-
-            footerSep.leadingAnchor.constraint(equalTo: vibrancy.leadingAnchor, constant: 20),
-            footerSep.trailingAnchor.constraint(equalTo: vibrancy.trailingAnchor, constant: -20),
-            footerSep.bottomAnchor.constraint(equalTo: footerCoffeeButton.topAnchor, constant: -8),
-
-            footerAuthorLabel.leadingAnchor.constraint(equalTo: vibrancy.leadingAnchor, constant: 24),
-            footerAuthorLabel.centerYAnchor.constraint(equalTo: footerCoffeeButton.centerYAnchor),
-            footerAuthorLabel.trailingAnchor.constraint(lessThanOrEqualTo: footerGithubButton.leadingAnchor, constant: -10),
-
-            footerCoffeeButton.trailingAnchor.constraint(equalTo: vibrancy.trailingAnchor, constant: -24),
-            footerCoffeeButton.bottomAnchor.constraint(equalTo: vibrancy.bottomAnchor, constant: -10),
-
-            footerGithubButton.trailingAnchor.constraint(equalTo: footerCoffeeButton.leadingAnchor, constant: -8),
-            footerGithubButton.centerYAnchor.constraint(equalTo: footerCoffeeButton.centerYAnchor)
-        ])
-
-        refreshChromeStrings()
-        renderCurrentTab()
-    }
-
-    private func refreshChromeStrings() {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.0"
-        appTitleLabel.stringValue = "\(L10n.brandFullName)  v\(version)"
-        appSubLabel.stringValue = L(
-            "AI 时代的 macOS 访达右键与桌面效率伴侣 · 本地优先 · 可选自带 Key",
-            "Native macOS Finder & Desktop Companion · Local-First · Optional BYOK AI"
-        )
-        footerAuthorLabel.stringValue = L(
-            "由 \(AppConfig.authorNameZh) 打造（源码公开） · 抖音：\(AppConfig.douyinName)",
-            "Crafted by \(AppConfig.authorNameEn) (@leeue14) · Douyin: \(AppConfig.douyinName)"
-        )
-        footerGithubButton.title = L("GitHub 主页", "GitHub")
-        footerCoffeeButton.title = L("请喝咖啡 ☕", "Buy Me a Coffee ☕")
-        let labels = [
-            L("通用", "General"),
-            L("右键菜单", "Context Menu"),
-            L("终端与应用", "Tools & Apps"),
-            L("窗口整理", "Windows"),
-            L("AI 引擎", "AI Engine")
-        ]
-        for (idx, text) in labels.enumerated() {
-            segmented.setLabel(text, forSegment: idx)
+    var toolbarIdentifier: NSToolbarItem.Identifier {
+        switch self {
+        case .general: return NSToolbarItem.Identifier("sparkdot.pref.general")
+        case .contextMenu: return NSToolbarItem.Identifier("sparkdot.pref.contextMenu")
+        case .tools: return NSToolbarItem.Identifier("sparkdot.pref.tools")
+        case .windows: return NSToolbarItem.Identifier("sparkdot.pref.windows")
+        case .ai: return NSToolbarItem.Identifier("sparkdot.pref.ai")
         }
     }
 
-    func showAndFocus(tab: Int? = nil) {
-        let alreadyVisible = window?.isVisible == true
-        refreshChromeStrings()
-        if let targetTab = tab, targetTab >= 0, targetTab < segmented.segmentCount {
-            if segmented.selectedSegment != targetTab || !alreadyVisible {
-                segmented.selectedSegment = targetTab
-                renderCurrentTab()
-            }
-        } else if !alreadyVisible {
-            reloadData()
+    var symbolName: String {
+        switch self {
+        case .general: return "gearshape"
+        case .contextMenu: return "cursorarrow"
+        case .tools: return "terminal"
+        case .windows: return "rectangle.grid.2x2"
+        case .ai: return "sparkles"
         }
-        NSApp.activate(ignoringOtherApps: true)
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
     }
 
-    func reloadData() {
-        refreshChromeStrings()
-        renderCurrentTab()
-    }
-
-    @objc private func tabChanged() {
-        renderCurrentTab()
-    }
-
-    private func renderCurrentTab() {
-        pageContainer.subviews.forEach { $0.removeFromSuperview() }
-        let page: NSView
-        switch segmented.selectedSegment {
-        case 0: page = buildGeneralPage()
-        case 1: page = buildContextMenuPage()
-        case 2: page = buildToolsPage()
-        case 3: page = buildWindowPage()
-        default: page = buildAIPage()
+    var title: String {
+        switch self {
+        case .general: return L("通用", "General")
+        case .contextMenu: return L("右键菜单", "Context Menu")
+        case .tools: return L("终端与应用", "Tools & Apps")
+        case .windows: return L("窗口整理", "Windows")
+        case .ai: return L("AI", "AI")
         }
-        page.translatesAutoresizingMaskIntoConstraints = false
-        pageContainer.addSubview(page)
-        NSLayoutConstraint.activate([
-            page.topAnchor.constraint(equalTo: pageContainer.topAnchor),
-            page.leadingAnchor.constraint(equalTo: pageContainer.leadingAnchor),
-            page.trailingAnchor.constraint(equalTo: pageContainer.trailingAnchor),
-            page.bottomAnchor.constraint(equalTo: pageContainer.bottomAnchor)
-        ])
     }
 
-    // MARK: - Helper Card Builder
-
-    private func makeCard(_ inner: NSView) -> NSView {
-        let card = NSView()
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 11
-        card.layer?.backgroundColor = NSColor.controlBackgroundColor.withAlphaComponent(0.55).cgColor
-        card.layer?.borderWidth = 0.6
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
-        card.translatesAutoresizingMaskIntoConstraints = false
-
-        inner.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(inner)
-        NSLayoutConstraint.activate([
-            inner.topAnchor.constraint(equalTo: card.topAnchor, constant: 13),
-            inner.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
-            inner.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-            inner.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -13)
-        ])
-        return card
+    static func from(identifier: NSToolbarItem.Identifier) -> PreferencesTab? {
+        allCases.first { $0.toolbarIdentifier == identifier }
     }
+}
 
-    // MARK: - Tab 1: 通用 / General
+/// 驱动 SwiftUI 分组表单设置页的数据模型
+final class PreferencesViewModel: ObservableObject {
+    weak var delegate: PreferencesWindowDelegate?
+    var onLayoutChange: (() -> Void)?
+    var onLanguageChange: (() -> Void)?
+    var onTriggerWindowAction: ((WindowAction) -> Void)?
 
-    private func buildGeneralPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 13
+    @Published var selectedTab: PreferencesTab = .general
+    @Published var revision: Int = 0
 
-        // 权限状态卡片
-        let statusGrid = NSStackView()
-        statusGrid.orientation = .vertical
-        statusGrid.alignment = .leading
-        statusGrid.spacing = 10
+    // General
+    @Published var finderExtensionEnabled: Bool = false
+    @Published var accessibilityEnabled: Bool = false
+    @Published var appLanguage: AppLanguage = .system
+    @Published var launchAtLogin: Bool = false
+    @Published var autoCheckUpdates: Bool = true
+    @Published var autoCopyOCR: Bool = true
+    @Published var captureShortcut: CaptureShortcutPreset = .optionS
 
-        let extEnabled = prefsDelegate?.preferencesIsFinderExtensionEnabled() ?? false
-        extStatusBadge.stringValue = extEnabled
-            ? L("● 访达右键扩展：已启用", "● Finder Extension: Enabled")
-            : L("○ 访达右键扩展：未启用", "○ Finder Extension: Disabled")
-        extStatusBadge.textColor = extEnabled ? .systemGreen : .systemOrange
-        extStatusBadge.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        extStatusBadge.lineBreakMode = .byTruncatingTail
-        extStatusBadge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    // Context Menu
+    @Published var menuVisibility: MenuVisibility = .allEnabled
+    @Published var showIWorkTemplates: Bool = false
 
-        let extBtnTitle = extEnabled ? L("打开扩展设置", "Extension Settings") : L("去打开", "Enable Now")
-        let extRow = NSStackView(views: [extStatusBadge, NSView(), makeButton(extBtnTitle, action: #selector(openExtSettings))])
-        extRow.orientation = .horizontal
-        extRow.alignment = .centerY
-        statusGrid.addArrangedSubview(extRow)
-        extRow.widthAnchor.constraint(equalTo: statusGrid.widthAnchor).isActive = true
+    // Tools & Apps
+    @Published var detectedTools: [ExternalTool] = []
+    @Published var preferredTerminalID: String = ""
+    @Published var selectedOpenWithIDs: Set<String> = []
+    @Published var customApps: [CustomAppEntry] = []
+    @Published var openWithLimitWarning: Bool = false
 
-        let axEnabled = WindowManager.hasAccessibilityPermission
-        axStatusBadge.stringValue = axEnabled
-            ? L("● 辅助功能权限（窗口整理）：已授权", "● Accessibility (Window Manager): Granted")
-            : L("○ 辅助功能权限（窗口整理）：未授权", "○ Accessibility (Window Manager): Not Granted")
-        axStatusBadge.textColor = axEnabled ? .systemGreen : .secondaryLabelColor
-        axStatusBadge.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        axStatusBadge.lineBreakMode = .byTruncatingTail
-        axStatusBadge.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    // Windows
+    @Published var windowHotkeysEnabled: Bool = true
+    @Published var windowGap: Double = 8
 
-        let axRow = NSStackView(views: [axStatusBadge, NSView(), makeButton(L("打开辅助功能设置", "Accessibility Settings"), action: #selector(openAxSettings))])
-        axRow.orientation = .horizontal
-        axRow.alignment = .centerY
-        statusGrid.addArrangedSubview(axRow)
-        axRow.widthAnchor.constraint(equalTo: statusGrid.widthAnchor).isActive = true
+    // AI
+    @Published var aiEnabled: Bool = false
+    @Published var aiMode: AIEngineMode = .api
+    @Published var aiPreset: AIProviderPreset = .deepseek
+    @Published var aiBaseURL: String = ""
+    @Published var aiModel: String = ""
+    @Published var aiAPIKey: String = ""
+    @Published var aiKeyRevealed: Bool = false
+    @Published var aiVisionEnabled: Bool = true
+    @Published var aiLocalCLI: LocalAICLIProvider = .agy
+    @Published var aiLocalCLIPath: String? = nil
+    @Published var aiTesting: Bool = false
+    @Published var aiTestResultSuccess: Bool? = nil
+    @Published var aiTestResultMessage: String = ""
 
-        let statusCard = makeCard(statusGrid)
-        stack.addArrangedSubview(statusCard)
-        statusCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    private var isReloading = false
 
-        // 行为偏好卡片
-        let prefStack = NSStackView()
-        prefStack.orientation = .vertical
-        prefStack.alignment = .leading
-        prefStack.spacing = 12
-
-        // 界面语言选择（支持跟随系统 / 简体中文 / English，切换即刻生效）
-        languagePopup.removeAllItems()
-        let currentLang = ExternalToolManager.loadPreferences().effectiveAppLanguage
-        for lang in AppLanguage.allCases {
-            languagePopup.addItem(withTitle: lang.displayTitle)
-            if lang == currentLang {
-                languagePopup.selectItem(at: languagePopup.numberOfItems - 1)
-            }
-        }
-        languagePopup.target = self
-        languagePopup.action = #selector(languageChanged)
-
-        let langLabel = NSTextField(labelWithString: L("界面语言 / Language：", "Language:"))
-        langLabel.font = NSFont.systemFont(ofSize: 13)
-        let langRow = NSStackView(views: [langLabel, languagePopup, NSView()])
-        langRow.orientation = .horizontal
-        langRow.alignment = .centerY
-        prefStack.addArrangedSubview(langRow)
-        langRow.widthAnchor.constraint(equalTo: prefStack.widthAnchor).isActive = true
-
-        launchAtLoginCheck.title = L("开机自动启动 \(L10n.brandFullName)", "Launch \(L10n.brandEnglishName) at login")
-        launchAtLoginCheck.target = self
-        launchAtLoginCheck.action = #selector(toggleLaunchAtLogin)
-        launchAtLoginCheck.state = (prefsDelegate?.preferencesIsLaunchAtLoginEnabled() ?? false) ? .on : .off
-        launchAtLoginCheck.font = NSFont.systemFont(ofSize: 13)
-        prefStack.addArrangedSubview(launchAtLoginCheck)
-
-        autoUpdateCheck.title = L(
-            "自动检查新版本（每日一次，仅查询 GitHub Releases）",
-            "Check for updates daily (GitHub Releases only)"
-        )
-        autoUpdateCheck.target = self
-        autoUpdateCheck.action = #selector(toggleAutoUpdate)
-        autoUpdateCheck.state = ExternalToolManager.loadPreferences().effectiveAutoCheckUpdates ? .on : .off
-        autoUpdateCheck.font = NSFont.systemFont(ofSize: 13)
-        autoUpdateCheck.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let updateRow = NSStackView(views: [
-            autoUpdateCheck,
-            NSView(),
-            makeButton(L("立即检查更新", "Check Now"), action: #selector(checkUpdatesNow))
-        ])
-        updateRow.orientation = .horizontal
-        updateRow.alignment = .centerY
-        prefStack.addArrangedSubview(updateRow)
-        updateRow.widthAnchor.constraint(equalTo: prefStack.widthAnchor).isActive = true
-
-        autoCopyOCRCheck.title = L(
-            "识别图片文字后自动复制到剪贴板",
-            "Auto-copy extracted image text to clipboard"
-        )
-        autoCopyOCRCheck.target = self
-        autoCopyOCRCheck.action = #selector(toggleAutoCopyOCR)
-        autoCopyOCRCheck.state = ExternalToolManager.loadPreferences().effectiveAutoCopyOCRResult ? .on : .off
-        autoCopyOCRCheck.font = NSFont.systemFont(ofSize: 13)
-        prefStack.addArrangedSubview(autoCopyOCRCheck)
-
-        captureShortcutPopup.removeAllItems()
-        let currentCap = ExternalToolManager.loadPreferences().effectiveCaptureShortcut
-        for preset in CaptureShortcutPreset.allCases {
-            captureShortcutPopup.addItem(withTitle: preset.displayTitle)
-            if preset == currentCap {
-                captureShortcutPopup.selectItem(at: captureShortcutPopup.numberOfItems - 1)
-            }
-        }
-        captureShortcutPopup.target = self
-        captureShortcutPopup.action = #selector(captureShortcutChanged)
-
-        let capLabel = NSTextField(labelWithString: L("智能截图快捷键（默认生效）：", "Smart Screenshot Shortcut:"))
-        capLabel.font = NSFont.systemFont(ofSize: 13)
-        let capRow = NSStackView(views: [capLabel, captureShortcutPopup, NSView()])
-        capRow.orientation = .horizontal
-        capRow.alignment = .centerY
-        prefStack.addArrangedSubview(capRow)
-        capRow.widthAnchor.constraint(equalTo: prefStack.widthAnchor).isActive = true
-
-        let tplLabel = makeSecondaryLabel(L(
-            "自定义模板目录：放入任意文件即可在右键「新建文件」中显示",
-            "Custom Templates: drop any file here to show under New File"
-        ))
-        let tplRow = NSStackView(views: [
-            tplLabel,
-            NSView(),
-            makeButton(L("打开模板文件夹", "Open Folder"), action: #selector(openTemplates))
-        ])
-        tplRow.orientation = .horizontal
-        tplRow.alignment = .centerY
-        prefStack.addArrangedSubview(tplRow)
-        tplRow.widthAnchor.constraint(equalTo: prefStack.widthAnchor).isActive = true
-
-        let prefCard = makeCard(prefStack)
-        stack.addArrangedSubview(prefCard)
-        prefCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        // 底部提示（自动换行不撑宽）
-        let note = makeRichWrappingNote([
-            (L("提示  ", "Tip  "), .systemBlue, .semibold),
-            (L(
-                "若本地重新编译升级后「辅助功能」开关已蓝但仍提示权限，请先关闭再重新打开该开关。",
-                "After a local rebuild, if Accessibility appears enabled but still prompts, toggle it off and back on."
-            ), .secondaryLabelColor, .regular)
-        ], maxWidth: 584)
-        stack.addArrangedSubview(note)
-
-        stack.addArrangedSubview(NSView())
-        return stack
-    }
-
-    // MARK: - Tab 2: 右键菜单自由开关 / Context Menu
-
-    private func buildContextMenuPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 10
-
-        let intro = makeSecondaryLabel(L(
-            "勾选需要在访达右键菜单中显示的项目，修改后立刻生效：",
-            "Choose which items appear in the Finder right-click menu (takes effect immediately):"
-        ))
-        stack.addArrangedSubview(intro)
-
-        let vis = ExternalToolManager.loadPreferences().effectiveMenuVisibility
-        let items: [(key: String, title: String, desc: String, on: Bool)] = [
-            ("copyPath",
-             L("复制路径", "Copy Path"),
-             L("单选、多选按行或空白处复制当前目录路径", "Copy selected file paths or current folder path"),
-             vis.showCopyPath),
-            ("newFile",
-             L("新建文件", "New File"),
-             L("自定义文件名、粘贴剪贴板存文件、快捷类型与自定义模板", "Custom filename, save clipboard as file, quick types & templates"),
-             vis.showNewFile),
-            ("ocr",
-             L("识别图片文字（本地离线 OCR）", "Extract Text from Image (Offline OCR)"),
-             L("仅在右键选中图片时显示在一级菜单，支持预览与导出", "Shown for images; extract text locally with preview & export"),
-             vis.showOCR),
-            ("moreCopy",
-             L("更多复制（发给 AI）", "More Copy (For AI)"),
-             L("合并复制代码、复制目录结构树、复制 @路径", "Pack code for AI, copy directory tree, or copy @path"),
-             vis.showMoreCopy),
-            ("openWith",
-             L("在此处打开", "Open Here With"),
-             L("使用本机真实应用图标一键打开终端、AI CLI 与 IDE", "Launch terminals, AI CLIs, and IDEs with native app icons"),
-             vis.showOpenWith),
-            ("fileInspector",
-             L("查看大小与详情", "Size & Details"),
-             L("查看精确大小、图片分辨率、SHA-256/MD5 及文件夹 Top 空间占用排行", "Exact size, image resolution, SHA-256/MD5 & folder top space usage"),
-             vis.showFileInspector),
-            ("toggleHidden",
-             L("空白处右键「显示 / 隐藏隐藏文件」", "Show / Hide Hidden Files (Empty Space)"),
-             L("一键切换显示或隐藏 .env、.git 等隐藏文件与文件夹", "One-click toggle for .env, .git and dotfiles in Finder"),
-             vis.showToggleHiddenFiles),
-            ("windowArrange",
-             L("空白处右键「整理窗口」", "Arrange Windows (Empty Space)"),
-             L("仅在桌面或访达空白处右键出现，不打扰具体文件右键", "Only shown on empty space to keep file menus clean"),
-             vis.showWindowArrange),
-            ("aiAssistant",
-             L("右键「AI 助手」子菜单（需先在 AI 引擎中开启）", "AI Assistant Submenu (Requires AI Engine Enabled)"),
-             L("选中文件/PDF/图片时提供 AI 速览、翻译、解释与批量智能重命名", "Summarize, translate, explain & smart batch rename files"),
-             vis.showAIAssistant)
-        ]
-
-        let boxStack = NSStackView()
-        boxStack.orientation = .vertical
-        boxStack.alignment = .leading
-        boxStack.spacing = 9
-        menuCheckboxes.removeAll()
-
-        for item in items {
-            let row = NSStackView()
-            row.orientation = .vertical
-            row.alignment = .leading
-            row.spacing = 2
-
-            let cb = NSButton(checkboxWithTitle: item.title, target: self, action: #selector(menuVisibilityChanged))
-            cb.state = item.on ? .on : .off
-            cb.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-            cb.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            menuCheckboxes[item.key] = cb
-            row.addArrangedSubview(cb)
-
-            let sub = makeSecondaryLabel("      \(item.desc)")
-            row.addArrangedSubview(sub)
-            boxStack.addArrangedSubview(row)
+    func reload() {
+        isReloading = true
+        defer {
+            isReloading = false
+            revision &+= 1
         }
 
-        // 用无边框轻量滚动卡片承载 9 项，确保中英文下绝不裁切或撑破窗口
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.borderType = .noBorder
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-
-        let docView = FlippedContainerView()
-        docView.translatesAutoresizingMaskIntoConstraints = false
-        boxStack.translatesAutoresizingMaskIntoConstraints = false
-        docView.addSubview(boxStack)
-        NSLayoutConstraint.activate([
-            boxStack.topAnchor.constraint(equalTo: docView.topAnchor, constant: 2),
-            boxStack.leadingAnchor.constraint(equalTo: docView.leadingAnchor),
-            boxStack.trailingAnchor.constraint(equalTo: docView.trailingAnchor),
-            boxStack.bottomAnchor.constraint(equalTo: docView.bottomAnchor, constant: -2),
-            docView.widthAnchor.constraint(equalToConstant: 552)
-        ])
-        scroll.documentView = docView
-
-        let card = makeCard(scroll)
-        stack.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        card.heightAnchor.constraint(equalToConstant: 416).isActive = true
-
-        stack.addArrangedSubview(NSView())
-        return stack
-    }
-
-    // MARK: - Tab 3: 终端与应用 / Tools & Apps
-
-    private func buildToolsPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-
+        let prefs = ExternalToolManager.loadPreferences()
         let tools = ExternalToolManager.loadCachedTools()
-        let preferred = ExternalToolManager.resolvePreferredTerminal(from: tools)
-        let terminals = tools.filter { $0.category == .terminal }
 
-        let titleLbl = makeSectionTitle(L(
-            "选择默认终端（用于启动 AI CLI）",
-            "Default Terminal (for launching AI CLIs)"
-        ))
-        titleLbl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        finderExtensionEnabled = delegate?.preferencesIsFinderExtensionEnabled() ?? false
+        accessibilityEnabled = WindowManager.hasAccessibilityPermission
+        appLanguage = prefs.effectiveAppLanguage
+        launchAtLogin = delegate?.preferencesIsLaunchAtLoginEnabled() ?? false
+        autoCheckUpdates = prefs.effectiveAutoCheckUpdates
+        autoCopyOCR = prefs.effectiveAutoCopyOCRResult
+        captureShortcut = prefs.effectiveCaptureShortcut
 
-        let termHeader = NSStackView(views: [
-            titleLbl,
-            NSView(),
-            makeButton(L("刷新探测", "Refresh"), action: #selector(refreshTools)),
-            makeButton(L("+ 添加自定义应用…", "+ Add Custom App…"), action: #selector(addCustomApp))
-        ])
-        termHeader.orientation = .horizontal
-        termHeader.alignment = .centerY
-        stack.addArrangedSubview(termHeader)
-        termHeader.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        menuVisibility = prefs.effectiveMenuVisibility
+        showIWorkTemplates = prefs.effectiveShowIWorkTemplates
 
-        terminalsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        terminalsStack.orientation = .vertical
-        terminalsStack.alignment = .leading
-        terminalsStack.spacing = 8
-
-        for term in terminals {
-            let row = NSStackView()
-            row.orientation = .horizontal
-            row.alignment = .centerY
-            row.spacing = 8
-
-            let radio = NSButton(radioButtonWithTitle: "", target: self, action: #selector(selectTerminalRadio(_:)))
-            radio.state = (term.id == preferred?.id) ? .on : .off
-            radio.identifier = NSUserInterfaceItemIdentifier(term.id)
-            row.addArrangedSubview(radio)
-
-            let iv = NSImageView()
-            let iconURL = ExternalToolManager.cachedIconURL(for: term.id)
-            iv.image = NSImage(contentsOf: iconURL) ?? NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
-            iv.translatesAutoresizingMaskIntoConstraints = false
-            iv.widthAnchor.constraint(equalToConstant: 20).isActive = true
-            iv.heightAnchor.constraint(equalToConstant: 20).isActive = true
-            row.addArrangedSubview(iv)
-
-            let nameLabel = NSTextField(labelWithString: term.name)
-            nameLabel.font = NSFont.systemFont(ofSize: 13, weight: term.id == preferred?.id ? .semibold : .regular)
-            row.addArrangedSubview(nameLabel)
-
-            let pathLabel = makeSecondaryLabel(term.targetPath)
-            pathLabel.lineBreakMode = .byTruncatingMiddle
-            row.addArrangedSubview(pathLabel)
-
-            terminalsStack.addArrangedSubview(row)
-            row.widthAnchor.constraint(lessThanOrEqualToConstant: 556).isActive = true
+        detectedTools = tools
+        preferredTerminalID = ExternalToolManager.resolvePreferredTerminal(from: tools, prefs: prefs)?.id ?? ""
+        if let explicit = prefs.enabledOpenWithToolIDs {
+            selectedOpenWithIDs = Set(explicit.prefix(ExternalToolManager.maxOpenWithMenuTools))
+        } else {
+            selectedOpenWithIDs = Set(ExternalToolManager.defaultSelectedOpenWithToolIDs(from: tools, preferences: prefs))
         }
+        customApps = prefs.customApps
+        openWithLimitWarning = false
 
-        let termCard = makeCard(terminalsStack)
-        stack.addArrangedSubview(termCard)
-        termCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        windowHotkeysEnabled = WindowManager.shared.hotkeysEnabled
+        windowGap = prefs.effectiveWindowGap
 
-        let prefs = ExternalToolManager.loadPreferences()
-        let editorsCount = tools.filter { $0.category == .editor }.count
-        let cliCount = tools.filter { $0.category == .aiCLI }.count
-        let statsNote = makeRichWrappingNote([
-            (L(
-                "当前共识别 \(terminals.count) 个终端、\(cliCount) 个 AI CLI、\(editorsCount) 个编辑器/IDE（均自动提取本机真实图标）。",
-                "Detected \(terminals.count) terminal(s), \(cliCount) AI CLI(s), and \(editorsCount) editor/IDE(s) with native app icons."
-            ), .secondaryLabelColor, .regular)
-        ], maxWidth: 584)
-        stack.addArrangedSubview(statsNote)
-
-        if !prefs.customApps.isEmpty {
-            customAppsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            customAppsStack.orientation = .vertical
-            customAppsStack.alignment = .leading
-            customAppsStack.spacing = 6
-
-            for entry in prefs.customApps {
-                let role = entry.category == .terminal ? L("终端", "Terminal") : L("编辑器/应用", "Editor/App")
-                let rmBtn = makeButton(L("移除", "Remove"), action: #selector(removeCustomEntry(_:)))
-                rmBtn.identifier = NSUserInterfaceItemIdentifier(entry.id)
-                let entryLabel = NSTextField(labelWithString: "\(entry.name) (\(role))")
-                entryLabel.lineBreakMode = .byTruncatingTail
-                entryLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-                let row = NSStackView(views: [entryLabel, NSView(), rmBtn])
-                row.orientation = .horizontal
-                row.alignment = .centerY
-                customAppsStack.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: customAppsStack.widthAnchor).isActive = true
-            }
-            let customCard = makeCard(customAppsStack)
-            stack.addArrangedSubview(customCard)
-            customCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        }
-
-        stack.addArrangedSubview(NSView())
-        return stack
-    }
-
-    // MARK: - Tab 4: 窗口整理 / Windows
-
-    private func buildWindowPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-
-        let prefs = ExternalToolManager.loadPreferences()
-        let currentGap = Int(prefs.effectiveWindowGap)
-
-        let ctrlStack = NSStackView()
-        ctrlStack.orientation = .vertical
-        ctrlStack.alignment = .leading
-        ctrlStack.spacing = 12
-
-        hotkeysCheck.title = L("启用全局窗口快捷键 (⌃⌥…)", "Enable Global Window Hotkeys (⌃⌥…)")
-        hotkeysCheck.target = self
-        hotkeysCheck.action = #selector(toggleHotkeys)
-        hotkeysCheck.state = WindowManager.shared.hotkeysEnabled ? .on : .off
-        hotkeysCheck.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        ctrlStack.addArrangedSubview(hotkeysCheck)
-
-        gapSlider.doubleValue = Double(currentGap)
-        gapSlider.numberOfTickMarks = 9
-        gapSlider.allowsTickMarkValuesOnly = true
-        gapSlider.target = self
-        gapSlider.action = #selector(gapSliderChanged)
-        gapValueLabel.stringValue = "\(currentGap) px"
-        gapValueLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 12.5, weight: .medium)
-
-        let gapRow = NSStackView(views: [
-            NSTextField(labelWithString: L("窗口呼吸间距：", "Window Gap:")),
-            gapSlider,
-            gapValueLabel
-        ])
-        gapRow.orientation = .horizontal
-        gapRow.alignment = .centerY
-        gapSlider.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        ctrlStack.addArrangedSubview(gapRow)
-
-        let ctrlCard = makeCard(ctrlStack)
-        stack.addArrangedSubview(ctrlCard)
-        ctrlCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        // 快捷操作（2×2 排列，中英文都不会横向溢出）+ 彩色快捷键速查
-        let gridStack = NSStackView()
-        gridStack.orientation = .vertical
-        gridStack.alignment = .leading
-        gridStack.spacing = 10
-
-        gridStack.addArrangedSubview(makeSectionTitle(L(
-            "快速触发与快捷键速查（开启全局快捷键后随时可用）",
-            "Quick Actions & Shortcut Cheat Sheet"
-        )))
-
-        let row1Actions: [(WindowAction, String)] = [
-            (.arrangeTwoLeftRight, L("双应用左右分屏 (⌃⌥H)", "Split Two Left / Right (⌃⌥H)")),
-            (.arrangeTwoTopBottom, L("双应用上下分屏 (⌃⌥V)", "Split Two Top / Bottom (⌃⌥V)"))
-        ]
-        let row2Actions: [(WindowAction, String)] = [
-            (.arrangeAutoTile, L("智能平铺 2~4 窗 (⌃⌥A)", "Auto Tile 2–4 Windows (⌃⌥A)")),
-            (.undoLastArrange, L("撤销上次整理 (⌃⌥Z)", "Undo Last Arrange (⌃⌥Z)"))
-        ]
-
-        for group in [row1Actions, row2Actions] {
-            let btnRow = NSStackView()
-            btnRow.orientation = .horizontal
-            btnRow.spacing = 10
-            for (act, label) in group {
-                let b = makeButton(label, action: #selector(triggerWindowAction(_:)))
-                b.identifier = NSUserInterfaceItemIdentifier(act.rawValue)
-                btnRow.addArrangedSubview(b)
-            }
-            gridStack.addArrangedSubview(btnRow)
-        }
-
-        let cheat = makeRichWrappingNote([
-            (L("单窗分屏  ", "Single Window  "), .systemBlue, .semibold),
-            (L("⌃⌥← 左半屏 · ⌃⌥→ 右半屏 · ⌃⌥↑ 上半屏 · ⌃⌥↓ 下半屏\n",
-               "⌃⌥← Left · ⌃⌥→ Right · ⌃⌥↑ Top · ⌃⌥↓ Bottom\n"), .secondaryLabelColor, .regular),
-            (L("进阶布局  ", "Advanced  "), .systemPurple, .semibold),
-            (L("⌃⌥↩︎ 铺满 · ⌃⌥C 居中 · ⌃⌥[ 左 2/3 · ⌃⌥] 右 1/3 · ⌃⌥1~4 四分屏 · ⌃⌥N 跨屏\n",
-               "⌃⌥↩︎ Fill · ⌃⌥C Center · ⌃⌥[ Left 2/3 · ⌃⌥] Right 1/3 · ⌃⌥1–4 Quarters · ⌃⌥N Next Display\n"), .secondaryLabelColor, .regular),
-            (L("智能截图  ", "Capture  "), .systemGreen, .semibold),
-            (L("⌥S 全屏冻结框选（可在通用页切换） · ⌃⌥T 原位划区覆译（松手即翻） · ⌃⌥O 截图提字",
-               "⌥S Freeze Screenshot (General tab) · ⌃⌥T Instant In-Place Translate · ⌃⌥O Capture & OCR"), .secondaryLabelColor, .regular)
-        ], maxWidth: 556)
-        gridStack.addArrangedSubview(cheat)
-
-        let gridCard = makeCard(gridStack)
-        stack.addArrangedSubview(gridCard)
-        gridCard.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        stack.addArrangedSubview(NSView())
-        return stack
-    }
-
-    // MARK: - Tab 5: AI 引擎 / AI Engine
-
-    private func buildAIPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-
-        var cfg = ExternalToolManager.loadPreferences().effectiveAIConfig
+        var cfg = prefs.effectiveAIConfig
         let savedKey = AISecretStore.loadAPIKey() ?? ""
         let hasSavedKey = !savedKey.isEmpty
         if cfg.hasAPIKey != hasSavedKey {
             cfg.hasAPIKey = hasSavedKey
-            var prefs = ExternalToolManager.loadPreferences()
-            prefs.aiConfig = cfg
-            ExternalToolManager.savePreferences(prefs)
+            var updated = prefs
+            updated.aiConfig = cfg
+            ExternalToolManager.savePreferences(updated)
         }
-        aiSelectedMode = cfg.mode
-
-        let formStack = NSStackView()
-        formStack.orientation = .vertical
-        formStack.alignment = .leading
-        formStack.spacing = 11
-
-        aiEnabledCheck.title = L(
-            "启用 AI 增强（截图解释、PDF 速览、多轮追问、批量智能重命名）",
-            "Enable AI Enhancement (Explain, PDF Summary, Follow-up Chat, Smart Rename)"
-        )
-        aiEnabledCheck.target = self
-        aiEnabledCheck.action = #selector(aiToggleChanged)
-        aiEnabledCheck.state = cfg.enabled ? .on : .off
-        aiEnabledCheck.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-        aiEnabledCheck.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        formStack.addArrangedSubview(aiEnabledCheck)
-
-        aiModeSegmented.setLabel(L("API 接口（推荐 · ~1秒）", "API Endpoint (~1s)"), forSegment: 0)
-        aiModeSegmented.setLabel(L("本机 CLI（免 Key · 常驻暖进程）", "Local CLI (No Key · Warm)"), forSegment: 1)
-        aiModeSegmented.segmentStyle = .rounded
-        aiModeSegmented.selectedSegment = (cfg.mode == .localCLI) ? 1 : 0
-        aiModeSegmented.target = self
-        aiModeSegmented.action = #selector(aiModeChanged)
-        formStack.addArrangedSubview(makeFormRow(label: L("接入方式", "Mode"), control: aiModeSegmented))
-
-        if cfg.mode == .api {
-            aiPresetPopup.removeAllItems()
-            for preset in AIProviderPreset.allCases {
-                aiPresetPopup.addItem(withTitle: preset.displayTitle)
-                if preset == cfg.preset {
-                    aiPresetPopup.selectItem(at: aiPresetPopup.numberOfItems - 1)
-                }
-            }
-            aiPresetPopup.target = self
-            aiPresetPopup.action = #selector(aiPresetChanged)
-            formStack.addArrangedSubview(makeFormRow(label: L("服务商预设", "Provider"), control: aiPresetPopup))
-
-            aiBaseURLField.stringValue = cfg.baseURL
-            aiBaseURLField.placeholderString = L("例如 https://api.deepseek.com", "e.g. https://api.deepseek.com")
-            aiBaseURLField.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            formStack.addArrangedSubview(makeFormRow(label: "API Base URL", control: aiBaseURLField))
-
-            aiModelCombo.isEditable = true
-            aiModelCombo.completes = true
-            aiModelCombo.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            reloadModelComboItems(for: cfg.preset, currentModel: cfg.model)
-            formStack.addArrangedSubview(makeFormRow(label: L("模型名称", "Model"), control: aiModelCombo))
-
-            aiAPIKeySecureField.stringValue = savedKey
-            aiAPIKeyPlainField.stringValue = savedKey
-            let keyPlaceholder = cfg.preset.requiresAPIKey
-                ? L("粘贴你的 API Key（如 sk-...），仅存于本机 0600 私有目录", "Paste your API Key (sk-...), stored locally in 0600 private dir")
-                : L("本地 Ollama 无需填写 API Key", "No API Key needed for local Ollama")
-            aiAPIKeySecureField.placeholderString = keyPlaceholder
-            aiAPIKeyPlainField.placeholderString = keyPlaceholder
-            aiAPIKeySecureField.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            aiAPIKeyPlainField.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-            aiAPIKeySecureField.isHidden = aiKeyRevealed
-            aiAPIKeyPlainField.isHidden = !aiKeyRevealed
-
-            let toggleEyeBtn = makeButton(aiKeyRevealed ? L("隐藏", "Hide") : L("显示", "Show"), action: #selector(aiToggleKeyVisibility))
-            let clearKeyBtn = makeButton(L("清除", "Clear"), action: #selector(aiClearKeyAction))
-            clearKeyBtn.isEnabled = hasSavedKey
-
-            let keyControlRow = NSStackView(views: [aiAPIKeySecureField, aiAPIKeyPlainField, toggleEyeBtn, clearKeyBtn])
-            keyControlRow.orientation = .horizontal
-            keyControlRow.alignment = .centerY
-            keyControlRow.spacing = 6
-            formStack.addArrangedSubview(makeFormRow(label: "API Key", control: keyControlRow))
-
-            aiVisionCheck.title = L(
-                "启用多模态识图（支持 DeepSeek Flash / GPT / Qwen-VL / 豆包等图片输入）",
-                "Enable Vision Input (for DeepSeek Flash / GPT / Gemini / Qwen-VL)"
-            )
-            aiVisionCheck.target = self
-            aiVisionCheck.action = #selector(aiToggleChanged)
-            aiVisionCheck.state = cfg.visionEnabled ? .on : .off
-            aiVisionCheck.font = NSFont.systemFont(ofSize: 12)
-            aiVisionCheck.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            formStack.addArrangedSubview(aiVisionCheck)
-        } else {
-            aiCLIPopup.removeAllItems()
-            for cli in LocalAICLIProvider.allCases {
-                let installed = ExternalToolManager.resolveLocalAICLIPath(for: cli) != nil
-                let suffix = installed ? L(" ✓ 已安装", " ✓ Installed") : L("（未检测到）", " (Not found)")
-                aiCLIPopup.addItem(withTitle: "\(cli.displayTitle)\(suffix)")
-                if cli == cfg.localCLI {
-                    aiCLIPopup.selectItem(at: aiCLIPopup.numberOfItems - 1)
-                }
-            }
-            aiCLIPopup.target = self
-            aiCLIPopup.action = #selector(aiCLIChanged)
-            formStack.addArrangedSubview(makeFormRow(label: L("本机 CLI", "Local CLI"), control: aiCLIPopup))
-
-            let detectedPath = ExternalToolManager.resolveLocalAICLIPath(for: cfg.localCLI)
-            if let p = detectedPath, cfg.localCLIPath != p {
-                cfg.localCLIPath = p
-                var prefs = ExternalToolManager.loadPreferences()
-                prefs.aiConfig = cfg
-                ExternalToolManager.savePreferences(prefs)
-            }
-            aiCLIPathLabel.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-            aiCLIPathLabel.lineBreakMode = .byTruncatingMiddle
-            aiCLIPathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            if let p = detectedPath {
-                aiCLIPathLabel.textColor = .systemGreen
-                aiCLIPathLabel.stringValue = L("● 已就绪：\(p)", "● Ready: \(p)")
-            } else {
-                aiCLIPathLabel.textColor = .systemOrange
-                aiCLIPathLabel.stringValue = L(
-                    "○ 未检测到 \(cfg.localCLI.binaryName)，请确认已安装并在终端登录",
-                    "○ \(cfg.localCLI.binaryName) not found in PATH. Install and sign in via terminal."
-                )
-            }
-            let redetectBtn = makeButton(L("重新探测", "Detect"), action: #selector(aiRedetectCLI))
-            let cliStatusRow = NSStackView(views: [aiCLIPathLabel, NSView(), redetectBtn])
-            cliStatusRow.orientation = .horizontal
-            cliStatusRow.alignment = .centerY
-            formStack.addArrangedSubview(makeFormRow(label: L("检测状态", "Status"), control: cliStatusRow))
-
-            let cliNote = makeRichWrappingNote([
-                (L("• 免 Key 复用订阅：", "• Reuse Local Subscription: "), .systemBlue, .semibold),
-                (L("调用官方公开非交互 CLI（agy / claude / codex），自动遵循系统代理与直连白名单。\n",
-                   "Uses official non-interactive CLIs (agy / claude / codex) and honors macOS proxy & bypass rules.\n"), .secondaryLabelColor, .regular),
-                (L("• 常驻暖进程加速：", "• Warm Session Acceleration: "), .systemGreen, .semibold),
-                (L("Antigravity (agy) 已启用 ", "Antigravity (agy) uses "), .secondaryLabelColor, .regular),
-                (L("双向 stream-json 常驻会话", "persistent stream-json sessions"), .systemGreen, .semibold),
-                (L("（仅首次预热，后续每轮约 ", " (~2s streaming after warm-up, "), .secondaryLabelColor, .regular),
-                (L("~2 秒流式出字", "auto-sleeps after 12 min idle"), .systemGreen, .semibold),
-                (L("，空闲 12 分钟自动休眠释放内存）。", " to save memory)."), .secondaryLabelColor, .regular)
-            ], maxWidth: 556)
-            formStack.addArrangedSubview(cliNote)
+        let detectedCLI = ExternalToolManager.resolveLocalAICLIPath(for: cfg.localCLI)
+        if let p = detectedCLI, cfg.localCLIPath != p {
+            cfg.localCLIPath = p
+            var updated = ExternalToolManager.loadPreferences()
+            updated.aiConfig = cfg
+            ExternalToolManager.savePreferences(updated)
         }
 
-        let saveBtn = NSButton(title: L("保存配置", "Save"), target: self, action: #selector(aiSaveAction))
-        saveBtn.bezelStyle = .rounded
-        saveBtn.controlSize = .regular
-
-        let testBtn = NSButton(title: L("测试连接", "Test Connection"), target: self, action: #selector(aiTestConnectionAction))
-        testBtn.bezelStyle = .rounded
-        testBtn.controlSize = .regular
-        self.aiTestButton = testBtn
-
-        aiTestStatusLabel.font = NSFont.systemFont(ofSize: 12)
-        aiTestStatusLabel.lineBreakMode = .byTruncatingTail
-        aiTestStatusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        updateAIStatusBadge(for: cfg)
-
-        let actionRow = NSStackView(views: [saveBtn, testBtn, aiTestStatusLabel])
-        actionRow.orientation = .horizontal
-        actionRow.alignment = .centerY
-        actionRow.spacing = 10
-        formStack.addArrangedSubview(actionRow)
-        actionRow.widthAnchor.constraint(equalTo: formStack.widthAnchor).isActive = true
-
-        let card = makeCard(formStack)
-        stack.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-
-        let tip = makeRichWrappingNote([
-            (L("解锁能力  ", "Features  "), .systemPurple, .semibold),
-            (L("截图工具条亮出「AI 解释」并支持多轮追问；OCR 窗口亮出「转 MD」；访达右键亮出「AI 助手 ▸ 速览 / 翻译 / 解释 / 批量智能重命名」。\n",
-               "Unlocks AI Explain with follow-up chat on screenshots, Markdown cleanup in OCR, and AI Assistant in Finder right-click.\n"), .secondaryLabelColor, .regular),
-            (L("隐私承诺  ", "Privacy  "), .systemGreen, .semibold),
-            (L("API Key 仅存于本机 ", "API Keys stay in a local "), .secondaryLabelColor, .regular),
-            (L("0600 私有目录", "0600 private directory"), .labelColor, .medium),
-            (L("；.env / .key / .pem 等密钥文件默认自动拦截，绝不上传云端。", "; .env / .key / .pem files are blocked automatically."), .secondaryLabelColor, .regular)
-        ], maxWidth: 584)
-        stack.addArrangedSubview(tip)
-
-        stack.addArrangedSubview(NSView())
-        return stack
-    }
-
-    private func makeRichWrappingNote(
-        _ segments: [(String, NSColor, NSFont.Weight)],
-        maxWidth: CGFloat
-    ) -> NSTextField {
-        let attr = NSMutableAttributedString()
-        let para = NSMutableParagraphStyle()
-        para.lineSpacing = 4
-        para.lineBreakMode = .byWordWrapping
-
-        for (text, color, weight) in segments {
-            attr.append(NSAttributedString(string: text, attributes: [
-                .font: NSFont.systemFont(ofSize: 11.5, weight: weight),
-                .foregroundColor: color,
-                .paragraphStyle: para
-            ]))
-        }
-
-        let tf = NSTextField(wrappingLabelWithString: "")
-        tf.attributedStringValue = attr
-        tf.isEditable = false
-        tf.isSelectable = false
-        tf.drawsBackground = false
-        tf.isBordered = false
-        tf.preferredMaxLayoutWidth = maxWidth
-        tf.translatesAutoresizingMaskIntoConstraints = false
-        tf.widthAnchor.constraint(lessThanOrEqualToConstant: maxWidth).isActive = true
-        return tf
-    }
-
-    private func reloadModelComboItems(for preset: AIProviderPreset, currentModel: String) {
-        aiModelCombo.removeAllItems()
-        aiModelCombo.addItems(withObjectValues: preset.recommendedModels)
-        aiModelCombo.placeholderString = preset.modelPlaceholder
-        aiModelCombo.stringValue = currentModel
-    }
-
-    private func updateAIStatusBadge(for cfg: AIConfig) {
-        if cfg.isReady {
-            aiTestStatusLabel.textColor = .systemGreen
-            aiTestStatusLabel.stringValue = L("● 已就绪（\(cfg.activeDisplayName)）", "● Ready (\(cfg.activeDisplayName))")
-        } else if !cfg.enabled {
-            aiTestStatusLabel.textColor = .secondaryLabelColor
-            aiTestStatusLabel.stringValue = L("○ 未开启（零网络请求）", "○ Off (zero network calls)")
-        } else if cfg.mode == .localCLI {
-            aiTestStatusLabel.textColor = .systemOrange
-            aiTestStatusLabel.stringValue = L("○ 未检测到所选本机 CLI", "○ Selected local CLI not found")
-        } else {
-            aiTestStatusLabel.textColor = .systemOrange
-            aiTestStatusLabel.stringValue = L("○ 请补全 Base URL、模型与 Key", "○ Complete Base URL, model & key")
+        aiEnabled = cfg.enabled
+        aiMode = cfg.mode
+        aiPreset = cfg.preset
+        aiBaseURL = cfg.baseURL
+        aiModel = cfg.model
+        aiAPIKey = savedKey
+        aiVisionEnabled = cfg.visionEnabled
+        aiLocalCLI = cfg.localCLI
+        aiLocalCLIPath = detectedCLI
+        if !aiTesting {
+            aiTestResultSuccess = nil
+            aiTestResultMessage = ""
         }
     }
 
-    private func makeFormRow(label: String, control: NSView) -> NSView {
-        let lbl = NSTextField(labelWithString: label)
-        lbl.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
-        lbl.alignment = .right
-        lbl.translatesAutoresizingMaskIntoConstraints = false
-        lbl.widthAnchor.constraint(equalToConstant: 96).isActive = true
+    // MARK: - General Mutations
 
-        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        let row = NSStackView(views: [lbl, control])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 10
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.widthAnchor.constraint(equalToConstant: 556).isActive = true
-        return row
-    }
-
-    // MARK: - Actions
-
-    @objc private func openExtSettings() { prefsDelegate?.preferencesOpenExtensionsSettings() }
-
-    @objc private func openAxSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    @objc private func openTemplates() { prefsDelegate?.preferencesOpenTemplatesFolder() }
-
-    @objc private func openGitHubRepo() {
-        if let url = URL(string: AppConfig.githubRepoURL) {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    @objc private func openSponsorWindow() {
-        SponsorWindowController.shared.show()
-    }
-
-    @objc private func languageChanged() {
-        let idx = languagePopup.indexOfSelectedItem
-        guard idx >= 0, idx < AppLanguage.allCases.count else { return }
-        let chosen = AppLanguage.allCases[idx]
+    func setLanguage(_ chosen: AppLanguage) {
+        guard !isReloading else { return }
+        appLanguage = chosen
         var prefs = ExternalToolManager.loadPreferences()
         prefs.appLanguage = chosen
         ExternalToolManager.savePreferences(prefs)
-        refreshChromeStrings()
-        renderCurrentTab()
-        prefsDelegate?.preferencesDidChangeSettings()
+        revision &+= 1
+        onLanguageChange?()
+        delegate?.preferencesDidChangeSettings()
         ToastHUD.shared.show(
             message: L("语言已切换为 \(chosen.displayTitle)", "Language set to \(chosen.displayTitle)"),
             symbol: "globe",
@@ -1084,75 +192,128 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         )
     }
 
-    @objc private func toggleLaunchAtLogin() {
-        prefsDelegate?.preferencesToggleLaunchAtLogin()
-        launchAtLoginCheck.state = (prefsDelegate?.preferencesIsLaunchAtLoginEnabled() ?? false) ? .on : .off
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard !isReloading else { return }
+        let current = delegate?.preferencesIsLaunchAtLoginEnabled() ?? false
+        if current != enabled {
+            delegate?.preferencesToggleLaunchAtLogin()
+        }
+        launchAtLogin = delegate?.preferencesIsLaunchAtLoginEnabled() ?? enabled
     }
 
-    @objc private func toggleAutoUpdate() {
+    func setAutoCheckUpdates(_ enabled: Bool) {
+        guard !isReloading else { return }
+        autoCheckUpdates = enabled
         var prefs = ExternalToolManager.loadPreferences()
-        prefs.autoCheckUpdates = (autoUpdateCheck.state == .on)
+        prefs.autoCheckUpdates = enabled
         ExternalToolManager.savePreferences(prefs)
     }
 
-    @objc private func toggleAutoCopyOCR() {
+    func setAutoCopyOCR(_ enabled: Bool) {
+        guard !isReloading else { return }
+        autoCopyOCR = enabled
         var prefs = ExternalToolManager.loadPreferences()
-        prefs.autoCopyOCRResult = (autoCopyOCRCheck.state == .on)
+        prefs.autoCopyOCRResult = enabled
         ExternalToolManager.savePreferences(prefs)
     }
 
-    @objc private func checkUpdatesNow() {
-        prefsDelegate?.preferencesCheckUpdates()
-    }
-
-    @objc private func captureShortcutChanged() {
-        let idx = captureShortcutPopup.indexOfSelectedItem
-        guard idx >= 0, idx < CaptureShortcutPreset.allCases.count else { return }
-        let chosen = CaptureShortcutPreset.allCases[idx]
+    func setCaptureShortcut(_ preset: CaptureShortcutPreset) {
+        guard !isReloading else { return }
+        captureShortcut = preset
         var prefs = ExternalToolManager.loadPreferences()
-        prefs.captureShortcut = chosen
+        prefs.captureShortcut = preset
         ExternalToolManager.savePreferences(prefs)
-        WindowManager.shared.applyCaptureShortcut(chosen)
-        prefsDelegate?.preferencesDidChangeSettings()
+        WindowManager.shared.applyCaptureShortcut(preset)
+        delegate?.preferencesDidChangeSettings()
         ToastHUD.shared.show(
-            message: chosen == .disabled
+            message: preset == .disabled
                 ? L("已关闭截图快捷键", "Screenshot shortcut disabled")
-                : L("智能截图快捷键已设为 \(chosen.shortBadge)", "Screenshot shortcut set to \(chosen.shortBadge)"),
+                : L("智能截图快捷键已设为 \(preset.shortBadge)", "Screenshot shortcut set to \(preset.shortBadge)"),
             symbol: "camera.viewfinder",
             tint: .systemBlue
         )
     }
 
-    @objc private func menuVisibilityChanged() {
-        var prefs = ExternalToolManager.loadPreferences()
-        prefs.menuVisibility = MenuVisibility(
-            showCopyPath: menuCheckboxes["copyPath"]?.state == .on,
-            showNewFile: menuCheckboxes["newFile"]?.state == .on,
-            showOCR: menuCheckboxes["ocr"]?.state == .on,
-            showMoreCopy: menuCheckboxes["moreCopy"]?.state == .on,
-            showOpenWith: menuCheckboxes["openWith"]?.state == .on,
-            showWindowArrange: menuCheckboxes["windowArrange"]?.state == .on,
-            showToggleHiddenFiles: menuCheckboxes["toggleHidden"]?.state == .on,
-            showAIAssistant: menuCheckboxes["aiAssistant"]?.state == .on,
-            showFileInspector: menuCheckboxes["fileInspector"]?.state == .on
-        )
-        ExternalToolManager.savePreferences(prefs)
-        prefsDelegate?.preferencesDidChangeSettings()
-    }
-
-    @objc private func selectTerminalRadio(_ sender: NSButton) {
-        guard let termID = sender.identifier?.rawValue else { return }
-        var prefs = ExternalToolManager.loadPreferences()
-        prefs.preferredTerminalID = termID
-        ExternalToolManager.savePreferences(prefs)
-        prefsDelegate?.preferencesRefreshTools { [weak self] _ in
-            self?.renderCurrentTab()
+    func enableFinderExtension() {
+        delegate?.preferencesEnableFinderExtension()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            self?.finderExtensionEnabled = self?.delegate?.preferencesIsFinderExtensionEnabled() ?? false
         }
     }
 
-    @objc private func refreshTools() {
-        prefsDelegate?.preferencesRefreshTools { [weak self] tools in
-            self?.renderCurrentTab()
+    func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: - Context Menu Mutations
+
+    func updateMenuVisibility(_ mutate: (inout MenuVisibility) -> Void) {
+        guard !isReloading else { return }
+        var vis = menuVisibility
+        mutate(&vis)
+        menuVisibility = vis
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.menuVisibility = vis
+        ExternalToolManager.savePreferences(prefs)
+        delegate?.preferencesDidChangeSettings()
+    }
+
+    func setShowIWorkTemplates(_ enabled: Bool) {
+        guard !isReloading else { return }
+        showIWorkTemplates = enabled
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.showIWorkTemplates = enabled
+        ExternalToolManager.savePreferences(prefs)
+        delegate?.preferencesDidChangeSettings()
+    }
+
+    // MARK: - Tools & Apps Mutations
+
+    func setPreferredTerminal(_ termID: String) {
+        guard !isReloading, !termID.isEmpty else { return }
+        preferredTerminalID = termID
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.preferredTerminalID = termID
+        ExternalToolManager.savePreferences(prefs)
+        delegate?.preferencesRefreshTools { [weak self] _ in
+            self?.reload()
+        }
+    }
+
+    func setToolInOpenWith(_ toolID: String, enabled: Bool) {
+        guard !isReloading else { return }
+        var next = selectedOpenWithIDs
+        if enabled {
+            if !next.contains(toolID) && next.count >= ExternalToolManager.maxOpenWithMenuTools {
+                openWithLimitWarning = true
+                ToastHUD.shared.show(
+                    message: L("最多选择 \(ExternalToolManager.maxOpenWithMenuTools) 个软件", "Select up to \(ExternalToolManager.maxOpenWithMenuTools) apps"),
+                    symbol: "exclamationmark.circle",
+                    tint: .systemOrange
+                )
+                return
+            }
+            next.insert(toolID)
+            openWithLimitWarning = false
+        } else {
+            next.remove(toolID)
+            openWithLimitWarning = false
+        }
+        selectedOpenWithIDs = next
+        // 按 detectedTools 的自然顺序持久化，保持菜单顺序稳定
+        let ordered = detectedTools.map(\.id).filter { next.contains($0) }
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.enabledOpenWithToolIDs = ordered
+        ExternalToolManager.savePreferences(prefs)
+        delegate?.preferencesDidChangeSettings()
+    }
+
+    func refreshTools() {
+        delegate?.preferencesRefreshTools { [weak self] tools in
+            self?.reload()
+            self?.onLayoutChange?()
             ToastHUD.shared.show(
                 message: L("已刷新 \(tools.count) 个开发工具", "Refreshed \(tools.count) tools"),
                 symbol: "wrench.and.screwdriver.fill",
@@ -1161,93 +322,87 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    @objc private func addCustomApp() {
-        prefsDelegate?.preferencesAddCustomApp()
+    func addCustomApp() {
+        delegate?.preferencesAddCustomApp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            self?.renderCurrentTab()
+            self?.reload()
+            self?.onLayoutChange?()
         }
     }
 
-    @objc private func removeCustomEntry(_ sender: NSButton) {
-        guard let id = sender.identifier?.rawValue else { return }
-        prefsDelegate?.preferencesRemoveCustomApp(id: id)
+    func removeCustomApp(_ id: String) {
+        delegate?.preferencesRemoveCustomApp(id: id)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.renderCurrentTab()
+            self?.reload()
+            self?.onLayoutChange?()
         }
     }
 
-    @objc private func toggleHotkeys() {
-        let nextEnabled = (hotkeysCheck.state == .on)
-        if nextEnabled {
+    // MARK: - Windows Mutations
+
+    func setWindowHotkeys(_ enabled: Bool) {
+        guard !isReloading else { return }
+        windowHotkeysEnabled = enabled
+        if enabled {
             _ = WindowManager.requestAccessibilityPermissionIfNeeded()
         }
-        WindowManager.shared.setHotkeysEnabled(nextEnabled)
+        WindowManager.shared.setHotkeysEnabled(enabled)
         var prefs = ExternalToolManager.loadPreferences()
-        prefs.windowHotkeysEnabled = nextEnabled
+        prefs.windowHotkeysEnabled = enabled
         ExternalToolManager.savePreferences(prefs)
-        prefsDelegate?.preferencesDidChangeSettings()
-    }
-
-    @objc private func gapSliderChanged() {
-        let val = Int(gapSlider.doubleValue.rounded())
-        gapValueLabel.stringValue = "\(val) px"
-        var prefs = ExternalToolManager.loadPreferences()
-        prefs.windowGap = Double(val)
-        ExternalToolManager.savePreferences(prefs)
-    }
-
-    @objc private func triggerWindowAction(_ sender: NSButton) {
-        guard let raw = sender.identifier?.rawValue,
-              let action = WindowAction(rawValue: raw) else { return }
-        window?.orderOut(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            WindowManager.shared.perform(action)
+        delegate?.preferencesDidChangeSettings()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            self?.accessibilityEnabled = WindowManager.hasAccessibilityPermission
         }
     }
 
-    // MARK: - AI 引擎配置 Actions
-
-    private func selectedAIPreset() -> AIProviderPreset {
-        let idx = aiPresetPopup.indexOfSelectedItem
-        guard idx >= 0, idx < AIProviderPreset.allCases.count else { return .deepseek }
-        return AIProviderPreset.allCases[idx]
+    func setWindowGap(_ gap: Double) {
+        guard !isReloading else { return }
+        let rounded = (gap / 2.0).rounded() * 2.0
+        windowGap = rounded
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.windowGap = rounded
+        ExternalToolManager.savePreferences(prefs)
     }
 
-    private func selectedLocalCLI() -> LocalAICLIProvider {
-        let idx = aiCLIPopup.indexOfSelectedItem
-        guard idx >= 0, idx < LocalAICLIProvider.allCases.count else { return .agy }
-        return LocalAICLIProvider.allCases[idx]
-    }
+    // MARK: - AI Mutations（完全保持原有 AI 引擎调用与存储协议）
 
-    private func currentTypedAPIKey() -> String {
-        let active = aiKeyRevealed ? aiAPIKeyPlainField.stringValue : aiAPIKeySecureField.stringValue
-        return active.trimmingCharacters(in: .whitespacesAndNewlines)
+    var currentAIConfigSnapshot: AIConfig {
+        var cfg = ExternalToolManager.loadPreferences().effectiveAIConfig
+        cfg.enabled = aiEnabled
+        cfg.mode = aiMode
+        cfg.preset = aiPreset
+        cfg.baseURL = aiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        cfg.model = aiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        cfg.visionEnabled = aiVisionEnabled
+        cfg.localCLI = aiLocalCLI
+        cfg.localCLIPath = aiLocalCLIPath
+        cfg.hasAPIKey = !aiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return cfg
     }
 
     @discardableResult
-    private func persistCurrentAIConfig(showToast: Bool) -> (AIConfig, String?) {
+    func persistAIConfig(showToast: Bool) -> (AIConfig, String?) {
         var prefs = ExternalToolManager.loadPreferences()
         var cfg = prefs.effectiveAIConfig
-
-        cfg.enabled = (aiEnabledCheck.state == .on)
-        cfg.mode = aiSelectedMode
+        cfg.enabled = aiEnabled
+        cfg.mode = aiMode
 
         var saveKeyOK = true
-        if aiSelectedMode == .api {
-            let preset = selectedAIPreset()
-            cfg.preset = preset
-            cfg.baseURL = aiBaseURLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            cfg.model = aiModelCombo.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            cfg.visionEnabled = (aiVisionCheck.state == .on)
+        if aiMode == .api {
+            cfg.preset = aiPreset
+            cfg.baseURL = aiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            cfg.model = aiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            cfg.visionEnabled = aiVisionEnabled
 
-            let typedKey = currentTypedAPIKey()
+            let typedKey = aiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
             saveKeyOK = AISecretStore.saveAPIKey(typedKey)
-            aiAPIKeySecureField.stringValue = typedKey
-            aiAPIKeyPlainField.stringValue = typedKey
+            aiAPIKey = typedKey
         } else {
-            let cli = selectedLocalCLI()
-            cfg.localCLI = cli
-            cfg.localCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: cli)
+            cfg.localCLI = aiLocalCLI
+            let path = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+            cfg.localCLIPath = path
+            aiLocalCLIPath = path
         }
 
         let effectiveKey = AISecretStore.loadAPIKey()
@@ -1260,161 +415,941 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         } else {
             AgyWarmSession.shared.shutdown()
         }
-        prefsDelegate?.preferencesDidChangeSettings()
-        updateAIStatusBadge(for: cfg)
+        delegate?.preferencesDidChangeSettings()
 
         if showToast {
             if !saveKeyOK {
                 ToastHUD.shared.show(
                     message: L("保存 API Key 失败", "Failed to save API Key"),
-                    subtitle: L("无法写入私有凭据目录，请检查磁盘权限", "Could not write to private credential folder"),
+                    subtitle: L("无法写入凭据文件，请检查磁盘权限", "Could not write credentials file"),
                     symbol: "exclamationmark.triangle.fill",
                     tint: .systemOrange
                 )
             } else {
                 ToastHUD.shared.show(
-                    message: cfg.isReady ? L("AI 引擎配置已保存并就绪", "AI Engine Saved & Ready") : L("AI 配置已保存", "AI Settings Saved"),
+                    message: cfg.isReady ? L("AI 配置已保存并就绪", "AI Settings Saved & Ready") : L("AI 配置已保存", "AI Settings Saved"),
                     subtitle: cfg.isReady
                         ? L("当前引擎：\(cfg.activeDisplayName)", "Active: \(cfg.activeDisplayName)")
-                        : (cfg.enabled ? L("请补全必填项后生效", "Complete required fields to activate") : L("当前为关闭状态", "Currently disabled")),
+                        : (cfg.enabled ? L("请补全必填项后生效", "Complete required fields to activate") : L("当前为关闭状态", "Currently off")),
                     symbol: "sparkles",
-                    tint: cfg.isReady ? .systemPurple : .systemBlue
+                    tint: cfg.isReady ? .systemGreen : .systemBlue
                 )
             }
         }
         return (cfg, effectiveKey)
     }
 
-    @objc private func aiModeChanged() {
-        _ = persistCurrentAIConfig(showToast: false)
-        aiSelectedMode = (aiModeSegmented.selectedSegment == 1) ? .localCLI : .api
-        var prefs = ExternalToolManager.loadPreferences()
-        var cfg = prefs.effectiveAIConfig
-        cfg.mode = aiSelectedMode
-        if aiSelectedMode == .localCLI {
-            cfg.localCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: cfg.localCLI)
-        }
-        prefs.aiConfig = cfg
-        ExternalToolManager.savePreferences(prefs)
-        if cfg.isReady && cfg.mode == .localCLI && cfg.localCLI == .agy {
-            AgyWarmSession.shared.prewarmIfConfigured()
-        } else {
-            AgyWarmSession.shared.shutdown()
-        }
-        prefsDelegate?.preferencesDidChangeSettings()
-        renderCurrentTab()
+    func setAIEnabled(_ enabled: Bool) {
+        guard !isReloading else { return }
+        aiEnabled = enabled
+        _ = persistAIConfig(showToast: false)
     }
 
-    @objc private func aiPresetChanged() {
-        let preset = selectedAIPreset()
+    func setAIMode(_ mode: AIEngineMode) {
+        guard !isReloading else { return }
+        _ = persistAIConfig(showToast: false)
+        aiMode = mode
+        if mode == .localCLI {
+            aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+        }
+        aiTestResultSuccess = nil
+        aiTestResultMessage = ""
+        _ = persistAIConfig(showToast: false)
+        onLayoutChange?()
+    }
+
+    func setAIPreset(_ preset: AIProviderPreset) {
+        guard !isReloading else { return }
+        aiPreset = preset
         if !preset.defaultBaseURL.isEmpty {
-            aiBaseURLField.stringValue = preset.defaultBaseURL
+            aiBaseURL = preset.defaultBaseURL
         }
-        reloadModelComboItems(for: preset, currentModel: preset.defaultModel)
-        let placeholder = preset.requiresAPIKey
-            ? L("粘贴你的 API Key（如 sk-...），仅存于本机 0600 私有目录", "Paste your API Key (sk-...), stored locally in 0600 private dir")
-            : L("本地 Ollama 无需填写 API Key", "No API Key needed for local Ollama")
-        aiAPIKeySecureField.placeholderString = placeholder
-        aiAPIKeyPlainField.placeholderString = placeholder
+        aiModel = preset.defaultModel
+        _ = persistAIConfig(showToast: false)
     }
 
-    @objc private func aiCLIChanged() {
-        let cli = selectedLocalCLI()
-        var prefs = ExternalToolManager.loadPreferences()
-        var cfg = prefs.effectiveAIConfig
-        cfg.mode = .localCLI
-        cfg.localCLI = cli
-        cfg.localCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: cli)
-        prefs.aiConfig = cfg
-        ExternalToolManager.savePreferences(prefs)
-        if cfg.isReady && cfg.mode == .localCLI && cfg.localCLI == .agy {
-            AgyWarmSession.shared.prewarmIfConfigured()
-        } else {
-            AgyWarmSession.shared.shutdown()
-        }
-        prefsDelegate?.preferencesDidChangeSettings()
-        renderCurrentTab()
+    func setAIVisionEnabled(_ enabled: Bool) {
+        guard !isReloading else { return }
+        aiVisionEnabled = enabled
+        _ = persistAIConfig(showToast: false)
     }
 
-    @objc private func aiRedetectCLI() {
-        aiCLIChanged()
+    func setAILocalCLI(_ cli: LocalAICLIProvider) {
+        guard !isReloading else { return }
+        aiLocalCLI = cli
+        aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: cli)
+        aiTestResultSuccess = nil
+        aiTestResultMessage = ""
+        _ = persistAIConfig(showToast: false)
     }
 
-    @objc private func aiToggleKeyVisibility() {
-        let current = currentTypedAPIKey()
-        aiKeyRevealed.toggle()
-        aiAPIKeySecureField.stringValue = current
-        aiAPIKeyPlainField.stringValue = current
-        aiAPIKeySecureField.isHidden = aiKeyRevealed
-        aiAPIKeyPlainField.isHidden = !aiKeyRevealed
-        _ = AISecretStore.saveAPIKey(current)
-        renderCurrentTab()
+    func redetectLocalCLI() {
+        aiLocalCLIPath = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+        _ = persistAIConfig(showToast: false)
     }
 
-    @objc private func aiToggleChanged() {
-        _ = persistCurrentAIConfig(showToast: false)
-    }
-
-    @objc private func aiSaveAction() {
-        _ = persistCurrentAIConfig(showToast: true)
-    }
-
-    @objc private func aiClearKeyAction() {
+    func clearAPIKey() {
         AISecretStore.deleteAPIKey()
-        aiAPIKeySecureField.stringValue = ""
-        aiAPIKeyPlainField.stringValue = ""
-        _ = persistCurrentAIConfig(showToast: false)
+        aiAPIKey = ""
+        aiTestResultSuccess = nil
+        aiTestResultMessage = ""
+        _ = persistAIConfig(showToast: false)
         ToastHUD.shared.show(message: L("已清除本地保存的 API Key", "Cleared saved API Key"), symbol: "trash", tint: .systemOrange)
-        renderCurrentTab()
     }
 
-    @objc private func aiTestConnectionAction() {
-        let (cfg, key) = persistCurrentAIConfig(showToast: false)
-        aiTestButton?.isEnabled = false
-        aiTestStatusLabel.textColor = .secondaryLabelColor
-        aiTestStatusLabel.stringValue = L("正在连接 \(cfg.activeDisplayName)…", "Connecting to \(cfg.activeDisplayName)…")
+    func testAIConnection() {
+        let (cfg, key) = persistAIConfig(showToast: false)
+        aiTesting = true
+        aiTestResultSuccess = nil
+        aiTestResultMessage = L("正在连接 \(cfg.activeDisplayName)…", "Connecting to \(cfg.activeDisplayName)…")
 
         AIClient.testConnection(config: cfg, apiKey: key) { [weak self] res in
             guard let self = self else { return }
-            self.aiTestButton?.isEnabled = true
-            self.aiTestStatusLabel.textColor = res.success ? .systemGreen : .systemOrange
-            self.aiTestStatusLabel.stringValue = (res.success ? "● " : "⚠️ ") + res.message
+            self.aiTesting = false
+            self.aiTestResultSuccess = res.success
+            self.aiTestResultMessage = res.message
         }
     }
 
-    // MARK: - Small UI Helpers
-
-    private func makeButton(_ title: String, action: Selector) -> NSButton {
-        let b = NSButton(title: title, target: self, action: action)
-        b.bezelStyle = .rounded
-        b.controlSize = .small
-        return b
-    }
-
-    private func makeSectionTitle(_ text: String) -> NSTextField {
-        let tf = NSTextField(labelWithString: text)
-        tf.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        tf.textColor = .labelColor
-        tf.lineBreakMode = .byTruncatingTail
-        tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return tf
-    }
-
-    private func makeSecondaryLabel(_ text: String) -> NSTextField {
-        let tf = NSTextField(labelWithString: text)
-        tf.font = NSFont.systemFont(ofSize: 11.5)
-        tf.textColor = .secondaryLabelColor
-        tf.lineBreakMode = .byTruncatingTail
-        tf.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        return tf
+    /// 供窗口随页平滑调整高度的目标内容高度
+    func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
+        switch tab {
+        case .general:
+            return 510
+        case .contextMenu:
+            return 565
+        case .tools:
+            let toolRows = min(max(detectedTools.count, 3), 8)
+            let customExtra = customApps.isEmpty ? 0 : min(customApps.count * 34 + 28, 120)
+            return CGFloat(280 + toolRows * 34 + customExtra)
+        case .windows:
+            return 450
+        case .ai:
+            return aiMode == .api ? 545 : 445
+        }
     }
 }
 
-private final class FlippedContainerView: NSView {
-    override var isFlipped: Bool { true }
+// MARK: - 原生 NSToolbar + SwiftUI Form(.grouped) 设置窗口控制器
+
+final class PreferencesWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
+    weak var prefsDelegate: PreferencesWindowDelegate?
+    private let viewModel = PreferencesViewModel()
+    private let hostingController: NSHostingController<PreferencesRootView>
+    private let windowWidth: CGFloat = 560
+
+    init(delegate: PreferencesWindowDelegate) {
+        self.prefsDelegate = delegate
+        viewModel.delegate = delegate
+
+        let rootView = PreferencesRootView(vm: viewModel)
+        self.hostingController = NSHostingController(rootView: rootView)
+
+        let initialHeight = viewModel.preferredContentHeight(for: .general)
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: windowWidth, height: initialHeight),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = PreferencesTab.general.title
+        win.isReleasedWhenClosed = false
+        win.hidesOnDeactivate = false
+        win.toolbarStyle = .preference
+        win.contentViewController = hostingController
+
+        super.init(window: win)
+        win.delegate = self
+
+        let toolbar = NSToolbar(identifier: NSToolbar.Identifier("sparkdot.preferences.toolbar"))
+        toolbar.delegate = self
+        toolbar.allowsUserCustomization = false
+        toolbar.autosavesConfiguration = false
+        toolbar.displayMode = .iconAndLabel
+        toolbar.selectedItemIdentifier = PreferencesTab.general.toolbarIdentifier
+        win.toolbar = toolbar
+
+        viewModel.onLayoutChange = { [weak self] in
+            self?.resizeWindowForCurrentTab(animated: true)
+        }
+        viewModel.onLanguageChange = { [weak self] in
+            self?.refreshToolbarTitles()
+        }
+        viewModel.onTriggerWindowAction = { [weak self] action in
+            self?.window?.orderOut(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                WindowManager.shared.perform(action)
+            }
+        }
+
+        viewModel.reload()
+        resizeWindowForCurrentTab(animated: false)
+        win.center()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func showAndFocus(tab: Int? = nil) {
+        viewModel.reload()
+        refreshToolbarTitles()
+
+        if let tabIdx = tab, let target = PreferencesTab(rawValue: tabIdx) {
+            selectTab(target, animated: window?.isVisible == true)
+        } else {
+            resizeWindowForCurrentTab(animated: false)
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        showWindow(nil)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func reloadData() {
+        viewModel.reload()
+        refreshToolbarTitles()
+    }
+
+    private func selectTab(_ tab: PreferencesTab, animated: Bool) {
+        viewModel.selectedTab = tab
+        window?.toolbar?.selectedItemIdentifier = tab.toolbarIdentifier
+        window?.title = tab.title
+        resizeWindowForCurrentTab(animated: animated)
+    }
+
+    private func refreshToolbarTitles() {
+        guard let toolbar = window?.toolbar else { return }
+        for item in toolbar.items {
+            if let tab = PreferencesTab.from(identifier: item.itemIdentifier) {
+                item.label = tab.title
+                item.paletteLabel = tab.title
+            }
+        }
+        window?.title = viewModel.selectedTab.title
+    }
+
+    private func resizeWindowForCurrentTab(animated: Bool) {
+        guard let win = window else { return }
+        let targetContentHeight = viewModel.preferredContentHeight(for: viewModel.selectedTab)
+        let targetContentRect = NSRect(x: 0, y: 0, width: windowWidth, height: targetContentHeight)
+        let targetFrameSize = win.frameRect(forContentRect: targetContentRect).size
+
+        var frame = win.frame
+        let deltaH = targetFrameSize.height - frame.size.height
+        frame.origin.y -= deltaH
+        frame.size = targetFrameSize
+
+        win.minSize = NSSize(width: windowWidth, height: min(targetFrameSize.height, 420))
+        win.maxSize = NSSize(width: windowWidth, height: max(targetFrameSize.height, 700))
+        win.setFrame(frame, display: true, animate: animated)
+    }
+
+    // MARK: - NSToolbarDelegate
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        PreferencesTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        PreferencesTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        PreferencesTab.allCases.map(\.toolbarIdentifier)
+    }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard let tab = PreferencesTab.from(identifier: itemIdentifier) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
+        item.label = tab.title
+        item.paletteLabel = tab.title
+        item.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: tab.title)
+        item.target = self
+        item.action = #selector(toolbarTabClicked(_:))
+        return item
+    }
+
+    @objc private func toolbarTabClicked(_ sender: NSToolbarItem) {
+        guard let tab = PreferencesTab.from(identifier: sender.itemIdentifier) else { return }
+        selectTab(tab, animated: true)
+    }
 }
 
-/// 极简原生毛玻璃「请作者喝杯咖啡」赞赏浮窗（零打扰，仅在用户主动点击时打开）
+// MARK: - SwiftUI 分组设置页视图（双灰排版 + 状态圆点 + Switch 开关）
+
+private struct PreferencesRootView: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    var body: some View {
+        Group {
+            switch vm.selectedTab {
+            case .general:
+                GeneralSettingsTab(vm: vm)
+            case .contextMenu:
+                ContextMenuSettingsTab(vm: vm)
+            case .tools:
+                ToolsSettingsTab(vm: vm)
+            case .windows:
+                WindowsSettingsTab(vm: vm)
+            case .ai:
+                AISettingsTab(vm: vm)
+            }
+        }
+        .id("\(vm.selectedTab.rawValue)-\(vm.appLanguage.rawValue)")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct StatusDot: View {
+    let color: Color
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 8, height: 8)
+    }
+}
+
+// MARK: Tab 1 · 通用
+
+private struct GeneralSettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    var body: some View {
+        Form {
+            Section(L("权限与扩展", "Permissions & Extension")) {
+                HStack(spacing: 8) {
+                    StatusDot(color: vm.finderExtensionEnabled ? .green : .orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("访达右键扩展", "Finder Context Menu Extension"))
+                            .foregroundStyle(.primary)
+                        Text(vm.finderExtensionEnabled
+                             ? L("已启用，在访达右键菜单中可用", "Enabled in Finder right-click menu")
+                             : L("未启用，点击右侧按钮一键开启", "Disabled; click to enable"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !vm.finderExtensionEnabled {
+                        Button(L("一键启用", "Enable")) {
+                            vm.enableFinderExtension()
+                        }
+                    }
+                    Button(L("系统设置", "Settings")) {
+                        vm.delegate?.preferencesOpenExtensionsSettings()
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    StatusDot(color: vm.accessibilityEnabled ? .green : .secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("辅助功能（窗口整理）", "Accessibility (Window Arranging)"))
+                            .foregroundStyle(.primary)
+                        Text(vm.accessibilityEnabled
+                             ? L("已授权", "Granted")
+                             : L("未授权，使用窗口分屏前需要开启", "Not granted; required for window arranging"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L("打开系统设置", "Open Settings")) {
+                        vm.openAccessibilitySettings()
+                    }
+                }
+            }
+
+            Section(L("基本偏好", "Preferences")) {
+                Picker(L("界面语言", "Language"), selection: Binding(
+                    get: { vm.appLanguage },
+                    set: { vm.setLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases, id: \.self) { lang in
+                        Text(lang.displayTitle).tag(lang)
+                    }
+                }
+
+                Toggle(L("开机自动启动", "Launch at Login"), isOn: Binding(
+                    get: { vm.launchAtLogin },
+                    set: { vm.setLaunchAtLogin($0) }
+                ))
+                .toggleStyle(.switch)
+
+                Picker(L("智能截图快捷键", "Screenshot Shortcut"), selection: Binding(
+                    get: { vm.captureShortcut },
+                    set: { vm.setCaptureShortcut($0) }
+                )) {
+                    ForEach(CaptureShortcutPreset.allCases, id: \.self) { preset in
+                        Text(preset.displayTitle).tag(preset)
+                    }
+                }
+
+                Toggle(isOn: Binding(
+                    get: { vm.autoCopyOCR },
+                    set: { vm.setAutoCopyOCR($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("识别图片文字后自动复制", "Auto-copy Extracted Text"))
+                            .foregroundStyle(.primary)
+                        Text(L("在本机识别，不上传", "Recognized on this Mac, never uploaded"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+            }
+
+            Section(L("模板与更新", "Templates & Updates")) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("自定义新建文件模板", "Custom New-File Templates"))
+                            .foregroundStyle(.primary)
+                        Text(L("放入任意文件即可在右键「新建文件」中显示", "Drop any file here to show under New File"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L("打开文件夹", "Open Folder")) {
+                        vm.delegate?.preferencesOpenTemplatesFolder()
+                    }
+                }
+
+                HStack {
+                    Toggle(isOn: Binding(
+                        get: { vm.autoCheckUpdates },
+                        set: { vm.setAutoCheckUpdates($0) }
+                    )) {
+                        Text(L("每天自动检查新版本", "Check for Updates Daily"))
+                            .foregroundStyle(.primary)
+                    }
+                    .toggleStyle(.switch)
+                    Spacer()
+                    Button(L("立即检查", "Check Now")) {
+                        vm.delegate?.preferencesCheckUpdates()
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Tab 2 · 右键菜单
+
+private struct ContextMenuSettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    var body: some View {
+        Form {
+            Section(L("访达右键显示项目", "Finder Right-Click Items")) {
+                menuToggle(
+                    title: L("复制路径", "Copy Path"),
+                    subtitle: L("复制选中文件路径，或在空白处复制当前目录路径", "Copy selected file paths or current folder path"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showCopyPath },
+                        set: { val in vm.updateMenuVisibility { $0.showCopyPath = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("新建文件", "New File"),
+                    subtitle: L("新建 Word/Excel/PPT、自定义文件名、粘贴剪贴板存文件与模板", "Word/Excel/PPT, custom file, save clipboard & templates"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showNewFile },
+                        set: { val in vm.updateMenuVisibility { $0.showNewFile = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("识别图片文字", "Extract Text from Image"),
+                    subtitle: L("右键图片时显示，在本机识别，不上传", "Shown for images; recognized on this Mac, never uploaded"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showOCR },
+                        set: { val in vm.updateMenuVisibility { $0.showOCR = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("更多复制", "More Copy"),
+                    subtitle: L("打包代码发给 AI、复制目录结构树、复制 @路径", "Pack code for AI, copy directory tree, or copy @path"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showMoreCopy },
+                        set: { val in vm.updateMenuVisibility { $0.showMoreCopy = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("在此处打开", "Open Here With"),
+                    subtitle: L("用选中的终端、AI 命令行或编辑器快速打开目录", "Open folder in selected terminals, AI CLIs, or editors"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showOpenWith },
+                        set: { val in vm.updateMenuVisibility { $0.showOpenWith = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("查看大小与详情", "Size & Details"),
+                    subtitle: L("查看文件大小、图片尺寸、文件校验及空间占用排行", "File size, image dimensions, checksums & folder space usage"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showFileInspector },
+                        set: { val in vm.updateMenuVisibility { $0.showFileInspector = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("显示隐藏文件", "Show Hidden Files"),
+                    subtitle: L("一键切换 .env、.git 等隐藏文件显示状态", "Toggle visibility of .env, .git and dotfiles in Finder"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showToggleHiddenFiles },
+                        set: { val in vm.updateMenuVisibility { $0.showToggleHiddenFiles = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("整理窗口", "Arrange Windows"),
+                    subtitle: L("在空白处右键「更多」中快速整理窗口", "Quick window arranging in empty-space More submenu"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showWindowArrange },
+                        set: { val in vm.updateMenuVisibility { $0.showWindowArrange = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("AI 助手", "AI Assistant"),
+                    subtitle: L("AI 总结、翻译、AI 解释与批量智能重命名（需先开启 AI）", "AI Summary, Translate, Explain & Smart Rename (requires AI)"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showAIAssistant },
+                        set: { val in vm.updateMenuVisibility { $0.showAIAssistant = val } }
+                    )
+                )
+            }
+
+            Section(L("新建文件模板", "New File Templates")) {
+                menuToggle(
+                    title: L("显示 Pages / Numbers / Keynote", "Show Pages / Numbers / Keynote"),
+                    subtitle: L("默认只显示 Word、Excel、PPT；开启后一并显示苹果三件套", "Only Word, Excel, PPT are shown by default"),
+                    isOn: Binding(
+                        get: { vm.showIWorkTemplates },
+                        set: { vm.setShowIWorkTemplates($0) }
+                    )
+                )
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func menuToggle(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .toggleStyle(.switch)
+    }
+}
+
+// MARK: Tab 3 · 终端与应用
+
+private struct ToolsSettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    private var terminals: [ExternalTool] {
+        vm.detectedTools.filter { $0.category == .terminal }
+    }
+
+    var body: some View {
+        Form {
+            Section(L("默认终端", "Default Terminal")) {
+                if terminals.isEmpty {
+                    Text(L("未检测到终端应用", "No terminal apps detected"))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Picker(L("用于启动 AI 命令行", "Used for AI CLIs"), selection: Binding(
+                        get: { vm.preferredTerminalID },
+                        set: { vm.setPreferredTerminal($0) }
+                    )) {
+                        ForEach(terminals, id: \.id) { term in
+                            Text(term.name).tag(term.id)
+                        }
+                    }
+                }
+
+                HStack {
+                    Text(L("重新扫描本机已安装的终端、命令行与编辑器", "Rescan installed terminals, CLIs, and editors"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("刷新列表", "Refresh")) {
+                        vm.refreshTools()
+                    }
+                }
+            }
+
+            Section {
+                ForEach(vm.detectedTools, id: \.id) { tool in
+                    let isSelected = vm.selectedOpenWithIDs.contains(tool.id)
+                    Toggle(isOn: Binding(
+                        get: { isSelected },
+                        set: { vm.setToolInOpenWith(tool.id, enabled: $0) }
+                    )) {
+                        HStack(spacing: 8) {
+                            toolIcon(for: tool)
+                                .frame(width: 18, height: 18)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tool.name)
+                                    .foregroundStyle(.primary)
+                                Text(categoryLabel(tool.category))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+            } header: {
+                HStack {
+                    Text(L("右键「在此处打开」显示软件", "Shown in Right-Click “Open Here With”"))
+                    Spacer()
+                    Text(L("已选 \(vm.selectedOpenWithIDs.count) / \(ExternalToolManager.maxOpenWithMenuTools)",
+                           "\(vm.selectedOpenWithIDs.count) / \(ExternalToolManager.maxOpenWithMenuTools) selected"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(vm.openWithLimitWarning
+                     ? L("最多选择 \(ExternalToolManager.maxOpenWithMenuTools) 个软件，请先关闭一个再勾选。",
+                         "Up to \(ExternalToolManager.maxOpenWithMenuTools) apps can be selected. Turn one off first.")
+                     : L("默认只勾选一个终端和一个编辑器，保持右键菜单简洁。",
+                         "One terminal and one editor are selected by default to keep the menu clean."))
+                    .foregroundStyle(.secondary)
+            }
+
+            Section(L("自定义应用", "Custom Apps")) {
+                if vm.customApps.isEmpty {
+                    HStack {
+                        Text(L("可添加本机任意 .app 到「在此处打开」", "Add any local .app to Open Here With"))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("添加应用…", "Add App…")) {
+                            vm.addCustomApp()
+                        }
+                    }
+                } else {
+                    ForEach(vm.customApps, id: \.id) { entry in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(entry.name)
+                                    .foregroundStyle(.primary)
+                                Text(entry.category == .terminal ? L("终端", "Terminal") : L("编辑器 / 应用", "Editor / App"))
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(L("移除", "Remove")) {
+                                vm.removeCustomApp(entry.id)
+                            }
+                        }
+                    }
+                    HStack {
+                        Spacer()
+                        Button(L("添加应用…", "Add App…")) {
+                            vm.addCustomApp()
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder
+    private func toolIcon(for tool: ExternalTool) -> some View {
+        let iconURL = ExternalToolManager.cachedIconURL(for: tool.id)
+        if let nsImg = NSImage(contentsOf: iconURL) {
+            Image(nsImage: nsImg)
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image(systemName: tool.sfSymbol)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func categoryLabel(_ category: ExternalToolCategory) -> String {
+        switch category {
+        case .terminal: return L("终端", "Terminal")
+        case .aiCLI: return L("AI 命令行", "AI CLI")
+        case .editor: return L("编辑器 / 应用", "Editor / App")
+        }
+    }
+}
+
+// MARK: Tab 4 · 窗口整理
+
+private struct WindowsSettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    var body: some View {
+        Form {
+            Section(L("窗口整理", "Window Arranging")) {
+                Toggle(L("启用全局窗口快捷键 (⌃⌥…)", "Enable Global Window Hotkeys (⌃⌥…)"), isOn: Binding(
+                    get: { vm.windowHotkeysEnabled },
+                    set: { vm.setWindowHotkeys($0) }
+                ))
+                .toggleStyle(.switch)
+
+                HStack(spacing: 12) {
+                    Text(L("窗口间距", "Window Gap"))
+                        .foregroundStyle(.primary)
+                    Slider(value: Binding(
+                        get: { vm.windowGap },
+                        set: { vm.setWindowGap($0) }
+                    ), in: 0...16, step: 2)
+                    Text("\(Int(vm.windowGap)) px")
+                        .font(.body.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+
+            Section(L("快捷操作", "Quick Actions")) {
+                HStack(spacing: 10) {
+                    Button(L("双应用左右分屏", "Left / Right Split")) {
+                        vm.onTriggerWindowAction?(.arrangeTwoLeftRight)
+                    }
+                    Button(L("双应用上下分屏", "Top / Bottom Split")) {
+                        vm.onTriggerWindowAction?(.arrangeTwoTopBottom)
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 10) {
+                    Button(L("智能整理窗口", "Smart Arrange")) {
+                        vm.onTriggerWindowAction?(.arrangeAutoTile)
+                    }
+                    Button(L("撤销上次整理", "Undo Last Arrange")) {
+                        vm.onTriggerWindowAction?(.undoLastArrange)
+                    }
+                    Spacer()
+                }
+            }
+
+            Section(L("快捷键速查", "Shortcut Reference")) {
+                shortcutRow(L("单窗四向", "Halves"), "⌃⌥←  ⌃⌥→  ⌃⌥↑  ⌃⌥↓")
+                shortcutRow(L("铺满 / 居中 / 跨屏", "Fill / Center / Next"), "⌃⌥↩︎  ⌃⌥C  ⌃⌥N")
+                shortcutRow(L("三分 / 四分屏", "Thirds / Quarters"), "⌃⌥[  ⌃⌥]  ⌃⌥1~4")
+                shortcutRow(L("双应用分屏 / 智能整理 / 撤销", "Multi / Tile / Undo"), "⌃⌥H  ⌃⌥V  ⌃⌥A  ⌃⌥Z")
+                shortcutRow(L("原位翻译 / 识别图片文字 / 打开设置", "Translate / Extract / Settings"), "⌃⌥T  ⌃⌥O  ⌃⌥,")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func shortcutRow(_ label: String, _ keys: String) -> some View {
+        HStack {
+            Text(label)
+                .foregroundStyle(.primary)
+            Spacer()
+            Text(keys)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+// MARK: Tab 5 · AI
+
+private struct AISettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    private var statusDotColor: Color {
+        if vm.aiTesting { return .secondary }
+        if let ok = vm.aiTestResultSuccess {
+            return ok ? .green : .orange
+        }
+        let cfg = vm.currentAIConfigSnapshot
+        if cfg.isReady { return .green }
+        if !cfg.enabled { return .secondary }
+        return .orange
+    }
+
+    private var statusMessage: String {
+        if !vm.aiTestResultMessage.isEmpty {
+            return vm.aiTestResultMessage
+        }
+        let cfg = vm.currentAIConfigSnapshot
+        if cfg.isReady {
+            return L("已就绪（\(cfg.activeDisplayName)）", "Ready (\(cfg.activeDisplayName))")
+        }
+        if !cfg.enabled {
+            return L("未开启（零网络请求）", "Off (no network requests)")
+        }
+        if cfg.mode == .localCLI {
+            return L("未检测到所选本机命令行工具", "Selected local CLI not found")
+        }
+        return L("请补全接口地址、模型与 API Key", "Complete Base URL, model, and API Key")
+    }
+
+    var body: some View {
+        Form {
+            Section(L("AI 增强", "AI Enhancement")) {
+                Toggle(isOn: Binding(
+                    get: { vm.aiEnabled },
+                    set: { vm.setAIEnabled($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("开启 AI 功能", "Enable AI Features"))
+                            .foregroundStyle(.primary)
+                        Text(L("用于截图解释、文档总结、多轮追问与批量智能重命名", "For screenshot explain, document summary, chat, and smart rename"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+
+                Picker(L("接入方式", "Mode"), selection: Binding(
+                    get: { vm.aiMode },
+                    set: { vm.setAIMode($0) }
+                )) {
+                    Text(L("自己填 API Key", "Your Own API Key")).tag(AIEngineMode.api)
+                    Text(L("本机命令行（免 Key）", "Local CLI (No Key)")).tag(AIEngineMode.localCLI)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            if vm.aiMode == .api {
+                Section(L("API 设置", "API Settings")) {
+                    Picker(L("服务商", "Provider"), selection: Binding(
+                        get: { vm.aiPreset },
+                        set: { vm.setAIPreset($0) }
+                    )) {
+                        ForEach(AIProviderPreset.allCases, id: \.self) { preset in
+                            Text(preset.displayTitle).tag(preset)
+                        }
+                    }
+
+                    TextField(L("接口地址", "Base URL"), text: $vm.aiBaseURL, prompt: Text("https://api.deepseek.com"))
+                        .font(.system(.body, design: .monospaced))
+
+                    HStack(spacing: 6) {
+                        TextField(L("模型名称", "Model"), text: $vm.aiModel, prompt: Text(vm.aiPreset.modelPlaceholder))
+                            .font(.system(.body, design: .monospaced))
+                        if !vm.aiPreset.recommendedModels.isEmpty {
+                            Menu(L("常用", "Presets")) {
+                                ForEach(vm.aiPreset.recommendedModels, id: \.self) { item in
+                                    Button(item) {
+                                        vm.aiModel = item
+                                    }
+                                }
+                            }
+                            .frame(width: 68)
+                        }
+                    }
+
+                    HStack(spacing: 6) {
+                        if vm.aiKeyRevealed {
+                            TextField("API Key", text: $vm.aiAPIKey, prompt: Text(keyPlaceholder))
+                                .font(.system(.body, design: .monospaced))
+                        } else {
+                            SecureField("API Key", text: $vm.aiAPIKey, prompt: Text(keyPlaceholder))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                        Button(vm.aiKeyRevealed ? L("隐藏", "Hide") : L("显示", "Show")) {
+                            vm.aiKeyRevealed.toggle()
+                        }
+                        Button(L("清除", "Clear")) {
+                            vm.clearAPIKey()
+                        }
+                        .disabled(vm.aiAPIKey.isEmpty)
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { vm.aiVisionEnabled },
+                        set: { vm.setAIVisionEnabled($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("允许识图", "Enable Vision Input"))
+                                .foregroundStyle(.primary)
+                            Text(L("截图解释与图片总结时直接发送图片给支持视觉的模型", "Send images directly to vision-capable models"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                }
+            } else {
+                Section(L("本机命令行", "Local CLI")) {
+                    Picker(L("选择工具", "CLI Tool"), selection: Binding(
+                        get: { vm.aiLocalCLI },
+                        set: { vm.setAILocalCLI($0) }
+                    )) {
+                        ForEach(LocalAICLIProvider.allCases, id: \.self) { cli in
+                            let installed = ExternalToolManager.resolveLocalAICLIPath(for: cli) != nil
+                            Text(installed ? "\(cli.displayTitle) (\(L("已安装", "Installed")))" : "\(cli.displayTitle) (\(L("未找到", "Not found")))")
+                                .tag(cli)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        StatusDot(color: vm.aiLocalCLIPath != nil ? .green : .orange)
+                        Text(vm.aiLocalCLIPath ?? L("未检测到 \(vm.aiLocalCLI.binaryName)，请先安装并在终端登录", "\(vm.aiLocalCLI.binaryName) not found in PATH"))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Button(L("重新探测", "Detect")) {
+                            vm.redetectLocalCLI()
+                        }
+                    }
+
+                    Text(L("复用你本机已登录的官方命令行工具，无需填写 API Key。第一次慢，之后两秒左右出字。",
+                           "Uses your signed-in local CLI without an API key. First response takes a moment; follow-ups stream in about 2 seconds."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                HStack(spacing: 10) {
+                    StatusDot(color: statusDotColor)
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer()
+                    Button(L("测试连接", "Test")) {
+                        vm.testAIConnection()
+                    }
+                    .disabled(vm.aiTesting)
+
+                    Button(L("保存", "Save")) {
+                        _ = vm.persistAIConfig(showToast: true)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            } footer: {
+                Text(L("密钥只存在你这台电脑上；.env、.key、.pem 等敏感文件会自动拦住，不会上传。",
+                       "Your API key stays on this Mac. Sensitive files like .env, .key, and .pem are blocked automatically."))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var keyPlaceholder: String {
+        vm.aiPreset.requiresAPIKey
+            ? L("粘贴你的 API Key，密钥只存在你这台电脑上", "Paste your API Key (stored only on this Mac)")
+            : L("本地 Ollama 无需填写", "Not required for local Ollama")
+    }
+}
+
+/// 极简原生毛玻璃「请作者喝杯咖啡」赞赏浮窗（零打扰，仅在「关于闪点」中主动点击时打开）
 final class SponsorWindowController: NSWindowController {
     static let shared = SponsorWindowController()
 

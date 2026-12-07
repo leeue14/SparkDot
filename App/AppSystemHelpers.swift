@@ -164,32 +164,29 @@ extension AppDelegate {
     @objc func showAboutAndHelpAlert() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = L(
-            "\(L10n.brandFullName) — AI 时代的 macOS 效率伴侣",
-            "\(L10n.brandFullName) — Native macOS Finder & Desktop Companion"
-        )
+        alert.messageText = "\(L10n.brandFullName)  v\(UpdateChecker.currentVersion)"
         alert.informativeText = L("""
         作者：\(AppConfig.authorNameZh) · 抖音搜索「\(AppConfig.douyinName)」
         源码主页：\(AppConfig.githubRepoURL)（PolyForm Shield 1.0.0）
-        本地优先 · 原生 Swift 构建 · 可选自带 Key / 本机官方 CLI
+        原生 Swift 构建 · 可选自己填 API Key 或本机命令行
 
-        在访达（Finder）的文件、文件夹或空白处点击右键即可使用：
-        1. 复制路径与更多复制：复制路径、合并打包代码发给 AI（自动屏蔽 .env 密钥）、复制目录树、复制 @路径。
-        2. 新建文件：自定义文件名、快捷类型、粘贴剪贴板存文件、自定义模板。
-        3. 智能截图与离线 OCR：⌥S 全屏原位冻结截图、标注打码、原地贴图、离线提字、免 Key 原图覆译。
-        4. 查看大小与详情：精确大小、图片分辨率、SHA-256/MD5 及文件夹 Top 12 空间排行。
-        5. 在此处打开 & AI 助手：一键打开终端/IDE/AI CLI；开启 AI 引擎后支持速览、翻译、解释与多轮追问。
+        在访达的文件、文件夹或空白处点击右键即可使用：
+        1. 复制路径与更多复制：复制路径、打包代码发给 AI（自动挡住敏感文件）、复制目录树、复制 @路径。
+        2. 新建文件：新建 Word / Excel / PPT、自定义文件名、粘贴剪贴板存文件与自定义模板。
+        3. 智能截图与识别图片文字：⌥S 全屏冻结截图、标注打码、原地贴图、在本机识别文字（不上传）、原位翻译。
+        4. 查看大小与详情：文件大小、图片尺寸、文件校验及文件夹空间排行。
+        5. 在此处打开 & AI 助手：一键打开终端/编辑器；开启 AI 后支持 AI 总结、翻译、AI 解释与批量智能重命名。
         """, """
         Author: \(AppConfig.authorNameEn) (@leeue14) · Douyin: \(AppConfig.douyinName)
-        GitHub: \(AppConfig.githubRepoURL)
-        Local-first · Pure Native Swift · Optional API Key / Local CLI
+        GitHub: \(AppConfig.githubRepoURL) (PolyForm Shield 1.0.0)
+        Pure Native Swift · Optional API Key or Local CLI
 
         Right-click files, folders, or empty space in Finder:
-        1. Copy & Pack for AI: copy paths, pack folder code (secrets filtered), copy directory tree, or copy @paths.
-        2. New File: custom filenames, quick file types, save clipboard as file, and custom templates.
-        3. Smart Screenshot & Offline OCR: ⌥S freeze capture, annotations, pin on screen, offline OCR, and fast overlay translation.
-        4. Size & Details: exact size, image dimensions, SHA-256/MD5 hashes, and folder Top 12 space breakdown.
-        5. Open Here & AI Assistant: launch terminals/IDEs/CLIs; optionally summarize, explain with follow-up chat, and smart rename.
+        1. Copy & Pack for AI: copy paths, pack folder code (sensitive files blocked), copy directory tree, or copy @paths.
+        2. New File: Word / Excel / PPT, custom filenames, save clipboard as file, and custom templates.
+        3. Smart Screenshot & Extract Text: ⌥S freeze capture, annotations, pin on screen, on-device text recognition, and in-place translation.
+        4. Size & Details: file size, image dimensions, checksums, and folder space breakdown.
+        5. Open Here & AI Assistant: launch terminals/editors; optionally summarize, translate, explain, and smart rename.
         """)
         alert.addButton(withTitle: L("好的", "OK"))
         alert.addButton(withTitle: L("请作者喝杯咖啡 ☕", "Buy Me a Coffee ☕"))
@@ -387,6 +384,10 @@ extension AppDelegate {
 
     func preferencesToggleLaunchAtLogin() {
         toggleLaunchAtLogin()
+    }
+
+    func preferencesEnableFinderExtension() {
+        enableFinderExtensionAction()
     }
 
     func preferencesOpenExtensionsSettings() {
