@@ -260,7 +260,7 @@ final class AIRenameWindowController: MSWindowController {
         applyButton.isEnabled = false
         statusLabel.textColor = .secondaryLabelColor
         statusLabel.stringValue = L(
-            "正在本地提取 \(fileURLs.count) 个文件内容摘要（PDF/OCR/文本）…",
+            "正在本地提取 \(fileURLs.count) 个文件内容摘要…",
             "Extracting previews from \(fileURLs.count) file(s) locally…"
         )
 
@@ -390,7 +390,7 @@ final class AIRenameWindowController: MSWindowController {
             )
         } else if !failedMessages.isEmpty {
             ToastHUD.shared.show(
-                message: "重命名未成功",
+                message: L("重命名没有成功", "Rename Failed"),
                 subtitle: failedMessages.first,
                 symbol: "exclamationmark.triangle.fill",
                 tint: .systemOrange,

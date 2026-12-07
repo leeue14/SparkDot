@@ -53,7 +53,6 @@ APP_SOURCES=(
     "$ROOT_DIR/App/TranslateOverlayWindowController.swift"
     "$ROOT_DIR/App/OCRResultWindowController.swift"
     "$ROOT_DIR/App/CaptureGuideOverlay.swift"
-    "$ROOT_DIR/App/ScreenshotPreviewController.swift"
     "$ROOT_DIR/App/WeChatStyleCaptureController.swift"
     "$ROOT_DIR/App/CaptureToolbarView.swift"
     "$ROOT_DIR/App/CaptureAnnotationRenderer.swift"
@@ -150,6 +149,30 @@ fi
 echo "==> 写入 Info.plist、本地化显示名与资源文件"
 cp "$ROOT_DIR/Resources/AppInfo.plist" "$APP_BUNDLE/Contents/Info.plist"
 cp "$ROOT_DIR/Resources/ExtInfo.plist" "$EXT_BUNDLE/Contents/Info.plist"
+
+# 分层图标（Resources/AppIcon.icon）要 Xcode 26 自带的 actool 才能编译。
+# 有就编进 Assets.car，系统会用它显示深色、透明、染色几种外观；没有就只用上面的 AppIcon.icns。
+ICON_DOC="$ROOT_DIR/Resources/AppIcon.icon"
+if [[ -d "$ICON_DOC" ]] && ACTOOL="$(xcrun --find actool 2>/dev/null)"; then
+    echo "==> 用 actool 编译分层图标 AppIcon.icon"
+    ACTOOL_OUT="$BUILD_DIR/actool"
+    mkdir -p "$ACTOOL_OUT"
+    if "$ACTOOL" "$ICON_DOC" \
+        --compile "$ACTOOL_OUT" \
+        --platform macosx \
+        --minimum-deployment-target 13.0 \
+        --app-icon AppIcon \
+        --output-partial-info-plist "$ACTOOL_OUT/partial.plist" >/dev/null 2>&1 \
+        && [[ -f "$ACTOOL_OUT/Assets.car" ]]; then
+        cp "$ACTOOL_OUT/Assets.car" "$APP_BUNDLE/Contents/Resources/Assets.car"
+        /usr/libexec/PlistBuddy -c "Delete :CFBundleIconName" "$APP_BUNDLE/Contents/Info.plist" >/dev/null 2>&1 || true
+        /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP_BUNDLE/Contents/Info.plist"
+    else
+        echo "    actool 编译失败，继续只用 AppIcon.icns"
+    fi
+else
+    echo "==> 没有 Xcode 的 actool，分层图标跳过，只用 AppIcon.icns"
+fi
 mkdir -p "$EXT_BUNDLE/Contents/Resources"
 for lproj in zh-Hans.lproj en.lproj; do
     if [[ -d "$ROOT_DIR/Resources/$lproj" ]]; then

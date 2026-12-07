@@ -178,7 +178,7 @@ final class WeChatPinnedContentView: NSView {
         layer?.cornerRadius = 8
         layer?.masksToBounds = true
         layer?.borderWidth = 1.25
-        layer?.borderColor = NSColor(calibratedRed: 0.16, green: 0.80, blue: 0.42, alpha: 0.92).cgColor
+        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
 
         let iv = NonInteractivePinImageView()
         iv.image = image
@@ -258,11 +258,11 @@ final class WeChatPinnedContentView: NSView {
         copyImg.target = self
         menu.addItem(copyImg)
 
-        let ocrItem = NSMenuItem(title: L("提取文字（复制）", "Extract Text (Copy)"), action: #selector(pinExtractOCR), keyEquivalent: "")
+        let ocrItem = NSMenuItem(title: L("识别图片文字并复制", "Extract Text & Copy"), action: #selector(pinExtractOCR), keyEquivalent: "")
         ocrItem.target = self
         menu.addItem(ocrItem)
 
-        let expandItem = NSMenuItem(title: L("打开全文编辑窗…", "Open OCR Editor…"), action: #selector(pinExpandOCR), keyEquivalent: "")
+        let expandItem = NSMenuItem(title: L("打开全文编辑窗", "Open Text Editor"), action: #selector(pinExpandOCR), keyEquivalent: "")
         expandItem.target = self
         menu.addItem(expandItem)
 

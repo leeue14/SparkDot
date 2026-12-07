@@ -281,8 +281,8 @@ final class FileInspectorWindowController: MSWindowController {
         bodyContainer.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         let header = NSTextField(labelWithString: L(
-            "空间占用 Top \(min(items.count, 12))（点击定位按钮在访达高亮）",
-            "Top \(min(items.count, 12)) by Space Usage (click Locate to reveal in Finder)"
+            "空间占用 Top \(min(items.count, 12))（点放大镜在访达中显示）",
+            "Top \(min(items.count, 12)) by Space Usage (click the magnifier to show in Finder)"
         ))
         header.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
         bodyContainer.addArrangedSubview(header)
@@ -572,7 +572,7 @@ final class FileInspectorWindowController: MSWindowController {
     @objc private func handleCopyPath() {
         let text = targetURLs.map(\.path).joined(separator: "\n")
         onCopy(text)
-        ToastHUD.shared.show(message: "已复制路径", subtitle: targetURLs.first?.lastPathComponent, symbol: "doc.on.clipboard.fill", tint: .systemBlue)
+        ToastHUD.shared.show(message: L("已复制路径", "Path Copied"), subtitle: targetURLs.first?.lastPathComponent, symbol: "doc.on.clipboard.fill", tint: .systemBlue)
     }
 
     @objc private func handleRevealRoot() {
@@ -587,11 +587,11 @@ final class FileInspectorWindowController: MSWindowController {
     @objc private func handleSHA256() {
         if let cached = sha256Value {
             onCopy(cached)
-            ToastHUD.shared.show(message: "已复制 SHA-256", subtitle: String(cached.prefix(24)) + "…", symbol: "checkmark.seal.fill", tint: .systemGreen)
+            ToastHUD.shared.show(message: L("已复制 SHA-256", "SHA-256 Copied"), subtitle: String(cached.prefix(24)) + "…", symbol: "checkmark.seal.fill", tint: .systemGreen)
             return
         }
         guard let url = targetURLs.first else { return }
-        sha256Field.stringValue = "正在流式计算…"
+        sha256Field.stringValue = L("正在计算…", "Calculating…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let digest = Self.computeSHA256(for: url)
             DispatchQueue.main.async {
@@ -601,9 +601,9 @@ final class FileInspectorWindowController: MSWindowController {
                     self.sha256Field.textColor = .labelColor
                     self.sha256Field.stringValue = digest
                     self.onCopy(digest)
-                    ToastHUD.shared.show(message: "已计算并复制 SHA-256", subtitle: String(digest.prefix(24)) + "…", symbol: "checkmark.seal.fill", tint: .systemGreen)
+                    ToastHUD.shared.show(message: L("已计算并复制 SHA-256", "SHA-256 Copied"), subtitle: String(digest.prefix(24)) + "…", symbol: "checkmark.seal.fill", tint: .systemGreen)
                 } else {
-                    self.sha256Field.stringValue = "无法读取该文件"
+                    self.sha256Field.stringValue = L("无法读取这个文件", "Can’t read this file")
                 }
             }
         }
@@ -612,11 +612,11 @@ final class FileInspectorWindowController: MSWindowController {
     @objc private func handleMD5() {
         if let cached = md5Value {
             onCopy(cached)
-            ToastHUD.shared.show(message: "已复制 MD5", subtitle: cached, symbol: "checkmark.seal.fill", tint: .systemGreen)
+            ToastHUD.shared.show(message: L("已复制 MD5", "MD5 Copied"), subtitle: cached, symbol: "checkmark.seal.fill", tint: .systemGreen)
             return
         }
         guard let url = targetURLs.first else { return }
-        md5Field.stringValue = "正在流式计算…"
+        md5Field.stringValue = L("正在计算…", "Calculating…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let digest = Self.computeMD5(for: url)
             DispatchQueue.main.async {
@@ -626,9 +626,9 @@ final class FileInspectorWindowController: MSWindowController {
                     self.md5Field.textColor = .labelColor
                     self.md5Field.stringValue = digest
                     self.onCopy(digest)
-                    ToastHUD.shared.show(message: "已计算并复制 MD5", subtitle: digest, symbol: "checkmark.seal.fill", tint: .systemGreen)
+                    ToastHUD.shared.show(message: L("已计算并复制 MD5", "MD5 Copied"), subtitle: digest, symbol: "checkmark.seal.fill", tint: .systemGreen)
                 } else {
-                    self.md5Field.stringValue = "无法读取该文件"
+                    self.md5Field.stringValue = L("无法读取这个文件", "Can’t read this file")
                 }
             }
         }

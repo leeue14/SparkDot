@@ -281,7 +281,7 @@ final class WeChatStyleCaptureController: NSObject {
                 if text.isEmpty && sendImg == nil {
                     ToastHUD.shared.show(
                         message: L("未识别到文字", "No Text Found"),
-                        subtitle: L("纯图片可在 AI 引擎中开启多模态识图后再解释", "Enable Vision in AI Engine to explain image-only captures"),
+                        subtitle: L("纯图片要先在「设置 → AI」里打开「允许识图」", "Turn on Enable Vision Input in Settings → AI first"),
                         symbol: "exclamationmark.triangle.fill",
                         tint: .systemOrange
                     )
@@ -488,7 +488,6 @@ final class CaptureFreezeCanvasView: NSView {
     var toolButtons: [CaptureAnnotationTool: ToolbarIconButton] = [:]
     var undoButton: ToolbarIconButton?
 
-    let accentGreen = NSColor(calibratedRed: 0.16, green: 0.80, blue: 0.42, alpha: 1.0)
     let drawRed = NSColor(calibratedRed: 0.96, green: 0.24, blue: 0.24, alpha: 1.0)
 
     init(

@@ -97,7 +97,14 @@ final class FinderSync: FIFinderSync {
         return tag
     }
 
-    // MARK: - 原生单色 SF Symbols 图标（适配 FinderSync XPC 不保留 isTemplate 的系统特性）
+    // MARK: - 原生单色 SF Symbols 图标
+    // macOS 26 起用系统模板图：访达按菜单状态自己上色，鼠标移上去会跟文字一起变白（12-07 在 macOS 26 实测确认）。
+    // 更早的系统以前测过访达会丢掉模板标记，图标会变成黑色，所以旧系统还按深浅色先涂成固定的灰。
+
+    private static let finderHonorsTemplateIcons: Bool = {
+        if #available(macOS 26, *) { return true }
+        return false
+    }()
 
     private var isSystemDarkMode: Bool {
         if let style = CFPreferencesCopyAppValue("AppleInterfaceStyle" as CFString, kCFPreferencesAnyApplication) as? String {
@@ -110,12 +117,14 @@ final class FinderSync: FIFinderSync {
         let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
         guard let symbol = base else { return nil }
-        let tint = isSystemDarkMode
-            ? NSColor(calibratedWhite: 0.95, alpha: 0.92)
-            : NSColor(calibratedWhite: 0.18, alpha: 0.88)
         let cfg = NSImage.SymbolConfiguration(pointSize: 13.5, weight: .regular)
         guard let configured = symbol.withSymbolConfiguration(cfg) else { return nil }
+        let useTemplate = Self.finderHonorsTemplateIcons
+        let tint: NSColor = useTemplate
+            ? .black
+            : (isSystemDarkMode ? NSColor(calibratedWhite: 0.95, alpha: 0.92) : NSColor(calibratedWhite: 0.18, alpha: 0.88))
 
+        // 统一画进 16×16 画布，保证每一行图标大小、对齐一致
         let canvasSize = NSSize(width: 16, height: 16)
         let rendered = NSImage(size: canvasSize, flipped: false) { _ in
             let symSize = configured.size
@@ -133,7 +142,7 @@ final class FinderSync: FIFinderSync {
             NSRect(origin: .zero, size: canvasSize).fill(using: .sourceAtop)
             return true
         }
-        rendered.isTemplate = false
+        rendered.isTemplate = useTemplate
         return rendered
     }
 
@@ -268,7 +277,6 @@ final class FinderSync: FIFinderSync {
                     subMenu.addItem(item)
                 }
             }
-            subMenu.addItem(.separator())
 
             let customItem = NSMenuItem(title: L("自定义文件名…", "Custom Filename…"), action: #selector(handleCustomNewFile(_:)), keyEquivalent: "")
             customItem.target = self

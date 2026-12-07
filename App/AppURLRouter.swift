@@ -349,7 +349,7 @@ extension AppDelegate {
         guard cfg.isReady else {
             ToastHUD.shared.show(
                 message: L("请先配置并启用 AI 引擎", "Configure & Enable AI Engine First"),
-                subtitle: L("菜单栏 ✦ → AI 引擎设置…", "Menu Bar ✦ → AI Engine Settings…"),
+                subtitle: L("已为你打开设置 → AI", "Opened Settings → AI"),
                 symbol: "sparkles",
                 tint: .systemOrange,
                 duration: 2.0

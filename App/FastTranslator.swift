@@ -497,7 +497,7 @@ enum FastTranslator {
                 let installerView = AppleLanguageDownloadBridgeView(onFinished: onPrepared)
                 let host = NSHostingController(rootView: installerView)
                 let sheetWin = NSWindow(contentViewController: host)
-                sheetWin.title = "启用 Apple 离线翻译包"
+                sheetWin.title = L("启用 Apple 离线翻译包", "Enable Apple Offline Translation")
                 sheetWin.setContentSize(NSSize(width: 340, height: 140))
                 sheetWin.styleMask = [.titled, .closable]
                 sheetWin.isReleasedWhenClosed = false

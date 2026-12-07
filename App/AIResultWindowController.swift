@@ -405,8 +405,8 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
                     self.statusLabel.stringValue = L("请求失败：\(error.localizedDescription)", "Failed: \(error.localizedDescription)")
                     if !isFollowUp && self.textView.string.isEmpty {
                         self.textView.string = L(
-                            "⚠️ \(error.localizedDescription)\n\n可前往「偏好设置 → AI 引擎」检查配置并点击「测试连接」排查。",
-                            "⚠️ \(error.localizedDescription)\n\nOpen Preferences → AI Engine to verify your settings and run Test Connection."
+                            "⚠️ \(error.localizedDescription)\n\n可以打开「设置 → AI」检查配置，点「测试连接」看看能不能连上。",
+                            "⚠️ \(error.localizedDescription)\n\nOpen Settings → AI to check your setup and click Test."
                         )
                     } else if isFollowUp {
                         if self.conversationHistory.last?.role == "user" {

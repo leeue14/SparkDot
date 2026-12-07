@@ -456,10 +456,60 @@ enum ExternalToolManager {
         } else if let firstTerm = tools.first(where: { $0.category == .terminal }) {
             ids.append(firstTerm.id)
         }
-        if let editor = tools.first(where: { $0.category == .editor }) {
+        if let editor = rankedEditors(from: tools).first {
             ids.append(editor.id)
         }
         return Array(ids.prefix(maxOpenWithMenuTools))
+    }
+
+    /// 默认挑编辑器时的常用程度排序（只影响默认勾选，不改设置页里的列表顺序）
+    static let editorDefaultPriority: [String] = [
+        "vscode", "cursor", "zed", "sublime", "windsurf", "trae", "antigravity",
+        "idea", "pycharm", "goland", "webstorm", "rubymine", "obsidian", "typora"
+    ]
+
+    static func rankedEditors(from tools: [ExternalTool]) -> [ExternalTool] {
+        let editors = tools.filter { $0.category == .editor }
+        func rank(_ t: ExternalTool) -> Int {
+            editorDefaultPriority.firstIndex(of: t.id) ?? (t.isCustom ? -1 : editorDefaultPriority.count)
+        }
+        return editors.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    /// 1.3.1 及以前右键会列出全部工具。老用户升级后第一次启动时，按原来的样子挑 5 个勾上，
+    /// 终端、AI 命令行、编辑器都留到，免得升级后发现常用的软件不见了。
+    static func legacyUpgradeOpenWithToolIDs(from tools: [ExternalTool], preferences: UserPreferences) -> [String] {
+        var ids: [String] = []
+        func add(_ t: ExternalTool?) {
+            guard let t = t, !ids.contains(t.id), ids.count < maxOpenWithMenuTools else { return }
+            ids.append(t.id)
+        }
+        let terminals = tools.filter { $0.category == .terminal }
+        let aiCLIs = tools.filter { $0.category == .aiCLI }
+        let editors = rankedEditors(from: tools)
+        add(resolvePreferredTerminal(from: tools, prefs: preferences) ?? terminals.first)
+        aiCLIs.prefix(2).forEach { add($0) }
+        editors.prefix(2).forEach { add($0) }
+        terminals.forEach { add($0) }
+        aiCLIs.forEach { add($0) }
+        editors.forEach { add($0) }
+        // 按检测列表的自然顺序存，跟设置页保持一致
+        return tools.map(\.id).filter { ids.contains($0) }
+    }
+
+    /// 还没有勾选记录时写一份明确的勾选：老用户按原来的样子挑 5 个，新用户 1 个终端加 1 个编辑器。
+    /// 只在主程序拿到最新工具列表后调用一次，之后以用户在设置里的勾选为准。
+    @discardableResult
+    static func settleOpenWithSelectionIfNeeded(tools: [ExternalTool], isUpgradeFromOlderVersion: Bool) -> Bool {
+        var prefs = loadPreferences()
+        guard prefs.enabledOpenWithToolIDs == nil, !tools.isEmpty else { return false }
+        prefs.enabledOpenWithToolIDs = isUpgradeFromOlderVersion
+            ? legacyUpgradeOpenWithToolIDs(from: tools, preferences: prefs)
+            : defaultSelectedOpenWithToolIDs(from: tools, preferences: prefs)
+        savePreferences(prefs)
+        return true
     }
 
     /// 返回当前应在右键「在此处打开」中展示的软件列表（严格遵循设置勾选，最多 5 个）

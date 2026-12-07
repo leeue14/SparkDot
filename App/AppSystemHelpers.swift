@@ -97,8 +97,11 @@ extension AppDelegate {
     }
 
     /// 若扩展尚未处于启用态（如 brew upgrade / 覆盖重装后登记丢失），由宿主 App 在正常用户态静默重新登记并启用
-    func ensureFinderExtensionRegisteredIfNeeded() {
-        guard !isFinderExtensionEnabled() else { return }
+    func ensureFinderExtensionRegisteredIfNeeded(completion: (() -> Void)? = nil) {
+        guard !isFinderExtensionEnabled() else {
+            DispatchQueue.main.async { completion?() }
+            return
+        }
         let appPath = Bundle.main.bundlePath
         let appexPath = Bundle.main.bundleURL
             .appendingPathComponent("Contents/PlugIns/\(AppConfig.appName)FinderSync.appex").path
@@ -110,8 +113,10 @@ extension AppDelegate {
             _ = runShell("/usr/bin/pluginkit", arguments: ["-a", appexPath])
         }
         _ = runShell("/usr/bin/pluginkit", arguments: ["-e", "use", "-i", AppConfig.extensionBundleID])
-        DispatchQueue.main.async { [weak self] in
+        // 系统登记要一小会儿才生效，等一下再刷新状态、再决定要不要提示用户
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             self?.refreshExtensionState()
+            completion?()
         }
     }
 
@@ -370,6 +375,10 @@ extension AppDelegate {
 
     func preferencesCheckUpdates() {
         checkUpdatesManuallyAction()
+    }
+
+    func preferencesShowAbout() {
+        showAboutAndHelpAlert()
     }
 
     func preferencesIsFinderExtensionEnabled() -> Bool {

@@ -1246,7 +1246,7 @@ private final class InPlaceOverlayCanvasView: NSView {
         layer?.cornerRadius = 6
         layer?.masksToBounds = true
         layer?.borderWidth = 1.25
-        layer?.borderColor = NSColor(calibratedRed: 0.96, green: 0.70, blue: 0.22, alpha: 0.85).cgColor
+        layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.85).cgColor
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -1271,11 +1271,11 @@ private final class InPlaceOverlayCanvasView: NSView {
         }
 
         if isLoading {
-            layer?.borderColor = NSColor(calibratedRed: 0.96, green: 0.70, blue: 0.22, alpha: 0.90).cgColor
+            layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.90).cgColor
         } else if errorMessage != nil {
             layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.90).cgColor
         } else {
-            layer?.borderColor = NSColor(calibratedRed: 0.20, green: 0.68, blue: 0.98, alpha: 0.72).cgColor
+            layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.72).cgColor
         }
         needsDisplay = true
     }
@@ -1337,7 +1337,7 @@ private final class InPlaceOverlayCanvasView: NSView {
         copyImg.target = self
         menu.addItem(copyImg)
 
-        let openText = NSMenuItem(title: L("打开译文编辑窗 / 切换语种…", "Open Text Window / Switch Language…"), action: #selector(menuOpenText), keyEquivalent: "")
+        let openText = NSMenuItem(title: L("打开译文编辑窗 / 切换语种", "Open Text Window / Switch Language"), action: #selector(menuOpenText), keyEquivalent: "")
         openText.target = self
         menu.addItem(openText)
 

@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let quitMenuItem = NSMenuItem(title: "", action: #selector(quitAppAction), keyEquivalent: "q")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 在任何地方写设置之前记下：这台电脑以前有没有用过闪点（决定“在此处打开”按老用户还是新用户处理）
+        let hadPreferencesBefore = FileManager.default.fileExists(atPath: ExternalToolManager.preferencesFileURL.path)
         // 首次启动优先迁移旧版 MenuSpark 的偏好设置、模板、0600 API Key 与开机自启
         let migrationSummary = LegacyMigrationHelper.migrateFromMenuSparkIfNeeded()
         let didMigrateLegacy = migrationSummary.migratedPreferences
@@ -43,13 +45,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         setupStatusBar()
         refreshExtensionState()
         // 覆盖重装 / brew upgrade 后静默自动重新登记并启用访达扩展，避免右键菜单掉线
+        // 先补登记扩展，登记做完再检查“扩展没开”，免得刚启动时误弹
+        let extensionRegistered = DispatchGroup()
+        extensionRegistered.enter()
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.ensureFinderExtensionRegisteredIfNeeded()
+            self?.ensureFinderExtensionRegisteredIfNeeded { extensionRegistered.leave() }
         }
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let tools = ExternalToolManager.refreshAndSaveCache()
+            let settled = ExternalToolManager.settleOpenWithSelectionIfNeeded(
+                tools: tools,
+                isUpgradeFromOlderVersion: hadPreferencesBefore || didMigrateLegacy
+            )
             DispatchQueue.main.async {
+                // 设置页如果已经开着，重新读一遍，免得用旧的勾选覆盖刚写进去的
+                if settled { self?.preferencesController?.reloadData() }
                 self?.updateToolMenuSummary(tools)
             }
         }
@@ -58,7 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             self?.promptToTrashLegacyMenuSparkIfNeeded()
             self?.promptScreenCapturePermissionAfterMigrationIfNeeded(didMigrateLegacy: didMigrateLegacy)
-            self?.presentExtensionDisabledGuideIfNeeded()
+            extensionRegistered.notify(queue: .main) {
+                self?.presentExtensionDisabledGuideIfNeeded()
+            }
         }
 
         // 绑定全局截图与设置热键回调（不依赖辅助功能权限）
@@ -128,8 +141,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     }
 
 
-    func presentOCRResultDialog(text: String, sourceURLs: [URL], didAutoCopy: Bool = false) {
+    func presentOCRResultDialog(text: String, sourceURLs rawSourceURLs: [URL], didAutoCopy: Bool = false) {
         activeOCRController?.close()
+        // 截图提字时来源是系统临时文件，不能拿来当默认存储位置和文件名
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
+        let sourceURLs = rawSourceURLs.filter { !$0.resolvingSymlinksInPath().path.hasPrefix(tempRoot) }
         let controller = OCRResultWindowController(
             text: text,
             sourceURLs: sourceURLs,
@@ -137,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             onCopy: { [weak self] latest in
                 self?.writeClipboard(latest)
                 ToastHUD.shared.show(
-                    message: L("已复制识别文字", "OCR Text Copied"),
+                    message: L("已复制识别文字", "Text Copied"),
                     subtitle: L("共 \(latest.count) 字", "\(latest.count) chars"),
                     symbol: "doc.on.clipboard.fill",
                     tint: .systemPurple
@@ -146,14 +162,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             onSaved: { [weak self] savedURL in
                 self?.revealInFinder(savedURL)
                 ToastHUD.shared.show(
-                    message: L("已保存 OCR 文字", "OCR Text Saved"),
+                    message: L("已保存识别文字", "Text Saved"),
                     subtitle: savedURL.lastPathComponent,
                     symbol: "doc.text.fill",
                     tint: .systemGreen
                 )
             },
             onFastTranslate: { [weak self] currentText in
-                let label = sourceURLs.first?.lastPathComponent ?? L("OCR 识别内容", "OCR Text")
+                let label = sourceURLs.first?.lastPathComponent ?? L("识别出的文字", "Extracted Text")
                 let dir = sourceURLs.first?.deletingLastPathComponent()
                     ?? AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
                 self?.presentFastTranslateDialog(
@@ -165,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
                 )
             },
             onAIAction: { [weak self] kind, currentText in
-                let label = sourceURLs.first?.lastPathComponent ?? L("OCR 识别内容", "OCR Text")
+                let label = sourceURLs.first?.lastPathComponent ?? L("识别出的文字", "Extracted Text")
                 let dir = sourceURLs.first?.deletingLastPathComponent()
                     ?? AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
                 self?.presentAIResultDialog(
@@ -195,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         guard cfg.isReady else {
             ToastHUD.shared.show(
                 message: L("请先配置并启用 AI 引擎", "Configure & Enable AI Engine First"),
-                subtitle: L("菜单栏 ✦ → AI 引擎设置…", "Menu Bar ✦ → AI Engine Settings…"),
+                subtitle: L("已为你打开设置 → AI", "Opened Settings → AI"),
                 symbol: "sparkles",
                 tint: .systemOrange,
                 duration: 2.0

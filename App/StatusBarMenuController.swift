@@ -124,7 +124,7 @@ extension AppDelegate {
 
         statusMenu.addItem(.separator())
 
-        // 2. AI 状态（仅开启就绪时显示）、设置、关于与退出
+        // 2. AI 状态（仅开启就绪时显示）、设置与退出；“关于闪点”在设置 → 通用里
         aiEngineMenuItem.target = self
         aiEngineMenuItem.image = menuSymbol("sparkles")
         statusMenu.addItem(aiEngineMenuItem)
@@ -134,10 +134,6 @@ extension AppDelegate {
         prefsMenuItem.keyEquivalent = ","
         prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
-
-        helpMenuItem.target = self
-        helpMenuItem.image = menuSymbol("info.circle")
-        statusMenu.addItem(helpMenuItem)
 
         quitMenuItem.target = self
         quitMenuItem.image = menuSymbol("xmark.square")
@@ -436,7 +432,7 @@ extension AppDelegate {
         ToastHUD.shared.show(
             message: nextEnabled ? L("已开启窗口全局快捷键", "Global Window Hotkeys Enabled") : L("已关闭窗口全局快捷键", "Global Window Hotkeys Disabled"),
             subtitle: nextEnabled
-                ? L("支持 ⌃⌥←/→/↑/↓、⌃⌥H 左右双窗、⌃⌥A 智能平铺", "Use ⌃⌥←/→/↑/↓, ⌃⌥H split, ⌃⌥A auto tile")
+                ? L("⌃⌥ 加方向键、⌃⌥H 左右分屏、⌃⌥A 智能整理窗口", "⌃⌥ + arrows, ⌃⌥H split, ⌃⌥A smart arrange")
                 : L("仍可通过顶部菜单栏点击整理窗口", "Still available from the menu bar"),
             symbol: "keyboard",
             tint: nextEnabled ? .systemGreen : .systemGray

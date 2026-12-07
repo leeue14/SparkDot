@@ -72,11 +72,11 @@ final class CaptureGuideOverlay {
         if let img = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil) {
             let cfg = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
             iconView.image = img.withSymbolConfiguration(cfg)
-            iconView.contentTintColor = NSColor(calibratedRed: 0.36, green: 0.78, blue: 1.0, alpha: 1)
+            iconView.contentTintColor = NSColor.controlAccentColor
         }
         iconView.setContentHuggingPriority(.required, for: .horizontal)
 
-        let label = NSTextField(labelWithString: "\(modeText) · 拖动框选区域 · 空格切窗口 · Esc 取消")
+        let label = NSTextField(labelWithString: L("\(modeText) · 拖动框选区域 · 空格切窗口 · Esc 取消", "\(modeText) · Drag to select · Space for window · Esc to cancel"))
         label.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         label.textColor = .labelColor
 
@@ -105,7 +105,7 @@ final class CaptureGuideOverlay {
         effect.layer?.cornerRadius = cornerRadius
         effect.layer?.masksToBounds = true
         effect.layer?.borderWidth = 1.2
-        effect.layer?.borderColor = NSColor(calibratedRed: 0.25, green: 0.65, blue: 1.0, alpha: 0.85).cgColor
+        effect.layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor
 
         effect.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -155,13 +155,13 @@ private final class ScreenFrameBorderView: NSView {
         let outerRect = bounds.insetBy(dx: 2, dy: 2)
         let outerPath = NSBezierPath(rect: outerRect)
         outerPath.lineWidth = 4
-        NSColor(calibratedRed: 0.20, green: 0.62, blue: 1.0, alpha: 0.72).setStroke()
+        NSColor.controlAccentColor.withAlphaComponent(0.72).setStroke()
         outerPath.stroke()
 
         let innerRect = bounds.insetBy(dx: 5, dy: 5)
         let innerPath = NSBezierPath(rect: innerRect)
         innerPath.lineWidth = 1.2
-        NSColor(calibratedRed: 0.55, green: 0.86, blue: 1.0, alpha: 0.90).setStroke()
+        NSColor.controlAccentColor.withAlphaComponent(0.90).setStroke()
         innerPath.stroke()
     }
 }

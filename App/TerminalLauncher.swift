@@ -26,7 +26,7 @@ enum TerminalLauncher {
                         || runProcess(cli, arguments: [dirPath])
                     if ok {
                         activateApp(at: tool.targetPath)
-                        completion(.started(title: "已在 cmux 中打开", subtitle: dirURL.lastPathComponent))
+                        completion(.started(title: L("已在 cmux 中打开", "Opened in cmux"), subtitle: dirURL.lastPathComponent))
                         return
                     }
                 }
@@ -46,7 +46,7 @@ enum TerminalLauncher {
                 end tell
                 """
                 if runProcess("/usr/bin/osascript", arguments: ["-e", script]) {
-                    completion(.started(title: "已在 iTerm2 中打开", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 iTerm2 中打开", "Opened in iTerm2"), subtitle: dirURL.lastPathComponent))
                 } else {
                     openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
                 }
@@ -56,7 +56,7 @@ enum TerminalLauncher {
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = runProcess("/usr/bin/open", arguments: ["-na", tool.targetPath, "--args", "--working-directory=\(dirPath)"])
                 if ok {
-                    completion(.started(title: "已在 Ghostty 中打开", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Ghostty 中打开", "Opened in Ghostty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
                 }
@@ -68,7 +68,7 @@ enum TerminalLauncher {
                 if FileManager.default.isExecutableFile(atPath: bin),
                    runProcess(bin, arguments: ["start", "--cwd", dirPath]) {
                     activateApp(at: tool.targetPath)
-                    completion(.started(title: "已在 WezTerm 中打开", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 WezTerm 中打开", "Opened in WezTerm"), subtitle: dirURL.lastPathComponent))
                 } else {
                     openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
                 }
@@ -80,7 +80,7 @@ enum TerminalLauncher {
                 if FileManager.default.isExecutableFile(atPath: bin),
                    runProcess(bin, arguments: ["--single-instance", "--directory", dirPath]) {
                     activateApp(at: tool.targetPath)
-                    completion(.started(title: "已在 Kitty 中打开", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Kitty 中打开", "Opened in Kitty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
                 }
@@ -90,7 +90,7 @@ enum TerminalLauncher {
             DispatchQueue.global(qos: .userInitiated).async {
                 let ok = runProcess("/usr/bin/open", arguments: ["-na", tool.targetPath, "--args", "--working-directory", dirPath])
                 if ok {
-                    completion(.started(title: "已在 Alacritty 中打开", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Alacritty 中打开", "Opened in Alacritty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
                 }
@@ -103,7 +103,7 @@ enum TerminalLauncher {
             comps.path = "/new_tab"
             comps.queryItems = [URLQueryItem(name: "path", value: dirPath)]
             if let warpURL = comps.url, NSWorkspace.shared.open(warpURL) {
-                completion(.started(title: "已在 Warp 中打开", subtitle: dirURL.lastPathComponent))
+                completion(.started(title: L("已在 Warp 中打开", "Opened in Warp"), subtitle: dirURL.lastPathComponent))
             } else {
                 openAppStandard(appPath: tool.targetPath, targetURL: dirURL, name: tool.name, completion: completion)
             }
@@ -143,7 +143,7 @@ enum TerminalLauncher {
                     ])
                     if ok {
                         activateApp(at: terminal.targetPath)
-                        completion(.started(title: "已在 cmux 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                        completion(.started(title: L("已在 cmux 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in cmux"), subtitle: dirURL.lastPathComponent))
                         return
                     }
                 }
@@ -158,7 +158,7 @@ enum TerminalLauncher {
                 end tell
                 """
                 if runProcess("/usr/bin/osascript", arguments: ["-e", script]) {
-                    completion(.started(title: "已在 iTerm2 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 iTerm2 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in iTerm2"), subtitle: dirURL.lastPathComponent))
                 } else {
                     fallbackTerminalAppleScript(shellCommand: shellCommand, cliDisplayName: cliDisplayName, dirName: dirURL.lastPathComponent, completion: completion)
                 }
@@ -170,7 +170,7 @@ enum TerminalLauncher {
                     "-e", "/bin/zsh", "-lc", shellCommand
                 ])
                 if ok {
-                    completion(.started(title: "已在 Ghostty 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Ghostty 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in Ghostty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     fallbackTerminalAppleScript(shellCommand: shellCommand, cliDisplayName: cliDisplayName, dirName: dirURL.lastPathComponent, completion: completion)
                 }
@@ -180,7 +180,7 @@ enum TerminalLauncher {
                 if FileManager.default.isExecutableFile(atPath: bin),
                    runProcess(bin, arguments: ["start", "--cwd", dirPath, "--", "/bin/zsh", "-lc", shellCommand]) {
                     activateApp(at: terminal.targetPath)
-                    completion(.started(title: "已在 WezTerm 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 WezTerm 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in WezTerm"), subtitle: dirURL.lastPathComponent))
                 } else {
                     fallbackTerminalAppleScript(shellCommand: shellCommand, cliDisplayName: cliDisplayName, dirName: dirURL.lastPathComponent, completion: completion)
                 }
@@ -190,7 +190,7 @@ enum TerminalLauncher {
                 if FileManager.default.isExecutableFile(atPath: bin),
                    runProcess(bin, arguments: ["--directory", dirPath, "/bin/zsh", "-lc", shellCommand]) {
                     activateApp(at: terminal.targetPath)
-                    completion(.started(title: "已在 Kitty 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Kitty 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in Kitty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     fallbackTerminalAppleScript(shellCommand: shellCommand, cliDisplayName: cliDisplayName, dirName: dirURL.lastPathComponent, completion: completion)
                 }
@@ -202,7 +202,7 @@ enum TerminalLauncher {
                     "-e", "/bin/zsh", "-lc", shellCommand
                 ])
                 if ok {
-                    completion(.started(title: "已在 Alacritty 中启动 \(cliDisplayName)", subtitle: dirURL.lastPathComponent))
+                    completion(.started(title: L("已在 Alacritty 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in Alacritty"), subtitle: dirURL.lastPathComponent))
                 } else {
                     fallbackTerminalAppleScript(shellCommand: shellCommand, cliDisplayName: cliDisplayName, dirName: dirURL.lastPathComponent, completion: completion)
                 }
@@ -220,8 +220,8 @@ enum TerminalLauncher {
                 }
                 openDirectory(dirURL, in: terminal) { _ in
                     completion(.openedWithClipboardCommand(
-                        title: "已打开 \(terminal.name)",
-                        subtitle: "启动命令已复制，按 ⌘V 回车即可运行"
+                        title: L("已打开 \(terminal.name)", "Opened \(terminal.name)"),
+                        subtitle: L("启动命令已复制，按 ⌘V 再回车就能运行", "Command copied. Press ⌘V, then Return")
                     ))
                 }
             }
@@ -243,7 +243,7 @@ enum TerminalLauncher {
         end tell
         """
         if runProcess("/usr/bin/osascript", arguments: ["-e", script]) {
-            completion(.started(title: "已在终端中启动 \(cliDisplayName)", subtitle: dirName))
+            completion(.started(title: L("已在终端中启动 \(cliDisplayName)", "Started \(cliDisplayName) in Terminal"), subtitle: dirName))
         } else {
             completion(.failed(title: L("启动 \(cliDisplayName) 失败", "Failed to Launch \(cliDisplayName)"), detail: L("请确认已授予 \(L10n.brandEnglishName) 控制终端的自动化权限。", "Please grant \(L10n.brandEnglishName) Automation permission to control your terminal.")))
         }
@@ -260,9 +260,9 @@ enum TerminalLauncher {
         config.activates = true
         NSWorkspace.shared.open([targetURL], withApplicationAt: appURL, configuration: config) { _, error in
             if let error = error {
-                completion(.failed(title: "打开 \(name) 失败", detail: error.localizedDescription))
+                completion(.failed(title: L("打开 \(name) 失败", "Couldn’t Open \(name)"), detail: error.localizedDescription))
             } else {
-                completion(.started(title: "正在打开 \(name)", subtitle: targetURL.lastPathComponent))
+                completion(.started(title: L("正在打开 \(name)", "Opening \(name)"), subtitle: targetURL.lastPathComponent))
             }
         }
     }

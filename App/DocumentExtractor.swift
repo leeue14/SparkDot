@@ -44,9 +44,9 @@ enum DocumentExtractor {
             if sections.isEmpty {
                 let message: String
                 if !skippedSensitive.isEmpty {
-                    message = "出于安全保护，已自动拦截敏感文件（\(skippedSensitive.joined(separator: "、"))），不会发送给云端模型。"
+                    message = L("为了安全，敏感文件（\(skippedSensitive.joined(separator: "、"))）已经拦下，不会发给云端模型。", "For safety, sensitive files (\(skippedSensitive.joined(separator: ", "))) were skipped and won’t be sent to the cloud model.")
                 } else {
-                    message = "未能从所选文件中提取出可分析的文字内容。"
+                    message = L("没能从选中的文件里读出可以分析的文字。", "No readable text could be extracted from the selected files.")
                 }
                 DispatchQueue.main.async {
                     completion(.failure(NSError(domain: "SparkDot.Extractor", code: 1, userInfo: [NSLocalizedDescriptionKey: message])))

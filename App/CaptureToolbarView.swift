@@ -102,7 +102,7 @@ extension CaptureFreezeCanvasView {
         let transBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.translateIcon(color: ivoryWhite),
             hoverImage: CaptureIconFactory.translateIcon(color: .white),
-            caption: L("翻译", "Trans"),
+            caption: L("翻译", "Translate"),
             tip: L("翻译（支持原图覆译）", "Translate (Overlay Supported)"),
             onHover: showTip
         ) { [weak self] in self?.finish(with: .fastTranslate) }
@@ -499,7 +499,10 @@ final class ToolbarIconButton: NSView {
             addSubview(lbl)
             self.captionLabel = lbl
 
-            let btnW: CGFloat = L10n.isEnglish ? (caption.count >= 5 ? 46 : 42) : (caption.count >= 3 ? 46 : 42)
+            // 按选中态（semibold）实测文字宽度，保证 “Translate” 这类长词不被裁掉
+            let textW = (caption as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10.0, weight: .semibold)]).width
+            let baseW: CGFloat = L10n.isEnglish ? (caption.count >= 5 ? 46 : 42) : (caption.count >= 3 ? 46 : 42)
+            let btnW: CGFloat = max(baseW, ceil(textW) + 8)
             NSLayoutConstraint.activate([
                 widthAnchor.constraint(equalToConstant: btnW),
                 heightAnchor.constraint(equalToConstant: 46),

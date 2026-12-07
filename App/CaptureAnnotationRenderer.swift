@@ -69,9 +69,9 @@ extension CaptureFreezeCanvasView {
         }
         NSGraphicsContext.restoreGraphicsState()
 
-        // 4. 绘制选框边框（系统强调色 / 原位翻译模式炽金）+ 8 个拖拽手柄点
+        // 4. 绘制选框边框（系统强调色 / 原位翻译模式系统橙）+ 8 个拖拽手柄点
         let borderAccent = (startMode == .instantTranslate)
-            ? NSColor(calibratedRed: 0.96, green: 0.70, blue: 0.22, alpha: 1.0)
+            ? NSColor.systemOrange
             : NSColor.controlAccentColor
         borderAccent.setStroke()
         let border = NSBezierPath(rect: selectionRect.insetBy(dx: 0.75, dy: 0.75))

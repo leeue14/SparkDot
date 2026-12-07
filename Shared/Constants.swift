@@ -262,7 +262,7 @@ struct BuiltinFileType {
                 ext: "md",
                 initialContent: "# \n",
                 isExecutable: false,
-                sfSymbol: "doc.richtext"
+                sfSymbol: "number.square"
             ),
             BuiltinFileType(
                 title: "JSON (.json)",
@@ -334,7 +334,7 @@ enum OfficeTemplateKind: String, CaseIterable {
         case .docx:    return "doc.richtext"
         case .xlsx:    return "tablecells"
         case .pptx:    return "rectangle.on.rectangle.angled"
-        case .pages:   return "doc.text"
+        case .pages:   return "doc.text.image"
         case .numbers: return "chart.bar.doc.horizontal"
         case .key:     return "play.rectangle"
         }

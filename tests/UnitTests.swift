@@ -561,6 +561,22 @@ struct TestRunner {
         capPrefs.enabledOpenWithToolIDs = []
         expect(ExternalToolManager.resolveMenuOpenWithTools(from: openWithTools, preferences: capPrefs).isEmpty, "Open With respects empty explicit selection")
 
+        // 24b. 默认编辑器按常用程度挑（Antigravity 排在 VS Code、Cursor 后面）；老用户升级保留终端、AI 命令行和编辑器
+        let toolsWithAntigravity = [ExternalTool(id: "antigravity", name: "Antigravity", category: .editor, kind: .app, targetPath: "/Applications/Antigravity.app", sfSymbol: "sparkles")] + openWithTools
+        let defaultEditorIDs = ExternalToolManager.defaultSelectedOpenWithToolIDs(from: toolsWithAntigravity, preferences: .empty)
+        expect(defaultEditorIDs.contains("vscode") && !defaultEditorIDs.contains("antigravity"), "default editor prefers VS Code over Antigravity")
+        let manyTerminals = [
+            ExternalTool(id: "orcaterm", name: "OrcaTerm", category: .terminal, kind: .app, targetPath: "/Applications/OrcaTerm.app", sfSymbol: "terminal"),
+            ExternalTool(id: "xterminal", name: "XTerminal", category: .terminal, kind: .app, targetPath: "/Applications/XTerminal.app", sfSymbol: "terminal")
+        ] + toolsWithAntigravity
+        let upgradeIDs = ExternalToolManager.legacyUpgradeOpenWithToolIDs(from: manyTerminals, preferences: .empty)
+        expect(upgradeIDs.count == 5, "upgrade migration selects 5 tools")
+        let upgradeTools = manyTerminals.filter { upgradeIDs.contains($0.id) }
+        expect(upgradeTools.contains(where: { $0.category == .terminal })
+               && upgradeTools.contains(where: { $0.category == .aiCLI })
+               && upgradeTools.filter({ $0.category == .editor }).count >= 2, "upgrade migration keeps terminal, AI CLI and editors")
+        expect(Set(ExternalToolManager.legacyUpgradeOpenWithToolIDs(from: Array(openWithTools.prefix(3)), preferences: .empty)) == Set(["cmux", "terminal", "cli-claude"]), "upgrade migration keeps everything when 5 or fewer tools")
+
         // 25. 大小与详情：统一 1 位小数与零值项省略测试
         expect(FileInspectorWindowController.formatByteCount(1_000_000) == "1.0 MB", "1,000,000 bytes formats with 1 decimal place as 1.0 MB")
         expect(FileInspectorWindowController.formatByteCount(31_500_000) == "31.5 MB", "31.5 MB keeps 1 decimal place")

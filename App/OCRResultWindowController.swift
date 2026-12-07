@@ -1,4 +1,5 @@
 import Cocoa
+import UniformTypeIdentifiers
 
 /// 本地离线文字识别结果预览与导出窗口（继承共用标准窗口基类）
 final class OCRResultWindowController: MSWindowController {
@@ -32,9 +33,14 @@ final class OCRResultWindowController: MSWindowController {
         self.onAIAction = onAIAction
         self.onClosed = onClosed
 
-        let titleText = sourceURLs.count > 1
-            ? L("识别图片文字（\(sourceURLs.count) 张图片）", "Extracted Text (\(sourceURLs.count) images)")
-            : L("识别图片文字 — \(sourceURLs.first?.lastPathComponent ?? "")", "Extracted Text — \(sourceURLs.first?.lastPathComponent ?? "")")
+        let titleText: String
+        if sourceURLs.count > 1 {
+            titleText = L("识别图片文字（\(sourceURLs.count) 张图片）", "Extracted Text (\(sourceURLs.count) images)")
+        } else if let name = sourceURLs.first?.lastPathComponent {
+            titleText = L("识别图片文字 — \(name)", "Extracted Text — \(name)")
+        } else {
+            titleText = L("识别图片文字", "Extracted Text")
+        }
 
         super.init(
             title: titleText,
@@ -231,12 +237,31 @@ final class OCRResultWindowController: MSWindowController {
         accessory.addSubview(fmtLabel)
         accessory.addSubview(fmtPopup)
         panel.accessoryView = accessory
+        panel.allowedContentTypes = [.plainText]
+        panel.allowsOtherFileTypes = false
+
+        // 切换格式时立刻改掉文件名后缀，让系统按真实文件名检查“已存在，是否替换”
+        let formatSwitcher = SaveFormatSwitcher(panel: panel)
+        fmtPopup.target = formatSwitcher
+        fmtPopup.action = #selector(SaveFormatSwitcher.formatChanged(_:))
 
         let finishSave: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
+            _ = formatSwitcher
             guard let self = self, resp == .OK, var destURL = panel.url else { return }
-            let wantedExt = fmtPopup.indexOfSelectedItem == 1 ? "md" : "txt"
-            if destURL.pathExtension.lowercased() != wantedExt {
-                destURL = destURL.deletingPathExtension().appendingPathExtension(wantedExt)
+            // 用户自己写了 .txt / .md / .markdown 就照他写的存；没写或写了别的，才按格式选择补后缀
+            let typedExt = destURL.pathExtension.lowercased()
+            if !["txt", "md", "markdown"].contains(typedExt) {
+                let wantedExt = fmtPopup.indexOfSelectedItem == 1 ? "md" : "txt"
+                destURL = destURL.appendingPathExtension(wantedExt)
+                // 补了后缀的新名字系统没检查过，同名文件要先问一句
+                if FileManager.default.fileExists(atPath: destURL.path) {
+                    let confirm = NSAlert()
+                    confirm.alertStyle = .warning
+                    confirm.messageText = L("“\(destURL.lastPathComponent)”已经存在，要替换吗？", "“\(destURL.lastPathComponent)” already exists. Replace it?")
+                    confirm.addButton(withTitle: L("替换", "Replace"))
+                    confirm.addButton(withTitle: L("取消", "Cancel"))
+                    guard confirm.runModal() == .alertFirstButtonReturn else { return }
+                }
             }
             let data = self.textView.string.data(using: .utf8) ?? Data()
             do {
@@ -267,5 +292,24 @@ final class OCRResultWindowController: MSWindowController {
         let currentText = textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !currentText.isEmpty else { return }
         onAIAction?(kind, currentText)
+    }
+}
+
+/// 存储面板里 .txt / .md 切换：同步改文件名后缀和允许的类型
+private final class SaveFormatSwitcher: NSObject {
+    private weak var panel: NSSavePanel?
+
+    init(panel: NSSavePanel) {
+        self.panel = panel
+    }
+
+    @objc func formatChanged(_ sender: NSPopUpButton) {
+        guard let panel = panel else { return }
+        let isMarkdown = sender.indexOfSelectedItem == 1
+        let ext = isMarkdown ? "md" : "txt"
+        let mdType = UTType(filenameExtension: "md") ?? .plainText
+        panel.allowedContentTypes = [isMarkdown ? mdType : .plainText]
+        let base = (panel.nameFieldStringValue as NSString).deletingPathExtension
+        panel.nameFieldStringValue = "\(base.isEmpty ? L("识别文字", "ExtractedText") : base).\(ext)"
     }
 }

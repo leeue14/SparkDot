@@ -12,6 +12,7 @@ protocol PreferencesWindowDelegate: AnyObject {
     func preferencesRemoveCustomApp(id: String)
     func preferencesRefreshTools(completion: @escaping ([ExternalTool]) -> Void)
     func preferencesCheckUpdates()
+    func preferencesShowAbout()
     func preferencesDidChangeSettings()
 }
 
@@ -132,7 +133,9 @@ final class PreferencesViewModel: ObservableObject {
         detectedTools = tools
         preferredTerminalID = ExternalToolManager.resolvePreferredTerminal(from: tools, prefs: prefs)?.id ?? ""
         if let explicit = prefs.enabledOpenWithToolIDs {
-            selectedOpenWithIDs = Set(explicit.prefix(ExternalToolManager.maxOpenWithMenuTools))
+            // 只算本机还装着的软件，卸掉的不占 5 个名额
+            let installed = Set(tools.map(\.id))
+            selectedOpenWithIDs = Set(explicit.filter { installed.contains($0) }.prefix(ExternalToolManager.maxOpenWithMenuTools))
         } else {
             selectedOpenWithIDs = Set(ExternalToolManager.defaultSelectedOpenWithToolIDs(from: tools, preferences: prefs))
         }
@@ -515,7 +518,7 @@ final class PreferencesViewModel: ObservableObject {
     func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
         switch tab {
         case .general:
-            return 560
+            return 600
         case .contextMenu:
             return 600
         case .tools:
@@ -715,6 +718,10 @@ private struct StatusDot: View {
 // MARK: Tab 1 · 通用
 
 private struct GeneralSettingsTab: View {
+    static var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    }
+
     @ObservedObject var vm: PreferencesViewModel
 
     var body: some View {
@@ -827,6 +834,15 @@ private struct GeneralSettingsTab: View {
                     Spacer()
                     Button(L("立即检查", "Check Now")) {
                         vm.delegate?.preferencesCheckUpdates()
+                    }
+                }
+
+                HStack {
+                    Text(L("版本 \(Self.appVersion)", "Version \(Self.appVersion)"))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("关于\(L10n.brandName)", "About \(L10n.brandName)")) {
+                        vm.delegate?.preferencesShowAbout()
                     }
                 }
             }
@@ -1025,6 +1041,9 @@ private struct ToolsSettingsTab: View {
                 Text(vm.openWithLimitWarning
                      ? L("最多选择 \(ExternalToolManager.maxOpenWithMenuTools) 个软件，请先关闭一个再勾选。",
                          "Up to \(ExternalToolManager.maxOpenWithMenuTools) apps can be selected. Turn one off first.")
+                     : vm.selectedOpenWithIDs.isEmpty
+                     ? L("一个都没选，右键里就不显示「在此处打开」。打开上面任意一个就会回来。",
+                         "Nothing selected, so “Open Here With” is hidden. Turn any app on to bring it back.")
                      : L("默认只勾选一个终端和一个编辑器，保持右键菜单简洁。",
                          "One terminal and one editor are selected by default to keep the menu clean."))
                     .foregroundStyle(.secondary)

@@ -311,13 +311,13 @@ enum AIClient {
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("SparkDot/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.2")", forHTTPHeaderField: "User-Agent")
+        request.setValue("SparkDot/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.3")", forHTTPHeaderField: "User-Agent")
 
         let key = (apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !key.isEmpty {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         } else if config.preset.requiresAPIKey {
-            throw NSError(domain: "SparkDot.AI", code: 2, userInfo: [NSLocalizedDescriptionKey: L("请先在「偏好设置 → AI 引擎」中填写 API Key", "Please enter your API Key in Preferences → AI Engine.")])
+            throw NSError(domain: "SparkDot.AI", code: 2, userInfo: [NSLocalizedDescriptionKey: L("请先在「设置 → AI」里填写 API Key", "Please enter your API Key in Settings → AI.")])
         }
 
         var apiMessages: [[String: Any]] = [
