@@ -423,7 +423,8 @@ final class TranslateOverlayWindowController: MSWindowController {
         if canPresentInPlace {
             presentInPlaceOverlay()
         } else {
-            presentAndFocus(offsetFromKeyWindow: NSPoint(x: 28, y: -28))
+            // 相对前置提字窗口向右下明显错开，一眼辨认新开的译文窗口
+            presentAndFocus(offsetFromKeyWindow: NSPoint(x: 46, y: -46))
         }
         runFastTranslate()
     }
@@ -571,8 +572,9 @@ final class TranslateOverlayWindowController: MSWindowController {
     private func setupUI() {
         let root = rootEffectView
 
+        targetPopup.bezelStyle = .rounded
         targetPopup.controlSize = .small
-        targetPopup.isBordered = false
+        targetPopup.isBordered = true
         targetPopup.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         targetPopup.translatesAutoresizingMaskIntoConstraints = false
         for t in FastTranslateTarget.allCases {

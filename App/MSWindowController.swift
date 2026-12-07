@@ -82,19 +82,26 @@ class MSWindowController: NSWindowController, NSWindowDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// 激活并带到最前面成为当前键窗口
+    /// 激活并带到最前面成为当前键窗口（支持相对前一个普通窗口的左上角往右下错开，避免完全遮挡）
     func presentAndFocus(offsetFromKeyWindow: NSPoint? = nil) {
-        if let win = window, let offset = offsetFromKeyWindow,
-           let keyWin = NSApp.keyWindow, keyWin !== win, keyWin.isVisible {
-            var nextOrigin = NSPoint(
-                x: keyWin.frame.origin.x + offset.x,
-                y: keyWin.frame.origin.y + offset.y
-            )
-            if let vf = (keyWin.screen ?? NSScreen.main)?.visibleFrame {
-                nextOrigin.x = min(max(nextOrigin.x, vf.minX + 12), vf.maxX - win.frame.width - 12)
-                nextOrigin.y = min(max(nextOrigin.y, vf.minY + 12), vf.maxY - win.frame.height - 12)
+        if let win = window, let offset = offsetFromKeyWindow {
+            let refWin = [NSApp.keyWindow, NSApp.mainWindow]
+                .compactMap { $0 }
+                .first(where: { $0 !== win && $0.isVisible && $0.level == .normal })
+                ?? NSApp.windows.first(where: { $0 !== win && $0.isVisible && $0.level == .normal && $0.frame.width >= 260 })
+            if let keyWin = refWin {
+                // 按左上角基准错开（macOS 坐标系 y 向上增大，top = maxY）
+                let targetTop = keyWin.frame.maxY + offset.y
+                var nextOrigin = NSPoint(
+                    x: keyWin.frame.minX + offset.x,
+                    y: targetTop - win.frame.height
+                )
+                if let vf = (keyWin.screen ?? NSScreen.main)?.visibleFrame {
+                    nextOrigin.x = min(max(nextOrigin.x, vf.minX + 12), vf.maxX - win.frame.width - 12)
+                    nextOrigin.y = min(max(nextOrigin.y, vf.minY + 12), vf.maxY - win.frame.height - 12)
+                }
+                win.setFrameOrigin(nextOrigin)
             }
-            win.setFrameOrigin(nextOrigin)
         }
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
