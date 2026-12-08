@@ -1,6 +1,6 @@
 {
   "repo": "leeue14/SparkDot",
-  "updated_at": "2026-12-07T17:17:01+08:00",
+  "updated_at": "2026-12-08T12:46:44+08:00",
   "total": 31,
   "dmg_total": 19,
   "zip_total": 12,
@@ -55,6 +55,13 @@
       "date": "2026-12-07",
       "total": 31,
       "delta": 31,
+      "dmg": 19,
+      "zip": 12
+    },
+    {
+      "date": "2026-12-08",
+      "total": 31,
+      "delta": 0,
       "dmg": 19,
       "zip": 12
     }
