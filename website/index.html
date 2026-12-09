@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>闪点 · SparkDot — 免费纯原生 macOS 访达右键、冻结截图 OCR、原位翻译与窗口分屏工具</title>
-  <meta name="description" content="闪点（SparkDot）是一款仅 ~3 MB、纯原生 Swift、零第三方依赖、源码公开（PolyForm Shield 1.0.0）的免费 macOS 效率工具。集齐访达右键新建文件与复制路径、⌥S 冻结截图标注与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。" />
+  <title>闪点 · SparkDot — 免费纯原生 macOS 访达右键、50ms 冻结截图 OCR、原位翻译与窗口分屏工具</title>
+  <meta name="description" content="闪点（SparkDot）是一款仅 ~3 MB、纯原生 Swift、零第三方依赖、源码公开（PolyForm Shield 1.0.0）的免费 macOS 效率工具。集齐访达右键新建文件与复制路径、~50ms 冻结截图标注与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。" />
   <meta name="keywords" content="闪点,SparkDot,macOS 访达右键,Finder 右键增强,Finder 新建文件,复制文件路径,macOS 冻结截图,macOS 离线 OCR,原位翻译,macOS 窗口分屏,Homebrew Cask,原生 Swift 工具,iRightMouse 替代,SuperRightClick 替代,Finder context menu macOS,macOS screenshot OCR tool" />
   <meta name="author" content="Coder Lee (leeue14)" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="google-site-verification" content="VgU9ZLZRLFLbdbmMLQbSOL2c79a-gShpr9Qqy4x8LZY" />
   <meta name="msvalidate.01" content="E26169B0A9E7AA245FDDF08B8A8F73AB" />
-  <meta name="theme-color" content="#0d1117" />
+  <meta name="theme-color" content="#fbfbfd" />
   <link rel="canonical" href="https://leeue14.github.io/SparkDot/" />
   <link rel="alternate" hreflang="zh-CN" href="https://leeue14.github.io/SparkDot/" />
   <link rel="alternate" hreflang="en" href="https://leeue14.github.io/SparkDot/" />
@@ -18,22 +18,22 @@
   <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://leeue14.github.io/SparkDot/llms.txt" />
   <meta property="og:site_name" content="闪点 · SparkDot" />
   <meta property="og:url" content="https://leeue14.github.io/SparkDot/" />
-  <meta property="og:title" content="闪点 · SparkDot — 免费纯原生 macOS 访达右键、冻结截图 OCR 与原位翻译工具" />
-  <meta property="og:description" content="纯原生 Swift · ~3 MB · 零遥测 · 源码公开免费用。访达右键增强、⌥S 原位冻结截图与离线 OCR、⌃⌥T 无缝原位覆译、防重叠窗口分屏、AI 代码打包。" />
-  <meta property="og:image" content="https://leeue14.github.io/SparkDot/assets/features-v120.png" />
-  <meta property="og:image:alt" content="闪点 · SparkDot macOS 访达右键、冻结截图 OCR、原位覆译与多窗分屏功能总览" />
+  <meta property="og:title" content="闪点 · SparkDot — 免费纯原生 macOS 访达右键、50ms 冻结截图 OCR 与原位翻译工具" />
+  <meta property="og:description" content="纯原生 Swift · ~3 MB · ~50ms 极速截图 · 零遥测 · 源码公开免费用。访达右键增强、冻结截图标注与离线 OCR、⌃⌥T 无缝原位覆译、防重叠窗口分屏、AI 代码打包。" />
+  <meta property="og:image" content="https://leeue14.github.io/SparkDot/assets/AppIcon.png" />
+  <meta property="og:image:alt" content="闪点 · SparkDot macOS 原生效率伴侣" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="zh_CN" />
   <meta property="og:locale:alternate" content="en_US" />
-  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="闪点 · SparkDot — 免费纯原生 macOS 访达右键与桌面效率伴侣" />
-  <meta name="twitter:description" content="~3 MB 纯原生 Swift · 访达右键增强 · ⌥S 冻结截图与离线 OCR · ⌃⌥T 原位覆译 · 多应用防重叠窗口分屏 · 支持 Homebrew 一行安装。" />
-  <meta name="twitter:image" content="https://leeue14.github.io/SparkDot/assets/features-v120.png" />
+  <meta name="twitter:description" content="~3 MB 纯原生 Swift · 访达右键增强 · ~50ms 冻结截图与离线 OCR · ⌃⌥T 原位覆译 · 多应用防重叠窗口分屏 · 支持 Homebrew 一行安装。" />
+  <meta name="twitter:image" content="https://leeue14.github.io/SparkDot/assets/AppIcon.png" />
   <link rel="icon" type="image/png" href="./assets/AppIcon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=137" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -54,13 +54,12 @@
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "Finder Extension, Screenshot OCR, Window Manager",
         "operatingSystem": "macOS 13.0+",
-        "softwareVersion": "1.3.6",
+        "softwareVersion": "1.3.7",
         "fileSize": "3MB",
         "url": "https://leeue14.github.io/SparkDot/",
         "downloadUrl": "https://github.com/leeue14/SparkDot/releases/latest",
         "installUrl": "https://github.com/leeue14/homebrew-tap",
-        "releaseNotes": "https://github.com/leeue14/SparkDot/releases/tag/v1.3.6",
-        "screenshot": "https://leeue14.github.io/SparkDot/assets/features-v120.png",
+        "releaseNotes": "https://github.com/leeue14/SparkDot/releases/tag/v1.3.7",
         "image": "https://leeue14.github.io/SparkDot/assets/AppIcon.png",
         "license": "https://github.com/leeue14/SparkDot/blob/main/LICENSE",
         "isAccessibleForFree": true,
@@ -74,10 +73,10 @@
           "name": "Coder Lee (程序员Lee)",
           "url": "https://github.com/leeue14"
         },
-        "description": "纯原生 Swift 打造的 ~3 MB macOS 访达右键与桌面效率伴侣，零第三方依赖、本地优先零遥测、源码公开（PolyForm Shield 1.0.0）免费使用。支持访达右键复制路径/新建文件/打开终端与编辑器/查看文件夹 Top 12 占用、⌥S 冻结截图标注与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。",
+        "description": "纯原生 Swift 打造的 ~3 MB macOS 访达右键与桌面效率伴侣，零第三方依赖、本地优先零遥测、源码公开（PolyForm Shield 1.0.0）免费使用。支持访达右键复制路径/新建文件/打开终端与编辑器/查看文件夹 Top 12 占用、~50ms ScreenCaptureKit 冻结截图标注（文字/序号/马赛克）与离线 Apple Vision OCR、⌃⌥T 免 Key 原位覆译、多应用防重叠窗口平铺与密钥隔离 AI 代码打包。",
         "featureList": [
           "访达右键增强：复制完整路径、新建嵌套文件与 Office 文档、剪贴板存为文件、切换隐藏文件、真实图标快开终端与 IDE",
-          "⌥S 原位 1:1 冻结截图、矩形/箭头/马赛克标注、桌面贴图与离线 Apple Vision OCR",
+          "⌥S / 可选 ⌃⌘A 原位 1:1 冻结截图（~50ms 唤起）、文字/步骤序号/矩形/箭头/马赛克标注、桌面贴图与离线 Apple Vision OCR",
           "⌃⌥T 免 API Key 无缝原位覆译（采样原背景色直接覆盖译文，空格对照原图）",
           "文件夹 Top 12 空间占用统计与流式 SHA-256 / MD5 哈希校验",
           "约束感知多应用防重叠窗口平铺（双窗/3~4 窗）与 ⌃⌥Z 一键撤销",
@@ -139,19 +138,19 @@
   </script>
 </head>
 <body>
-  <div class="page-backdrop" aria-hidden="true"></div>
+  <div class="ambient-beam" aria-hidden="true"></div>
 
-  <!-- Sticky Navbar -->
+  <!-- Minimal Translucent Navbar -->
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="#top" class="brand">
-        <img src="./assets/AppIcon.png" alt="SparkDot Logo" />
+        <img src="./assets/AppIcon.png" alt="SparkDot" />
         <span data-i18n="brand.name">闪点 · SparkDot</span>
       </a>
 
       <nav class="nav-links" aria-label="Main Navigation">
-        <a href="#features" data-i18n="nav.features">核心功能</a>
-        <a href="#showcase" data-i18n="nav.showcase">场景演练</a>
+        <a href="#stage" data-i18n="nav.stage">在线体验</a>
+        <a href="#features" data-i18n="nav.features">核心能力</a>
         <a href="#principles" data-i18n="nav.principles">安全原则</a>
         <a href="#shortcuts" data-i18n="nav.shortcuts">快捷键</a>
         <a href="#faq" data-i18n="nav.faq">常见问题</a>
@@ -159,170 +158,220 @@
 
       <div class="nav-actions">
         <button id="langToggle" class="icon-pill" type="button" aria-label="Switch language">
-          🌐 <span id="langLabel">EN</span>
+          <svg class="ui-svg ui-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <span id="langLabel">EN</span>
         </button>
         <button id="themeToggle" class="icon-pill icon-only" type="button" aria-label="Toggle theme" title="切换暗色/浅色">
-          <span id="themeIcon">☀️</span>
+          <span id="themeIcon" aria-hidden="true"></span>
         </button>
         <a class="icon-pill" href="https://github.com/leeue14/SparkDot" target="_blank" rel="noopener noreferrer">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.08 11.08 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.27 5.68.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.08 11.08 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.27 5.68.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
           <span>GitHub</span>
+        </a>
+        <a class="nav-cta" href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="nav.download">
+          免费下载
         </a>
       </div>
     </div>
   </header>
 
   <main id="top">
-    <!-- Hero Section -->
+    <!-- Centered Editorial Hero -->
     <section class="hero">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <div class="container hero-grid">
-        <div>
-          <a href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" class="release-pill">
-            <span class="release-dot"></span>
-            <span data-i18n="hero.badge">✦ v1.3.6 正式发布 · 支持 Homebrew 一行安装</span>
+      <div class="container">
+        <a href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" class="release-pill">
+          <span class="release-dot"></span>
+          <span data-i18n="hero.badge">v1.3.7 · ~50ms 极速截图 · 120Hz 放大镜取色 · 纯原生 Swift</span>
+        </a>
+
+        <h1 data-i18n="hero.title">让 macOS 顺手到<br />像系统本来就这样</h1>
+
+        <p class="hero-sub" data-i18n="hero.lead">
+          把访达右键增强、<strong>50ms 冻结截图与像素取色</strong>、免 Key 原位覆译与多窗防重叠分屏，浓缩进一个 <strong>~3 MB 零依赖原生伴侣</strong>。
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer">
+            <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+            <span data-i18n="hero.download">免费下载 v1.3.7</span>
           </a>
 
-          <div class="hero-title-row">
-            <img src="./assets/AppIcon.png" alt="闪点 · SparkDot" class="hero-app-icon" />
-            <h1 data-i18n="hero.title">闪点 · SparkDot</h1>
-          </div>
-
-          <p class="hero-lead" data-i18n="hero.lead">
-            把访达右键、原位冻结截图与无缝覆译、多应用智能平铺和 AI 代码打包融进一个 <strong>仅 ~3 MB 的纯原生 Swift</strong> 菜单栏伴侣。
-          </p>
-
-          <div class="principle-pills">
-            <span class="principle-pill"><span class="check">✓</span> <span data-i18n="hero.p1">纯原生 Swift</span></span>
-            <span class="principle-pill"><span class="check">✓</span> <span data-i18n="hero.p2">零第三方依赖</span></span>
-            <span class="principle-pill"><span class="check">✓</span> <span data-i18n="hero.p3">本地优先零遥测</span></span>
-            <span class="principle-pill"><span class="check">✓</span> <span data-i18n="hero.p4">源码公开免费用</span></span>
-          </div>
-
-          <div class="hero-cta-row">
-            <a class="btn btn-primary" href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer">
-              <span>⬇</span>
-              <span data-i18n="hero.download">免费下载安装包</span>
-            </a>
-            <a class="btn btn-secondary" href="#showcase">
-              <span data-i18n="hero.explore">查看交互演练 →</span>
-            </a>
-          </div>
-
-          <!-- CLI One-Line Install Box -->
-          <div class="cli-box" aria-label="Command Line Install">
-            <div class="cli-tabs">
-              <div class="cli-tab-group" role="tablist">
-                <button class="cli-tab active" data-cli="brew" role="tab" aria-selected="true">Homebrew</button>
-                <button class="cli-tab" data-cli="curl" role="tab" aria-selected="false">curl 一行脚本</button>
-              </div>
-              <span class="cli-hint" data-i18n="hero.cliHint">自动校验 SHA-256 并清除隔离标记</span>
+          <div class="cli-pill" aria-label="Command Line Install">
+            <div class="cli-switch" role="tablist">
+              <button class="cli-tab active" data-cli="brew" role="tab" aria-selected="true">Brew</button>
+              <button class="cli-tab" data-cli="curl" role="tab" aria-selected="false">curl</button>
             </div>
-            <div class="cli-cmd-row">
-              <div class="cli-code" id="cliCommandText">
-                <span class="prompt">$</span><span id="cliCommandRaw">brew install --cask leeue14/tap/sparkdot</span>
-              </div>
-              <button id="copyCliBtn" class="copy-btn" type="button" data-i18n="hero.copy">复制命令</button>
+            <div class="cli-code" id="cliCommandText">
+              <span class="prompt">$</span><span id="cliCommandRaw">brew install --cask leeue14/tap/sparkdot</span>
             </div>
+            <button id="copyCliBtn" class="copy-btn" type="button" data-i18n="hero.copy">复制</button>
           </div>
-
-          <p class="platform-meta" data-i18n="hero.meta">
-            支持 macOS 13.0+ · Apple Silicon (M1–M4) & Intel 通用二进制 · 无需完整 Xcode
-          </p>
         </div>
 
-        <!-- Hero Right: Live Interactive macOS Simulator -->
-        <div class="mac-window" aria-label="Interactive macOS Demo">
-          <div class="mac-titlebar">
-            <div class="traffic-lights" aria-hidden="true">
-              <span class="tl-red"></span>
-              <span class="tl-yellow"></span>
-              <span class="tl-green"></span>
+        <div class="hero-footnote" data-i18n="hero.meta">
+          <span>macOS 13.0+</span>
+          <span>Apple Silicon &amp; Intel</span>
+          <span>零广告 · 零遥测</span>
+          <span>源码公开免费用</span>
+        </div>
+
+        <!-- Cinema-Grade Interactive macOS Stage (100% Vector & 2x HiDPI Canvas, Zero Blurry Raster Images) -->
+        <div class="stage-shell" id="stage" aria-label="Interactive macOS Demo">
+          <div class="stage-menubar">
+            <div class="stage-left">
+              <div class="traffic-lights" aria-hidden="true">
+                <span class="tl-red"></span>
+                <span class="tl-yellow"></span>
+                <span class="tl-green"></span>
+              </div>
+              <span class="stage-brand-tag">
+                <img src="./assets/AppIcon.png" alt="" />
+                <span>SparkDot</span>
+              </span>
             </div>
+
             <div class="sim-mode-pills" role="tablist">
               <button class="sim-pill active" data-sim="translate" data-i18n="sim.tabTranslate">原位覆译</button>
+              <button class="sim-pill" data-sim="picker" data-i18n="sim.tabPicker">像素取色</button>
               <button class="sim-pill" data-sim="finder" data-i18n="sim.tabFinder">访达右键</button>
               <button class="sim-pill" data-sim="window" data-i18n="sim.tabWindow">智能分屏</button>
             </div>
+
+            <div class="stage-status-right">Apple Silicon · 120Hz</div>
           </div>
 
           <div class="sim-stage">
+            <div class="sim-toast" id="simToast" role="status" aria-live="polite">
+              <span class="sim-toast-dot">✓</span>
+              <span id="simToastText">已复制 #F59E0B</span>
+            </div>
+
             <!-- Scene 1: In-Place Seamless Translation -->
             <div class="sim-scene active" id="sim-translate">
-              <div class="web-article-card" id="simWebCard">
-                <div class="web-url-bar">
-                  <span>🔒</span>
-                  <span>developer.apple.com/documentation/vision</span>
+              <div class="translate-grid">
+                <div class="web-article-card" id="simWebCard">
+                  <div class="web-url-bar">
+                    <svg class="ui-svg ui-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                    <span>developer.apple.com/documentation/vision</span>
+                  </div>
+                  <span class="web-badge" id="simWebBadge">Swift · Native macOS</span>
+                  <h4 id="simWebTitle">Recognize text and translate seamlessly in place</h4>
+                  <p id="simWebP1">
+                    Press ⌃⌥T to drag across any English webpage or terminal error. Release your mouse and SparkDot samples the local background color to replace text directly in place.
+                  </p>
+                  <p id="simWebP2">
+                    No ugly black sticky bars, no API key required. Press Space anytime to compare with the original text.
+                  </p>
                 </div>
-                <span class="web-badge" id="simWebBadge">Swift · Native macOS</span>
-                <h4 id="simWebTitle">Recognize text and translate seamlessly in place</h4>
-                <p id="simWebP1">
-                  Press ⌃⌥T to drag across any English webpage or terminal error. Release your mouse and SparkDot samples the local background color to replace text directly in place.
-                </p>
-                <p id="simWebP2">
-                  No ugly black sticky bars, no API key required. Press Space anytime to compare with the original text.
-                </p>
+
+                <div class="translate-aside">
+                  <div>
+                    <div class="aside-kicker">⌃⌥T · IN-PLACE TRANSLATE</div>
+                    <h5 data-i18n="sim.asideTitle">像网页本来就是中文一样自然</h5>
+                    <p data-i18n="sim.asideDesc">自动采样原图底色与字号排版，直接在原位置替换文字；免 API Key 开箱即用，macOS 26+ 支持静默离线翻译。</p>
+                  </div>
+                  <ul class="mini-checks">
+                    <li><span class="dot"></span><span data-i18n="sim.asideB1">自动背景取色融合，告别黑底贴纸</span></li>
+                    <li><span class="dot"></span><span data-i18n="sim.asideB2">空格键随时对照原文 / 译文</span></li>
+                    <li><span class="dot"></span><span data-i18n="sim.asideB3">支持直接拖选终端报错与图片文字</span></li>
+                  </ul>
+                </div>
               </div>
+
               <div class="sim-controls-bar">
-                <span id="simTranslateStatus" data-i18n="sim.translateReady">点击右侧体验：英文原地无缝融合成中文</span>
-                <div style="display:flex;gap:6px;">
-                  <button class="sim-action-btn" id="simTriggerTranslate" type="button" data-i18n="sim.btnTranslate">✦ 体验原位覆译 (⌃⌥T)</button>
+                <span id="simTranslateStatus" data-i18n="sim.translateReady">点击右侧按钮：实时预览英文原位无缝覆译成中文</span>
+                <div style="display:flex;gap:8px;">
+                  <button class="sim-action-btn" id="simTriggerTranslate" type="button" data-i18n="sim.btnTranslate">体验原位覆译 (⌃⌥T)</button>
                   <button class="sim-action-btn ghost" id="simToggleOrig" type="button" style="display:none;" data-i18n="sim.btnOrig">看原图</button>
                 </div>
               </div>
             </div>
 
-            <!-- Scene 2: Finder Right-Click & Secret-Safe AI Pack -->
+            <!-- Scene 2: 2x HiDPI Retina Pixel Magnifier & Color Picker -->
+            <div class="sim-scene" id="sim-picker">
+              <div class="picker-stage" id="pickerStage">
+                <canvas class="picker-canvas" id="pickerCanvas"></canvas>
+                <div class="picker-magnifier" id="pickerMagnifier">
+                  <div class="picker-zoom-wrap">
+                    <canvas class="picker-zoom-canvas" id="pickerZoomCanvas" width="264" height="188"></canvas>
+                  </div>
+                  <div class="picker-meta">
+                    <div class="picker-meta-row">
+                      <span style="color:#9ca3af;" data-i18n="sim.pickCoord">坐标</span>
+                      <span id="pickerCoord">248, 132</span>
+                    </div>
+                    <div class="picker-meta-row" style="margin-top:2px;">
+                      <span style="color:#9ca3af;" data-i18n="sim.pickVal">色值</span>
+                      <span class="picker-swatch-row">
+                        <span class="picker-swatch" id="pickerSwatch" style="background:#F59E0B;"></span>
+                        <span id="pickerHex">#F59E0B</span>
+                      </span>
+                    </div>
+                    <div class="picker-meta-hint" data-i18n="sim.pickCopyHint">点击或按 C 复制色值</div>
+                  </div>
+                </div>
+              </div>
+              <div class="sim-controls-bar">
+                <span id="simPickerStatus" data-i18n="sim.pickerHint">移动光标体验 2x Retina 6× 近邻放大取色，点击任意像素复制</span>
+                <div style="display:flex;gap:8px;">
+                  <button class="sim-action-btn ghost" id="simPickerFormatBtn" type="button">HEX / RGB (Shift)</button>
+                  <button class="sim-action-btn" id="simPickerCopyBtn" type="button" data-i18n="sim.btnCopyColor">复制色值</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Scene 3: Finder Right-Click & Secret-Safe AI Pack -->
             <div class="sim-scene" id="sim-finder">
               <div class="finder-sim">
                 <div class="finder-files">
-                  <div class="finder-file selected"><span>📄 AppDelegate.swift</span><span>4.2 KB</span></div>
-                  <div class="finder-file selected"><span>📄 WindowManager.swift</span><span>8.7 KB</span></div>
-                  <div class="finder-file secret"><span>🔒 .env.production</span><span>🛡 拦截</span></div>
-                  <div class="finder-file"><span>🖼 screenshot.png</span><span>312 KB</span></div>
+                  <div class="finder-path-bar">~/Projects/SparkDot/App</div>
+                  <div class="finder-file selected"><span>AppDelegate.swift</span><span>4.2 KB</span></div>
+                  <div class="finder-file selected"><span>WindowManager.swift</span><span>8.7 KB</span></div>
+                  <div class="finder-file secret"><span>.env.production</span><span data-i18n="sim.blockedTag">自动拦截</span></div>
+                  <div class="finder-file"><span>screenshot.png</span><span>312 KB</span></div>
                 </div>
                 <div class="context-menu-mock">
                   <button class="ctx-item active" data-ctx="pack" type="button">
-                    <span data-i18n="sim.ctxPack">✦ 合并代码发给 AI</span><span>⌘</span>
+                    <span data-i18n="sim.ctxPack">合并代码发给 AI</span><span>⌘</span>
                   </button>
                   <button class="ctx-item" data-ctx="path" type="button">
-                    <span data-i18n="sim.ctxPath">📋 复制完整路径</span><span>›</span>
+                    <span data-i18n="sim.ctxPath">复制完整路径</span><span>›</span>
                   </button>
                   <button class="ctx-item" data-ctx="term" type="button">
-                    <span data-i18n="sim.ctxTerm">⌘ 在 Ghostty / Cursor 打开</span><span>›</span>
+                    <span data-i18n="sim.ctxTerm">在 Ghostty / Cursor 打开</span><span>›</span>
                   </button>
                   <button class="ctx-item" data-ctx="size" type="button">
-                    <span data-i18n="sim.ctxSize">📊 查看文件夹 Top 12 占用</span><span>›</span>
+                    <span data-i18n="sim.ctxSize">查看文件夹 Top 12 占用</span><span>›</span>
                   </button>
                   <button class="ctx-item" data-ctx="new" type="button">
-                    <span data-i18n="sim.ctxNew">✨ 粘贴剪贴板为文件</span><span>›</span>
+                    <span data-i18n="sim.ctxNew">粘贴剪贴板为文件</span><span>›</span>
                   </button>
                 </div>
               </div>
               <div class="ctx-result" id="simCtxOutput">
-                ✓ 已打包 2 个 Swift 文件（约 1,420 Tokens）到剪贴板 · 🛡 自动跳过敏感文件：.env.production
+                ✓ 已打包 2 个 Swift 文件（约 1,420 Tokens）到剪贴板 · 自动跳过敏感文件：.env.production
               </div>
             </div>
 
-            <!-- Scene 3: Constraint-Aware Window Tiling -->
+            <!-- Scene 4: Constraint-Aware Window Tiling -->
             <div class="sim-scene" id="sim-window">
               <div class="desktop-canvas" id="simDesktop">
                 <div class="mini-win" id="winA" style="left:6%;top:10%;width:52%;height:70%;">
-                  <div class="mini-win-head"><span>⚡</span> Cursor IDE</div>
-                  <div class="mini-win-body">fn layout() { negotiate() }</div>
+                  <div class="mini-win-head"><span>Cursor IDE</span><span style="opacity:.45">Swift</span></div>
+                  <div class="mini-win-body">fn layout() { negotiateResidualSpace() }</div>
                 </div>
                 <div class="mini-win" id="winB" style="left:42%;top:22%;width:48%;height:64%;">
-                  <div class="mini-win-head"><span>🌐</span> Safari Docs</div>
+                  <div class="mini-win-head"><span>Safari</span><span style="opacity:.45">Docs</span></div>
                   <div class="mini-win-body">https://leeue14.github.io/SparkDot</div>
                 </div>
                 <div class="mini-win" id="winC" style="left:24%;top:36%;width:44%;height:52%;">
-                  <div class="mini-win-head"><span>💬</span> WeChat</div>
-                  <div class="mini-win-body">minHeight: 580px</div>
+                  <div class="mini-win-head"><span>Slack</span><span style="opacity:.45">minH: 580</span></div>
+                  <div class="mini-win-body">Auto-assigned primary slot to avoid overlap</div>
                 </div>
               </div>
               <div class="sim-controls-bar">
-                <span id="simWinStatus" data-i18n="sim.winHint">点击切换布局：自动避让最小尺寸限制</span>
-                <div style="display:flex;gap:6px;">
+                <span id="simWinStatus" data-i18n="sim.winHint">点击切换布局：二维协商窗口最小尺寸，杜绝重叠裁切</span>
+                <div style="display:flex;gap:8px;">
                   <button class="sim-action-btn" data-layout="three" type="button" data-i18n="sim.lay3">3 窗防重叠</button>
                   <button class="sim-action-btn ghost" data-layout="two" type="button" data-i18n="sim.lay2">左右分屏</button>
                   <button class="sim-action-btn ghost" data-layout="reset" type="button" data-i18n="sim.layReset">还原</button>
@@ -334,133 +383,160 @@
       </div>
     </section>
 
-    <!-- Features & Metrics -->
-    <section id="features" class="section section-band">
+    <!-- Apple-style Crisp Vector Bento Grid -->
+    <section id="features" class="section">
       <div class="container">
         <div class="section-header reveal">
-          <span class="eyebrow" data-i18n="feat.eyebrow">为什么选择闪点 · SparkDot</span>
-          <h2 data-i18n="feat.title">一个原生小工具，顶替菜单栏里三四个常驻软件</h2>
-          <p data-i18n="feat.sub">不用 Electron、不占后台内存、没有广告订阅。每一项功能都围绕 Mac 开发者最高频的真实痛点打磨。</p>
+          <span class="eyebrow" data-i18n="feat.eyebrow">Core Capabilities</span>
+          <h2 data-i18n="feat.title">每一项细节，都按系统级原生打磨</h2>
+          <p data-i18n="feat.sub">摒弃臃肿的跨平台套壳与多工具割裂，全套高频桌面效率直接融入 macOS 原生体验。</p>
         </div>
 
-        <div class="metrics-row reveal">
-          <div class="metric-pill">📦 <strong data-i18n="m.size">~3 MB</strong> <span data-i18n="m.sizeLabel">安装包体积</span></div>
-          <div class="metric-pill">⚡ <strong>100%</strong> <span data-i18n="m.swiftLabel">纯原生 Swift</span></div>
-          <div class="metric-pill">🧩 <strong>0</strong> <span data-i18n="m.depLabel">第三方依赖</span></div>
-          <div class="metric-pill">🧪 <strong>168</strong> <span data-i18n="m.testLabel">全量单测护航</span></div>
-          <div class="metric-pill" id="downloadsMetricPill" title="GitHub Releases + Homebrew 累计下载">⬇️ <strong id="totalDownloadsCount">31</strong> <span data-i18n="m.downloadsLabel">累计下载</span></div>
-        </div>
-
-        <div class="feature-grid">
-          <article class="feature-card reveal">
-            <div class="feature-icon">🖱️</div>
-            <h3 data-i18n="f1.title">访达右键全套补强</h3>
-            <p data-i18n="f1.desc">复制路径、原生弹窗新建嵌套文件、剪贴板一键存为 .png/.json/.md、切换系统隐藏点文件、真实图标快开 Ghostty / iTerm2 / Cursor / Antigravity。</p>
+        <div class="bento-grid">
+          <!-- Card 1 (span-7): 50ms Freeze Capture + Annotations -->
+          <article class="bento-card span-7 reveal">
+            <div class="bento-top">
+              <span class="bento-kicker">⌥S / ⌃⌘A · SCREENCAPTUREKIT</span>
+              <h3 data-i18n="f2.title">~50ms 瞬时冻结截图 · 标注与离线提字</h3>
+              <p data-i18n="f2.desc">预热 ScreenCaptureKit 毫秒级冻结双屏，支持原生中文输入法文字标注、①②③ 步骤序号、6 色浮条、粗粒马赛克、原地钉图与零落盘内存直传 Vision OCR。</p>
+            </div>
+            <div class="bento-visual mock-capture">
+              <div class="mock-capture-frame">
+                <span class="mock-dim-tag">1280 × 720 · 51ms</span>
+                <div class="mock-step-row">
+                  <span class="step-badge">1</span>
+                  <span data-i18n="mock.capStep1">自动吸附窗口边界，拖拽即选</span>
+                </div>
+                <div class="mock-step-row">
+                  <span class="step-badge" style="background:#f59e0b;">2</span>
+                  <span data-i18n="mock.capStep2">支持原生中文输入法，原地落笔不跳动</span>
+                </div>
+                <div class="mock-inline-note" data-i18n="mock.capNote">此处直接定位到根因 → 按 ⌘C 复制</div>
+              </div>
+              <div class="mock-toolbar">
+                <span data-i18n="mock.capTools">矩形 · 箭头 · 文字 · ① 序号 · 马赛克 · 钉图 · 提字 · 覆译</span>
+                <span class="mock-tool-dots" aria-hidden="true">
+                  <i style="background:#ef4444"></i>
+                  <i style="background:#f59e0b"></i>
+                  <i style="background:#22c55e"></i>
+                  <i style="background:#38bdf8"></i>
+                </span>
+              </div>
+            </div>
           </article>
 
-          <article class="feature-card reveal">
-            <div class="feature-icon">✦</div>
-            <h3 data-i18n="f2.title">⌥S 冻结截图 · ⌃⌥T 原位覆译</h3>
-            <p data-i18n="f2.desc">双屏 1:1 冻结自动选窗、矩形/箭头/粗粒马赛克标注、原地钉住贴图、Apple Vision 离线提字；⌃⌥T 框选松手瞬间按原图底色把中文无缝盖回网页原位置。</p>
+          <!-- Card 2 (span-5): Finder Right-Click -->
+          <article class="bento-card span-5 reveal">
+            <div class="bento-top">
+              <span class="bento-kicker">FINDERSYNC · NATIVE EXTENSION</span>
+              <h3 data-i18n="f1.title">访达右键全套补强</h3>
+              <p data-i18n="f1.desc">新建嵌套文件与 Word/Excel/PPT、剪贴板一键存文件、复制路径、显隐点文件，真实图标快开 Ghostty / Cursor / Antigravity。</p>
+            </div>
+            <div class="bento-visual mock-menu">
+              <div class="mock-menu-row"><span data-i18n="mock.fm1">复制完整路径</span><span>⌘</span></div>
+              <div class="mock-menu-row active"><span data-i18n="mock.fm2">新建文件 (Markdown / Office / JSON)</span><span>›</span></div>
+              <div class="mock-menu-row"><span data-i18n="mock.fm3">在此处打开 (Ghostty / Cursor)</span><span>›</span></div>
+              <div class="mock-menu-row"><span data-i18n="mock.fm4">识别图片文字 (离线 Apple Vision)</span><span></span></div>
+              <div class="mock-menu-row"><span data-i18n="mock.fm5">切换显示 / 隐藏点文件 (.env / .git)</span><span></span></div>
+            </div>
           </article>
 
-          <article class="feature-card reveal">
-            <div class="feature-icon">📊</div>
-            <h3 data-i18n="f3.title">文件夹 Top 12 占用 & 哈希</h3>
-            <p data-i18n="f3.desc">彻底补齐访达显示“--”的缺口：右键异步统计文件夹总大小并绘制 Top 12 彩色占比条，单文件自动展示图片分辨率与流式 SHA-256 / MD5 校验。</p>
+          <!-- Card 3 (span-5): Folder Top 12 Space & SHA-256 -->
+          <article class="bento-card span-5 reveal">
+            <div class="bento-top">
+              <span class="bento-kicker">DISK INSPECTOR · STREAMING HASH</span>
+              <h3 data-i18n="f3.title">文件夹 Top 12 占用 &amp; 哈希校验</h3>
+              <p data-i18n="f3.desc">告别访达列表的 “--”：异步统计文件夹真实大小并绘制 Top 12 占比条，单文件直出图片分辨率与流式 SHA-256 / MD5。</p>
+            </div>
+            <div class="bento-visual mock-bars">
+              <div>
+                <div class="bar-item-head"><span>build/</span><span>842 MB · 61%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:61%;background:#38bdf8;"></div></div>
+              </div>
+              <div>
+                <div class="bar-item-head"><span>Resources/</span><span>312 MB · 23%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:23%;background:#a78bfa;"></div></div>
+              </div>
+              <div>
+                <div class="bar-item-head"><span>Assets/</span><span>148 MB · 11%</span></div>
+                <div class="bar-track"><div class="bar-fill" style="width:11%;background:#f59e0b;"></div></div>
+              </div>
+              <div style="padding-top:6px;border-top:1px solid var(--border);color:var(--text-subtle);font-size:0.72rem;">
+                SHA-256 · e6461ec9...366dbd2d4
+              </div>
+            </div>
           </article>
 
-          <article class="feature-card reveal">
-            <div class="feature-icon">🪟</div>
-            <h3 data-i18n="f4.title">约束感知多应用分屏</h3>
-            <p data-i18n="f4.desc">支持同应用多窗口、二维残余空间协商防窗口被截断、3 窗自动把高最小尺寸应用移至主位防重叠，并支持 ⌃⌥Z 一键撤销。</p>
+          <!-- Card 4 (span-7): Dual-Mode AI & Window Tiling -->
+          <article class="bento-card span-7 reveal">
+            <div class="bento-top">
+              <span class="bento-kicker">BYOK / LOCAL CLI · CONSTRAINT TILING</span>
+              <h3 data-i18n="f6.title">可选双模式 AI 引擎 · 智能防重叠分屏</h3>
+              <p data-i18n="f6.desc">AI 默认关闭不打扰；开启后可复用本机已登录的 agy / claude / codex CLI（免配 Key）或自带任意兼容 API，解锁截图深度解释、文档速览与批量智能重命名。</p>
+            </div>
+            <div class="bento-visual mock-ai-split">
+              <div class="mock-mini-box">
+                <span class="mock-mini-label">LOCAL CLI · ZERO KEY</span>
+                <div data-i18n="mock.ai1">直接复用本机 agy / claude / codex 登录态，截图报错一键定位根因并支持多轮追问。</div>
+              </div>
+              <div class="mock-mini-box">
+                <span class="mock-mini-label">⌃⌥A · SMART TILING</span>
+                <div data-i18n="mock.ai2">自动探测应用最小宽高约束，2~4 窗平铺永不截断重叠，⌃⌥Z 一键瞬间还原。</div>
+              </div>
+            </div>
           </article>
 
-          <article class="feature-card reveal">
-            <div class="feature-icon">🛡️</div>
-            <h3 data-i18n="f5.title">AI 代码打包 + 密钥自动拦截</h3>
-            <p data-i18n="f5.desc">多选代码文件或目录一键合并为带高亮与 Token 估算的 Markdown，复制 ASCII 目录树与 @路径引用，自动拦截 .env / .key / id_rsa。</p>
+          <!-- Card 5 (span-12): Consolidation + Hard Metrics -->
+          <article class="bento-card span-12 reveal">
+            <div class="bento-wide-inner">
+              <div>
+                <span class="bento-kicker" data-i18n="cmp.kicker">ONE NATIVE APP · ZERO BLOAT</span>
+                <h3 style="margin:6px 0 8px;" data-i18n="cmp.title">一个 ~3 MB 原生伴侣，替掉菜单栏四五个常驻工具</h3>
+                <p data-i18n="cmp.desc">待机近零 CPU、无后台广告与弹窗订阅，随时一条 <code>brew uninstall --zap</code> 干干净净退场。</p>
+                <div class="replace-tags">
+                  <span class="replace-tag" data-i18n="cmp.t1">访达右键工具</span>
+                  <span class="replace-tag" data-i18n="cmp.t2">截图标注与贴图</span>
+                  <span class="replace-tag" data-i18n="cmp.t3">离线 OCR 与划屏翻译</span>
+                  <span class="replace-tag" data-i18n="cmp.t4">窗口分屏管理</span>
+                  <span class="replace-tag" data-i18n="cmp.t5">AI 代码打包脚本</span>
+                </div>
+              </div>
+
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <strong data-i18n="m.size">~3 MB</strong>
+                  <span data-i18n="m.sizeLabel">通用二进制体积</span>
+                </div>
+                <div class="metric-box">
+                  <strong>~50 ms</strong>
+                  <span data-i18n="m.speedLabel">截图唤起耗时</span>
+                </div>
+                <div class="metric-box">
+                  <strong>0</strong>
+                  <span data-i18n="m.depLabel">第三方依赖与遥测</span>
+                </div>
+                <div class="metric-box">
+                  <strong>168</strong>
+                  <span data-i18n="m.testLabel">单测全量护航</span>
+                </div>
+                <!-- Auto-reveals once total downloads >= 500 -->
+                <div class="metric-box hidden" id="downloadsMetricPill" title="GitHub Releases + Homebrew 累计下载">
+                  <strong id="totalDownloadsCount">0</strong>
+                  <span data-i18n="m.downloadsLabel">累计下载</span>
+                </div>
+              </div>
+            </div>
           </article>
-
-          <article class="feature-card reveal">
-            <div class="feature-icon">🧠</div>
-            <h3 data-i18n="f6.title">可选双模式 AI 引擎（默认关闭）</h3>
-            <p data-i18n="f6.desc">支持自带 Key（DeepSeek / OpenAI / 火山方舟 / 百炼 / Gemini / 本地 Ollama）或复用本机已登录的 agy / claude / codex CLI，解锁截图解释、文档速览与批量重命名。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Interactive Showcase Section -->
-    <section id="showcase" class="section">
-      <div class="container">
-        <div class="section-header reveal">
-          <span class="eyebrow" data-i18n="show.eyebrow">实景与交互演练</span>
-          <h2 data-i18n="show.title">开箱即用的顺滑手感</h2>
-          <p data-i18n="show.sub">从菜单栏到访达右键，再到全屏冻结截图与偏好设置，全套原生 Cocoa 体验，中英文一键实时热切换。</p>
-        </div>
-
-        <div class="showcase-tabs reveal" role="tablist">
-          <button class="showcase-tab active" data-show="demo" data-i18n="show.t1">全流程动态演示</button>
-          <button class="showcase-tab" data-show="overview" data-i18n="show.t2">四大核心能力</button>
-          <button class="showcase-tab" data-show="finder" data-i18n="show.t3">访达右键 & 离线 OCR</button>
-        </div>
-
-        <div class="showcase-frame reveal">
-          <div class="showcase-panel active" id="show-demo">
-            <div class="showcase-media">
-              <img src="./assets/demo-v120.gif" alt="SparkDot 动态演示" />
-            </div>
-            <div class="showcase-copy">
-              <h3 data-i18n="show.p1Title">截图、原位覆译、AI 追问与分屏一气呵成</h3>
-              <p data-i18n="show.p1Desc">无需在四五个菜单栏工具之间来回切换，所有动作都在原生系统层以毫秒级响应完成。</p>
-              <ul class="bullet-list">
-                <li><span class="dot">✦</span><span data-i18n="show.p1b1">按 ⌃⌥T 框选外文段落，松手即按原背景色原地盖回中文</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p1b2">按 ⌥S 冻结屏幕标注、原地钉住贴图（支持滚轮缩放与右键再提字）</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p1b3">AI 浮窗支持原生 Markdown 富文本排版、Tab 缓存秒切与多轮追问</span></li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="showcase-panel" id="show-overview">
-            <div class="showcase-media">
-              <img src="./assets/features-v120.png" alt="SparkDot 四大核心能力总览" />
-            </div>
-            <div class="showcase-copy">
-              <h3 data-i18n="show.p2Title">黑曜石炽金视觉 · 原生 macOS 手感</h3>
-              <p data-i18n="show.p2Desc">原生 Swift + AppKit 打造，标准系统窗口与标题栏，冷启动瞬间就绪，待机几乎零 CPU 占用，双架构同时原生支持 Apple Silicon 与 Intel Mac。</p>
-              <ul class="bullet-list">
-                <li><span class="dot">✦</span><span data-i18n="show.p2b1">5 页偏好设置：通用、右键菜单、终端应用、窗口整理、AI 引擎</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p2b2">中英文界面无需重启实时切换，自动跟随 macOS 系统语言</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p2b3">内置 GitHub Releases 更新检查与 Homebrew 丝滑升级</span></li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="showcase-panel" id="show-finder">
-            <div class="showcase-media">
-              <img src="./assets/preview.png" alt="SparkDot 访达右键与本地 OCR" />
-            </div>
-            <div class="showcase-copy">
-              <h3 data-i18n="show.p3Title">把高频终端与开发操作放进访达右键</h3>
-              <p data-i18n="show.p3Desc">自动扫描本机已安装的终端、IDE 与 AI CLI 并展示真实图标，9 项右键菜单自由开关。</p>
-              <ul class="bullet-list">
-                <li><span class="dot">✦</span><span data-i18n="show.p3b1">自动识别 cmux / Ghostty / iTerm2 / Warp / Cursor / Antigravity / JetBrains</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p3b2">支持右键直接离线识别图片文字（Apple Vision，支持中英日韩）</span></li>
-                <li><span class="dot">✦</span><span data-i18n="show.p3b3">空白处一键切换 .env / .git 隐藏文件显隐与智能整理桌面窗口</span></li>
-              </ul>
-            </div>
-          </div>
         </div>
       </div>
     </section>
 
     <!-- Design Principles & Privacy Diff -->
-    <section id="principles" class="section section-band">
+    <section id="principles" class="section" style="padding-top: 24px;">
       <div class="container">
         <div class="section-header reveal">
-          <span class="eyebrow" data-i18n="prin.eyebrow">设计原则与隐私承诺</span>
-          <h2 data-i18n="prin.title">本地优先、零遥测，把密钥留在你自己的硬盘里</h2>
+          <span class="eyebrow" data-i18n="prin.eyebrow">Privacy First</span>
+          <h2 data-i18n="prin.title">本地优先、零遥测，密钥永远留在本地硬盘</h2>
           <p data-i18n="prin.sub">所有核心能力完全离线运行；即便给 AI 打包代码或启用可选 AI 引擎，也有硬性安全边界护航。</p>
         </div>
 
@@ -474,13 +550,13 @@
               </div>
               <span>Pack Code for AI · Secret Guard</span>
             </div>
-            <pre><code><span class="diff-line meta">// 合并选中目录并复制给 AI（自动过滤二进制与密钥）</span>
+            <pre><code><span class="diff-line meta" data-i18n="code.comment">// 合并选中目录并复制给 AI（自动过滤二进制与密钥）</span>
 <span class="diff-line safe">+ App/TranslateOverlayWindowController.swift  (18.4 KB)</span>
 <span class="diff-line safe">+ App/WindowManager.swift                     (14.1 KB)</span>
 <span class="diff-line safe">+ Shared/ExternalTools.swift                   (9.6 KB)</span>
-<span class="diff-line blocked">- .env.local                  [🛡 自动拦截敏感密钥]</span>
-<span class="diff-line blocked">- secrets/service_key.pem     [🛡 自动拦截私钥文件]</span>
-<span class="diff-line blocked">- ~/.ssh/id_rsa               [🛡 自动拦截 SSH 密钥]</span>
+<span class="diff-line blocked" data-i18n="code.b1">- .env.local                  [自动拦截敏感密钥]</span>
+<span class="diff-line blocked" data-i18n="code.b2">- secrets/service_key.pem     [自动拦截私钥文件]</span>
+<span class="diff-line blocked" data-i18n="code.b3">- ~/.ssh/id_rsa               [自动拦截 SSH 密钥]</span>
 <span class="diff-line meta">───────────────────────────────────────────────────────</span>
 <span class="diff-line meta">Private Key Storage: ~/Library/Application Support/</span>
 <span class="diff-line safe">  SparkDotPrivate/ai_api_key.secret  (chmod 0600)</span></code></pre>
@@ -488,24 +564,32 @@
 
           <div class="principle-cards reveal">
             <div class="principle-card">
-              <div class="p-icon p-green">🔒</div>
+              <div class="p-icon p-green">
+                <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              </div>
               <h4 data-i18n="p1.title">100% 本地优先</h4>
-              <p data-i18n="p1.desc">右键增强、文件体积统计、SHA-256 校验、冻结截图与 Vision OCR 全部纯本地运行，零数据统计与埋点。</p>
+              <p data-i18n="p1.desc">右键增强、空间统计、SHA-256 校验、冻结截图与 Vision OCR 全部纯本地运行，零数据埋点。</p>
             </div>
             <div class="principle-card">
-              <div class="p-icon p-blue">🛡️</div>
+              <div class="p-icon p-blue">
+                <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5.5 3.8 10.7 8 12 4.2-1.3 8-6.5 8-12V5l-8-3Z"/></svg>
+              </div>
               <h4 data-i18n="p2.title">敏感文件硬隔离</h4>
-              <p data-i18n="p2.desc">打包代码与 AI 文档分析默认跳过 .env、.pem、.key、id_rsa 与 credentials.json，API Key 存于 0600 私有目录，本地通信配 64 位随机令牌鉴权。</p>
+              <p data-i18n="p2.desc">默认跳过 .env、.pem、.key、id_rsa 与 credentials.json，API Key 存于 0600 私有目录，本地通信配 64 位随机令牌。</p>
             </div>
             <div class="principle-card">
-              <div class="p-icon p-amber">🪶</div>
+              <div class="p-icon p-amber">
+                <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>
+              </div>
               <h4 data-i18n="p3.title">低侵入、不抢键</h4>
-              <p data-i18n="p3.desc">窗口整理快捷键默认关闭，绝不与 Raycast / Rectangle 冲突；AI 引擎默认关闭，需要时才开启。</p>
+              <p data-i18n="p3.desc">窗口整理快捷键默认关闭，不与 Raycast / Rectangle 冲突；AI 引擎默认关闭，需要时才开启。</p>
             </div>
             <div class="principle-card">
-              <div class="p-icon p-purple">⚡</div>
+              <div class="p-icon p-purple">
+                <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              </div>
               <h4 data-i18n="p4.title">纯原生、随时可退</h4>
-              <p data-i18n="p4.desc">不改系统底层文件，不装内核扩展；一条 brew uninstall --zap 即可干干净净彻底卸载。</p>
+              <p data-i18n="p4.desc">不改系统底层文件，不装内核扩展；一条 brew uninstall --zap 即可彻底干净卸载。</p>
             </div>
           </div>
         </div>
@@ -513,12 +597,12 @@
     </section>
 
     <!-- Keyboard Shortcuts -->
-    <section id="shortcuts" class="section">
+    <section id="shortcuts" class="section" style="padding-top: 24px;">
       <div class="container">
         <div class="section-header reveal">
-          <span class="eyebrow" data-i18n="key.eyebrow">效率快捷键</span>
+          <span class="eyebrow" data-i18n="key.eyebrow">Keyboard Shortcuts</span>
           <h2 data-i18n="key.title">记住三个键，日常提效翻倍</h2>
-          <p data-i18n="key.sub">截图与原位翻译默认即开即用（无需辅助功能权限）；窗口整理快捷键按需开启。</p>
+          <p data-i18n="key.sub">截图与原位翻译默认即开即用（无需辅助功能权限）；也支持一键切换 ⌃⌘A 优先接管截图。</p>
         </div>
 
         <div class="shortcuts-wrap reveal">
@@ -534,8 +618,8 @@
             <tbody>
               <tr>
                 <td data-i18n="k1.cat">智能冻结截图</td>
-                <td><kbd>⌥S</kbd></td>
-                <td data-i18n="k1.desc">1:1 冻结屏幕 · 标注 · 钉图 · 提字 · 按 T 原位覆译</td>
+                <td><kbd>⌥S</kbd> / <kbd>⌃⌘A</kbd></td>
+                <td data-i18n="k1.desc">~50ms 冻结双屏 · 文字/序号/马赛克标注 · 钉图 · 提字 · 按 T 原位覆译</td>
                 <td><span class="tag-on" data-i18n="key.on">默认开启</span></td>
               </tr>
               <tr>
@@ -547,7 +631,7 @@
               <tr>
                 <td data-i18n="k3.cat">截图直接提字</td>
                 <td><kbd>⌃⌥O</kbd></td>
-                <td data-i18n="k3.desc">框选直接 Apple Vision 离线识别文字并弹出编辑窗</td>
+                <td data-i18n="k3.desc">框选直接内存直传 Apple Vision 离线识别文字并弹出编辑窗</td>
                 <td><span class="tag-on" data-i18n="key.on">默认开启</span></td>
               </tr>
               <tr>
@@ -569,10 +653,10 @@
     </section>
 
     <!-- FAQ -->
-    <section id="faq" class="section section-band">
+    <section id="faq" class="section" style="padding-top: 24px;">
       <div class="container">
         <div class="section-header reveal">
-          <span class="eyebrow" data-i18n="faq.eyebrow">常见问题</span>
+          <span class="eyebrow" data-i18n="faq.eyebrow">FAQ</span>
           <h2 data-i18n="faq.title">上手前你可能想确认的事</h2>
         </div>
 
@@ -596,7 +680,7 @@
             </button>
             <div class="faq-a">
               <div class="faq-a-inner" data-i18n="q2.a">
-                因为个人免费软件未购买每年 $99 的 Apple Developer 商业公证，macOS 会给浏览器下载的文件加上隔离标记。推荐使用 <code>brew install --cask leeue14/tap/sparkdot</code> 或一行 <code>curl</code> 脚本安装，会自动帮你清除隔离属性，一步到位。
+                因为个人免费软件未购买每年 $99 的 Apple Developer 商业公证，macOS 会给浏览器下载的文件加上隔离标记。推荐使用 <code>brew install --cask leeue14/tap/sparkdot</code> 或一行 <code>curl</code> 脚本安装，会自动帮你清除隔离属性、启用扩展并直接启动。
               </div>
             </div>
           </div>
@@ -640,24 +724,26 @@
       </div>
     </section>
 
-    <!-- Bottom CTA Banner -->
-    <section class="cta-banner">
-      <div class="container cta-inner reveal">
-        <h2 data-i18n="cta.title">准备好让你的 Mac 顺手一倍了吗？</h2>
-        <p data-i18n="cta.sub">仅 ~3 MB 的纯原生 Swift 效率伴侣，一行 Homebrew 命令 10 秒完成安装。</p>
-        <div class="cta-buttons">
-          <a class="btn btn-white" href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="cta.download">
-            立即下载 v1.3.6
-          </a>
-          <a class="btn btn-outline-white" href="https://github.com/leeue14/SparkDot" target="_blank" rel="noopener noreferrer" data-i18n="cta.github">
-            查看 GitHub 仓库 →
-          </a>
+    <!-- Restrained Luxury Bottom CTA -->
+    <section class="cta-section">
+      <div class="container">
+        <div class="cta-card reveal">
+          <h2 data-i18n="cta.title">让你的 Mac 顺手一倍，现在只需 10 秒</h2>
+          <p data-i18n="cta.sub">仅 ~3 MB 的纯原生 Swift 效率伴侣，零广告零遥测，一行 Homebrew 安装即自动启动。</p>
+          <div class="cta-buttons">
+            <a class="btn btn-primary" href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="cta.download">
+              立即下载 v1.3.7
+            </a>
+            <button class="btn btn-ghost" id="ctaCopyBrew" type="button" data-i18n="cta.copyBrew">
+              复制 Homebrew 命令
+            </button>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Footer -->
+  <!-- Minimal Footer -->
   <footer class="footer">
     <div class="container">
       <div class="footer-grid">
@@ -666,7 +752,7 @@
             <img src="./assets/AppIcon.png" alt="SparkDot" />
             <span data-i18n="brand.name">闪点 · SparkDot</span>
           </div>
-          <p style="margin:0;font-size:0.88rem;color:var(--text-muted);max-width:300px;" data-i18n="footer.desc">
+          <p style="margin:0;font-size:0.86rem;color:var(--text-muted);max-width:300px;" data-i18n="footer.desc">
             作者：程序员Lee（10 年在职程序员，专注实用 AI 与 macOS 效率工具 · 抖音号 65996391706）。
           </p>
         </div>
@@ -674,8 +760,8 @@
         <div class="footer-col">
           <h4 data-i18n="footer.prod">产品</h4>
           <ul>
-            <li><a href="#features" data-i18n="nav.features">核心功能</a></li>
-            <li><a href="#showcase" data-i18n="nav.showcase">场景演练</a></li>
+            <li><a href="#stage" data-i18n="nav.stage">在线体验</a></li>
+            <li><a href="#features" data-i18n="nav.features">核心能力</a></li>
             <li><a href="#shortcuts" data-i18n="nav.shortcuts">快捷键</a></li>
             <li><a href="https://github.com/leeue14/SparkDot/releases/latest" target="_blank" rel="noopener noreferrer" data-i18n="footer.releases">下载最新版</a></li>
           </ul>
@@ -684,9 +770,9 @@
         <div class="footer-col">
           <h4 data-i18n="footer.open">项目与源码</h4>
           <ul>
-            <li><a href="https://github.com/leeue14/SparkDot" target="_blank" rel="noopener noreferrer">GitHub 主仓库</a></li>
+            <li><a href="https://github.com/leeue14/SparkDot" target="_blank" rel="noopener noreferrer" data-i18n="footer.repo">GitHub 主仓库</a></li>
             <li><a href="https://github.com/leeue14/homebrew-tap" target="_blank" rel="noopener noreferrer">Homebrew Tap</a></li>
-            <li><a href="https://github.com/leeue14/SparkDot/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">问题反馈 & 建议</a></li>
+            <li><a href="https://github.com/leeue14/SparkDot/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">问题反馈 &amp; 建议</a></li>
             <li><a href="https://github.com/leeue14/SparkDot/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">PolyForm Shield 1.0.0</a></li>
             <li><a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt (AI Docs)</a></li>
           </ul>
@@ -714,6 +800,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js?v=136"></script>
+  <script type="module" src="./app.js?v=137"></script>
 </body>
 </html>

@@ -170,6 +170,9 @@ final class WeChatStyleCaptureController: NSObject {
     var callbacks: Callbacks?
     var currentStartMode: StartMode = .standard
     var isActive = false
+    /// 双屏全天候鼠标追踪监听器（确保主副屏任意移动都 120Hz 实时跟手，不依赖焦点窗口）
+    private var localMouseMonitor: Any?
+    private var globalMouseMonitor: Any?
     /// 存储 FastScreenGrabber（使用 AnyObject 以兼容 macOS 13 部署目标）
     private var fastGrabberStorage: AnyObject?
 
@@ -278,12 +281,18 @@ final class WeChatStyleCaptureController: NSObject {
                 win.orderFrontRegardless()
                 if NSMouseInRect(mouseLoc, snap.screen.frame, false) {
                     activeMouseWin = win
+                    let localPt = NSPoint(
+                        x: mouseLoc.x - snap.screen.frame.minX,
+                        y: mouseLoc.y - snap.screen.frame.minY
+                    )
+                    win.canvasView.setInitialMagnifierPoint(localPt)
                 }
             }
 
             NSApp.activate(ignoringOtherApps: true)
             (activeMouseWin ?? self.overlayWindows.first)?.makeKeyAndOrderFront(nil)
             NSCursor.crosshair.set()
+            self.installMouseMonitors()
 
             let tPresented = CFAbsoluteTimeGetCurrent()
             let totalMs = (tPresented - tStart) * 1000.0
@@ -383,7 +392,52 @@ final class WeChatStyleCaptureController: NSObject {
         }
     }
 
+    private func installMouseMonitors() {
+        removeMouseMonitors()
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
+            self?.handleOverlayMouseMoved()
+            return event
+        }
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.handleOverlayMouseMoved()
+            }
+        }
+    }
+
+    private func removeMouseMonitors() {
+        if let m = localMouseMonitor {
+            NSEvent.removeMonitor(m)
+            localMouseMonitor = nil
+        }
+        if let m = globalMouseMonitor {
+            NSEvent.removeMonitor(m)
+            globalMouseMonitor = nil
+        }
+    }
+
+    private func handleOverlayMouseMoved() {
+        guard isActive, !overlayWindows.isEmpty else { return }
+        let mouseLoc = NSEvent.mouseLocation
+        for win in overlayWindows {
+            let canvas = win.canvasView
+            if NSMouseInRect(mouseLoc, canvas.screenFrame, false) {
+                if !win.isKeyWindow && !overlayWindows.contains(where: { $0.canvasView.isEditingText }) {
+                    win.makeKey()
+                }
+                let localPt = NSPoint(
+                    x: mouseLoc.x - canvas.screenFrame.minX,
+                    y: mouseLoc.y - canvas.screenFrame.minY
+                )
+                canvas.updateHover(at: localPt)
+            } else {
+                canvas.hideMagnifierIfIdle()
+            }
+        }
+    }
+
     func dismissOverlays() {
+        removeMouseMonitors()
         for win in overlayWindows {
             win.releaseBackdrop()
             win.orderOut(nil)
@@ -744,18 +798,23 @@ final class CaptureFreezeWindow: NSWindow {
             return
         }
         if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "c" {
-            canvasView.commitCopyIfReady()
-            return
-        }
-        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "z" {
-            canvasView.undoAnnotation()
+            // 已有选框时 ⌘C 复制截图；未框选（放大镜悬停态）时 ⌘C 直接复制当前像素色值
+            if canvasView.selectionRect.width >= 4 && canvasView.selectionRect.height >= 4 {
+                canvasView.commitCopyIfReady()
+            } else {
+                _ = canvasView.copyMagnifierColorIfReady()
+            }
             return
         }
         if !event.modifierFlags.contains(.command),
            !event.modifierFlags.contains(.control),
            !event.modifierFlags.contains(.option),
            event.charactersIgnoringModifiers?.lowercased() == "c",
-           canvasView.copyHoveredPixelColorIfReady() {
+           canvasView.copyMagnifierColorIfReady() {
+            return
+        }
+        if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers?.lowercased() == "z" {
+            canvasView.undoAnnotation()
             return
         }
         if !event.modifierFlags.contains(.command),
@@ -766,6 +825,16 @@ final class CaptureFreezeWindow: NSWindow {
             return
         }
         super.keyDown(with: event)
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        if !canvasView.isEditingText,
+           canvasView.magnifierPoint != nil,
+           event.keyCode == 56 || event.keyCode == 60, // 左/右 Shift
+           event.modifierFlags.contains(.shift) {
+            canvasView.toggleMagnifierColorFormat()
+        }
+        super.flagsChanged(with: event)
     }
 }
 
@@ -795,8 +864,9 @@ final class CaptureFreezeCanvasView: NSView {
     var onSelectionStarted: (() -> Void)?
 
     var hoveredWindowRect: NSRect = .zero
-    var hoveredMousePoint: NSPoint?
-    var hoveredPixelSample: (color: NSColor, hex: String)?
+    var magnifierPoint: NSPoint?
+    var magnifierPixelSample: (color: NSColor, hex: String, r: Int, g: Int, b: Int)?
+    var magnifierShowRGB = false
     var selectionRect: NSRect = .zero
     var dragMode: DragMode = .none
     var activeTool: CaptureAnnotationTool = .none
@@ -807,6 +877,7 @@ final class CaptureFreezeCanvasView: NSView {
     let colorBarView = NSVisualEffectView()
     let hoverTipContainer = NSView()
     let hoverTipLabel = NSTextField(labelWithString: "")
+    let magnifierView: CapturePixelMagnifierView
     var toolButtons: [CaptureAnnotationTool: ToolbarIconButton] = [:]
     var colorButtons: [CaptureColorDotButton] = []
     var undoButton: ToolbarIconButton?
@@ -848,12 +919,21 @@ final class CaptureFreezeCanvasView: NSView {
         self.startMode = startMode
         self.onAction = onAction
         self.onCancel = onCancel
+        self.magnifierView = CapturePixelMagnifierView(screenshotCG: screenshotCG, canvasSize: frame.size)
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
         toolbarView.isHidden = true
         colorBarView.isHidden = true
         hoverTipContainer.isHidden = true
+        magnifierView.isHidden = true
+        addSubview(magnifierView)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -864,36 +944,85 @@ final class CaptureFreezeCanvasView: NSView {
     // MARK: - Mouse Handling
 
     override func mouseMoved(with event: NSEvent) {
-        guard selectionRect.width < 4, case .none = dragMode else { return }
         let pt = convert(event.locationInWindow, from: nil)
-        let hit = localWindowRects.first(where: { $0.contains(pt) }) ?? .zero
-        var shouldRedraw = false
+        updateHover(at: pt)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hideMagnifierIfIdle()
+    }
+
+    func updateHover(at pt: NSPoint) {
+        guard selectionRect.width < 4, case .none = dragMode else { return }
+        let clamped = clampToBounds(pt)
+        let hit = localWindowRects.first(where: { $0.contains(clamped) }) ?? .zero
         if hit != hoveredWindowRect {
             hoveredWindowRect = hit
-            shouldRedraw = true
+            needsDisplay = true
         }
         if startMode == .standard {
-            hoveredMousePoint = pt
-            hoveredPixelSample = sampleExactPixelColor(at: pt)
-            shouldRedraw = true
-        }
-        if shouldRedraw {
-            needsDisplay = true
+            updateMagnifierView(at: clamped)
         }
     }
 
-    func copyHoveredPixelColorIfReady() -> Bool {
+    func hideMagnifierIfIdle() {
+        guard selectionRect.width < 4, case .none = dragMode else { return }
+        if hoveredWindowRect != .zero {
+            hoveredWindowRect = .zero
+            needsDisplay = true
+        }
+        hideMagnifier()
+    }
+
+    func updateMagnifierView(at pt: NSPoint) {
+        guard startMode == .standard else { return }
+        let clamped = clampToBounds(pt)
+        magnifierPoint = clamped
+        let sample = sampleExactPixelColor(at: clamped)
+        magnifierPixelSample = sample
+        magnifierView.update(
+            at: clamped,
+            in: bounds,
+            selectionRect: selectionRect,
+            sample: sample,
+            showRGB: magnifierShowRGB
+        )
+    }
+
+    func hideMagnifier() {
+        magnifierPoint = nil
+        if !magnifierView.isHidden {
+            magnifierView.isHidden = true
+        }
+    }
+
+    func setInitialMagnifierPoint(_ pt: NSPoint) {
+        guard startMode == .standard else { return }
+        updateMagnifierView(at: pt)
+    }
+
+    func toggleMagnifierColorFormat() {
+        magnifierShowRGB.toggle()
+        if let pt = magnifierPoint {
+            updateMagnifierView(at: pt)
+        }
+    }
+
+    func copyMagnifierColorIfReady() -> Bool {
         guard startMode == .standard,
               selectionRect.width < 4,
-              let sample = hoveredPixelSample else {
+              let sample = magnifierPixelSample else {
             return false
         }
+        let value = magnifierShowRGB
+            ? "rgb(\(sample.r), \(sample.g), \(sample.b))"
+            : sample.hex
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(sample.hex, forType: .string)
+        pb.setString(value, forType: .string)
         onCancel()
         ToastHUD.shared.show(
-            message: L("已复制色值 \(sample.hex)", "Copied Color \(sample.hex)"),
+            message: L("已复制色值 \(value)", "Copied Color \(value)"),
             symbol: "eyedropper.halffull",
             tint: sample.color,
             duration: 0.95
@@ -1008,8 +1137,6 @@ final class CaptureFreezeCanvasView: NSView {
 
         // 4. 在空白处按下 → 重新框选
         onSelectionStarted?()
-        hoveredMousePoint = nil
-        hoveredPixelSample = nil
         cancelActiveTextAnnotation()
         annotations.removeAll()
         draftAnnotation = nil
@@ -1122,6 +1249,9 @@ final class CaptureFreezeCanvasView: NSView {
         switch dragMode {
         case .creating(let anchor):
             selectionRect = normalizedRect(from: anchor, to: pt)
+            if startMode == .standard {
+                updateMagnifierView(at: pt)
+            }
             needsDisplay = true
 
         case .movingSelection(let startMouse, let origRect):
@@ -1131,10 +1261,14 @@ final class CaptureFreezeCanvasView: NSView {
             next.origin.x = min(max(next.origin.x, 0), bounds.width - next.width)
             next.origin.y = min(max(next.origin.y, 0), bounds.height - next.height)
             selectionRect = next
+            hideMagnifier()
             needsDisplay = true
 
         case .resizing(let handle, let origRect):
             selectionRect = resizedRect(from: origRect, handle: handle, to: pt)
+            if startMode == .standard {
+                updateMagnifierView(at: pt)
+            }
             needsDisplay = true
 
         case .drawingRect(let anchor):
@@ -1187,6 +1321,7 @@ final class CaptureFreezeCanvasView: NSView {
         defer { dragMode = .none }
         switch dragMode {
         case .creating:
+            hideMagnifier()
             if selectionRect.width >= 4 && selectionRect.height >= 4 {
                 hoveredWindowRect = .zero
                 if startMode == .instantTranslate {
@@ -1218,6 +1353,7 @@ final class CaptureFreezeCanvasView: NSView {
             needsDisplay = true
 
         case .movingSelection, .resizing:
+            hideMagnifier()
             if selectionRect.width >= 4 && selectionRect.height >= 4 {
                 positionToolbar()
             } else {

@@ -9,7 +9,7 @@
 
 [简体中文](README.md) | **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.3.6-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.3.7-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#privacy--security)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.3.6](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
+[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.3.7](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
 
 </div>
 
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 ### Option 3: Prebuilt Universal Binary (Apple Silicon & Intel)
 
-1. Download `SparkDot-v1.3.6-universal.dmg` from [Releases](https://github.com/leeue14/SparkDot/releases/latest).
+1. Download `SparkDot-v1.3.7-universal.dmg` from [Releases](https://github.com/leeue14/SparkDot/releases/latest).
 2. Drag `SparkDot.app` into `/Applications`.
 3. Clear the browser quarantine flag before first launch (ad-hoc signed indie build):
    ```bash

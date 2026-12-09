@@ -24,9 +24,6 @@ extension CaptureFreezeCanvasView {
                 bounds.fill()
             }
             drawInitialHint()
-            if startMode == .standard {
-                drawColorPickerPill()
-            }
             return
         }
 
@@ -110,8 +107,8 @@ extension CaptureFreezeCanvasView {
             )
         case .standard:
             hint = L(
-                "拖动框选 · 单击选窗 · 按 C 取色 · 选后按 T 原位覆译 · Esc 取消",
-                "Drag to select · Click window · Press C to pick color · T to translate · Esc to cancel"
+                "拖动框选区域 · 单击选中当前窗口 · 框选后按 T 原位覆译 · Esc 取消",
+                "Drag to select · Click window · Press T to translate in-place · Esc to cancel"
             )
         }
         let attrs: [NSAttributedString.Key: Any] = [
@@ -353,7 +350,7 @@ extension CaptureFreezeCanvasView {
     }
 
     /// 单像素极速取色（仅裁剪 1×1 CGImage，耗时 < 0.03ms，确保 120Hz 零掉帧）
-    func sampleExactPixelColor(at viewPoint: NSPoint) -> (color: NSColor, hex: String)? {
+    func sampleExactPixelColor(at viewPoint: NSPoint) -> (color: NSColor, hex: String, r: Int, g: Int, b: Int)? {
         guard let cg = screenshotCG, bounds.width > 0, bounds.height > 0 else { return nil }
         let scaleX = CGFloat(cg.width) / bounds.width
         let scaleY = CGFloat(cg.height) / bounds.height
@@ -379,54 +376,7 @@ extension CaptureFreezeCanvasView {
         let b = Int(rgba[2])
         let hex = String(format: "#%02X%02X%02X", r, g, b)
         let color = NSColor(srgbRed: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1.0)
-        return (color, hex)
-    }
-
-    /// 鼠标右下方跟随显示的极简取色小胶囊（显示色块 + #RRGGBB + C 复制提示）
-    func drawColorPickerPill() {
-        guard let pt = hoveredMousePoint, let sample = hoveredPixelSample else { return }
-        let hexAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold),
-            .foregroundColor: NSColor.white
-        ]
-        let tipAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 10.5, weight: .medium),
-            .foregroundColor: NSColor.white.withAlphaComponent(0.68)
-        ]
-        let hexStr = NSAttributedString(string: sample.hex, attributes: hexAttrs)
-        let tipStr = NSAttributedString(string: L("· C 复制", "· C Copy"), attributes: tipAttrs)
-        let hexSz = hexStr.size()
-        let tipSz = tipStr.size()
-
-        let swatchSide: CGFloat = 12
-        let pillW = ceil(10 + swatchSide + 7 + hexSz.width + 6 + tipSz.width + 10)
-        let pillH: CGFloat = 26
-
-        var px = pt.x + 16
-        var py = pt.y - pillH - 14
-        if px + pillW > bounds.width - 8 { px = pt.x - pillW - 14 }
-        if py < 8 { py = pt.y + 16 }
-        px = min(max(px, 8), bounds.width - pillW - 8)
-        py = min(max(py, 8), bounds.height - pillH - 8)
-
-        let rect = NSRect(x: round(px), y: round(py), width: pillW, height: pillH)
-        let bg = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
-        NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.115, alpha: 0.90).setFill()
-        bg.fill()
-        NSColor.white.withAlphaComponent(0.18).setStroke()
-        bg.lineWidth = 0.75
-        bg.stroke()
-
-        let swatchRect = NSRect(x: rect.minX + 10, y: rect.midY - swatchSide / 2.0, width: swatchSide, height: swatchSide)
-        let swatchPath = NSBezierPath(roundedRect: swatchRect, xRadius: 3, yRadius: 3)
-        sample.color.setFill()
-        swatchPath.fill()
-        NSColor.white.withAlphaComponent(0.55).setStroke()
-        swatchPath.lineWidth = 0.8
-        swatchPath.stroke()
-
-        hexStr.draw(at: NSPoint(x: swatchRect.maxX + 7, y: rect.midY - hexSz.height / 2.0))
-        tipStr.draw(at: NSPoint(x: swatchRect.maxX + 7 + hexSz.width + 6, y: rect.midY - tipSz.height / 2.0))
+        return (color, hex, r, g, b)
     }
 
     /// 区域平均取色（9 采样点均值），比单点采样更均匀真实，杜绝白底黑字因采到白隙而漏字
@@ -605,5 +555,234 @@ extension CaptureFreezeCanvasView {
 
     func clampToRect(_ pt: NSPoint, inside r: NSRect) -> NSPoint {
         NSPoint(x: min(max(pt.x, r.minX), r.maxX), y: min(max(pt.y, r.minY), r.maxY))
+    }
+}
+
+// MARK: - 120Hz 独立轻量高清像素放大镜子视图（仅重绘 128×170 局部，不触发全屏重绘）
+
+final class CapturePixelMagnifierView: NSView {
+    static let cardWidth: CGFloat = 128
+    static let zoomHeight: CGFloat = 100
+    static let infoHeight: CGFloat = 70
+    static let cardHeight: CGFloat = zoomHeight + infoHeight
+
+    private let screenshotCG: CGImage
+    private let canvasSize: NSSize
+    private var focusPoint: NSPoint = .zero
+    private var selectionRect: NSRect = .zero
+    private var sample: (color: NSColor, hex: String, r: Int, g: Int, b: Int)?
+    private var showRGB = false
+
+    init(screenshotCG: CGImage, canvasSize: NSSize) {
+        self.screenshotCG = screenshotCG
+        self.canvasSize = canvasSize
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.cardWidth, height: Self.cardHeight))
+        wantsLayer = true
+        if let layer = self.layer {
+            layer.cornerRadius = 8
+            layer.masksToBounds = false
+            layer.shadowColor = NSColor.black.cgColor
+            layer.shadowOpacity = 0.48
+            layer.shadowRadius = 10
+            layer.shadowOffset = NSSize(width: 0, height: -4)
+            layer.actions = [
+                "position": NSNull(),
+                "bounds": NSNull(),
+                "hidden": NSNull(),
+                "contents": NSNull()
+            ]
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// 鼠标点击与移动事件完全穿透到底层截图画布
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func update(
+        at pt: NSPoint,
+        in canvasBounds: NSRect,
+        selectionRect: NSRect,
+        sample: (color: NSColor, hex: String, r: Int, g: Int, b: Int)?,
+        showRGB: Bool
+    ) {
+        self.focusPoint = pt
+        self.selectionRect = selectionRect
+        self.sample = sample
+        self.showRGB = showRGB
+
+        var cardX = pt.x + 18
+        var cardY = pt.y - Self.cardHeight - 16
+        if cardX + Self.cardWidth > canvasBounds.width - 10 {
+            cardX = pt.x - Self.cardWidth - 18
+        }
+        if cardY < 10 {
+            cardY = pt.y + 18
+        }
+        cardX = min(max(cardX, 10), canvasBounds.width - Self.cardWidth - 10)
+        cardY = min(max(cardY, 10), canvasBounds.height - Self.cardHeight - 10)
+
+        frame.origin = NSPoint(x: round(cardX), y: round(cardY))
+        if isHidden { isHidden = false }
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return }
+
+        let cardRect = bounds
+        let zoomRect = NSRect(x: 0, y: Self.infoHeight, width: Self.cardWidth, height: Self.zoomHeight)
+        let infoRect = NSRect(x: 0, y: 0, width: Self.cardWidth, height: Self.infoHeight)
+        let cardPath = NSBezierPath(roundedRect: cardRect, xRadius: 8, yRadius: 8)
+
+        NSGraphicsContext.saveGraphicsState()
+        cardPath.addClip()
+
+        // 1. 上半部 6× 高清近邻像素放大区
+        let scaleX = CGFloat(screenshotCG.width) / canvasSize.width
+        let scaleY = CGFloat(screenshotCG.height) / canvasSize.height
+        let centerPxX = Int(floor(focusPoint.x * scaleX))
+        let centerPxY = Int(floor((canvasSize.height - focusPoint.y) * scaleY))
+
+        let patchCols = 25
+        let patchRows = 20
+        let halfC = patchCols / 2
+        let halfR = patchRows / 2
+
+        NSColor.black.setFill()
+        zoomRect.fill()
+
+        let srcX0 = centerPxX - halfC
+        let srcY0 = centerPxY - halfR
+        let clampedX0 = max(0, srcX0)
+        let clampedY0 = max(0, srcY0)
+        let clampedX1 = min(screenshotCG.width, srcX0 + patchCols)
+        let clampedY1 = min(screenshotCG.height, srcY0 + patchRows)
+
+        let cellW = zoomRect.width / CGFloat(patchCols)
+        let cellH = zoomRect.height / CGFloat(patchRows)
+
+        if clampedX1 > clampedX0, clampedY1 > clampedY0,
+           let patchCG = screenshotCG.cropping(to: CGRect(
+               x: clampedX0,
+               y: clampedY0,
+               width: clampedX1 - clampedX0,
+               height: clampedY1 - clampedY0
+           )),
+           let ctx = NSGraphicsContext.current?.cgContext {
+            let destX = zoomRect.minX + CGFloat(clampedX0 - srcX0) * cellW
+            let bottomOffsetRows = (srcY0 + patchRows) - clampedY1
+            let destY = zoomRect.minY + CGFloat(bottomOffsetRows) * cellH
+            let destRect = CGRect(
+                x: destX,
+                y: destY,
+                width: CGFloat(clampedX1 - clampedX0) * cellW,
+                height: CGFloat(clampedY1 - clampedY0) * cellH
+            )
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            ctx.draw(patchCG, in: destRect)
+            ctx.restoreGState()
+        }
+
+        // 十字准星（系统强调色）+ 正中 1×1 像素白框
+        let crossX = round(zoomRect.minX + (CGFloat(halfC) + 0.5) * cellW) + 0.5
+        let crossY = round(zoomRect.minY + (CGFloat(patchRows - 1 - halfR) + 0.5) * cellH) + 0.5
+        NSColor.controlAccentColor.withAlphaComponent(0.92).setStroke()
+
+        let vLine = NSBezierPath()
+        vLine.move(to: NSPoint(x: crossX, y: zoomRect.minY))
+        vLine.line(to: NSPoint(x: crossX, y: zoomRect.maxY))
+        vLine.lineWidth = 1.2
+        vLine.stroke()
+
+        let hLine = NSBezierPath()
+        hLine.move(to: NSPoint(x: zoomRect.minX, y: crossY))
+        hLine.line(to: NSPoint(x: zoomRect.maxX, y: crossY))
+        hLine.lineWidth = 1.2
+        hLine.stroke()
+
+        let centerCell = NSRect(
+            x: zoomRect.minX + CGFloat(halfC) * cellW,
+            y: zoomRect.minY + CGFloat(patchRows - 1 - halfR) * cellH,
+            width: cellW,
+            height: cellH
+        )
+        NSColor.white.withAlphaComponent(0.95).setStroke()
+        let centerBox = NSBezierPath(rect: centerCell)
+        centerBox.lineWidth = 1.0
+        centerBox.stroke()
+
+        // 2. 下半部信息栏
+        NSColor(calibratedRed: 0.10, green: 0.11, blue: 0.135, alpha: 0.96).setFill()
+        infoRect.fill()
+        NSColor.white.withAlphaComponent(0.12).setFill()
+        NSRect(x: 0, y: infoRect.maxY - 0.5, width: infoRect.width, height: 0.5).fill()
+
+        let labelAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11.0, weight: .regular),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.76)
+        ]
+        let valueAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 11.0, weight: .medium),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.96)
+        ]
+        let hintAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10.0, weight: .regular),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.46)
+        ]
+
+        let padX: CGFloat = 9
+        let isSelecting = selectionRect.width >= 4 && selectionRect.height >= 4
+
+        let row1Label = NSAttributedString(string: isSelecting ? L("尺寸", "Size") : L("坐标", "POS"), attributes: labelAttrs)
+        let row1ValText: String
+        if isSelecting {
+            let pw = Int(round(selectionRect.width * scaleX))
+            let ph = Int(round(selectionRect.height * scaleY))
+            row1ValText = "\(pw) × \(ph)"
+        } else {
+            row1ValText = "\(Int(round(focusPoint.x))), \(Int(round(canvasSize.height - focusPoint.y)))"
+        }
+        let row1Val = NSAttributedString(string: row1ValText, attributes: valueAttrs)
+        let row1Y = infoRect.maxY - 21
+        row1Label.draw(at: NSPoint(x: padX, y: row1Y))
+        row1Val.draw(at: NSPoint(x: infoRect.maxX - padX - row1Val.size().width, y: row1Y))
+
+        let row2Label = NSAttributedString(string: L("色值", "Color"), attributes: labelAttrs)
+        let colorValText: String
+        if let s = sample {
+            colorValText = showRGB ? "\(s.r),\(s.g),\(s.b)" : s.hex
+        } else {
+            colorValText = "#000000"
+        }
+        let row2Val = NSAttributedString(string: colorValText, attributes: valueAttrs)
+        let row2Y = infoRect.maxY - 40
+        row2Label.draw(at: NSPoint(x: padX, y: row2Y))
+        let valX = infoRect.maxX - padX - row2Val.size().width
+        row2Val.draw(at: NSPoint(x: valX, y: row2Y))
+        if let s = sample, !showRGB {
+            let swSide: CGFloat = 8
+            let swRect = NSRect(x: valX - swSide - 5, y: row2Y + 3, width: swSide, height: swSide)
+            let swPath = NSBezierPath(roundedRect: swRect, xRadius: 2, yRadius: 2)
+            s.color.setFill()
+            swPath.fill()
+            NSColor.white.withAlphaComponent(0.45).setStroke()
+            swPath.lineWidth = 0.6
+            swPath.stroke()
+        }
+
+        let hintText = isSelecting
+            ? L("松手完成框选", "Release to select")
+            : L("按 ⌘C 复制色值", "⌘C to copy color")
+        let row3Hint = NSAttributedString(string: hintText, attributes: hintAttrs)
+        row3Hint.draw(at: NSPoint(x: padX, y: 9))
+
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSColor.white.withAlphaComponent(0.18).setStroke()
+        let outline = NSBezierPath(roundedRect: cardRect.insetBy(dx: 0.4, dy: 0.4), xRadius: 8, yRadius: 8)
+        outline.lineWidth = 0.8
+        outline.stroke()
     }
 }

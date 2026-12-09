@@ -1,97 +1,109 @@
+const DOWNLOAD_DISPLAY_THRESHOLD = 500;
+
+const ICON_SUN = `<svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+const ICON_MOON = `<svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>`;
+
 const i18n = {
   zh: {
+    "page.title": "闪点 · SparkDot — 免费纯原生 macOS 访达右键、50ms 冻结截图 OCR、原位翻译与窗口分屏工具",
     "brand.name": "闪点 · SparkDot",
-    "nav.features": "核心功能",
-    "nav.showcase": "场景演练",
+    "nav.stage": "在线体验",
+    "nav.features": "核心能力",
     "nav.principles": "安全原则",
     "nav.shortcuts": "快捷键",
     "nav.faq": "常见问题",
-    "hero.badge": "✦ v1.3.6 正式发布 · 支持 Homebrew 一行安装",
-    "hero.title": "闪点 · SparkDot",
-    "hero.lead": "把访达右键、原位冻结截图与无缝覆译、多应用智能平铺和 AI 代码打包融进一个 <strong>仅 ~3 MB 的纯原生 Swift</strong> 菜单栏伴侣。",
-    "hero.p1": "纯原生 Swift",
-    "hero.p2": "零第三方依赖",
-    "hero.p3": "本地优先零遥测",
-    "hero.p4": "源码公开免费用",
-    "hero.download": "免费下载安装包",
-    "hero.explore": "查看交互演练 →",
-    "hero.cliHint": "自动校验 SHA-256 并清除隔离标记",
-    "hero.copy": "复制命令",
+    "nav.download": "免费下载",
+    "hero.badge": "v1.3.7 · ~50ms 极速截图 · 120Hz 放大镜取色 · 纯原生 Swift",
+    "hero.title": "让 macOS 顺手到<br />像系统本来就这样",
+    "hero.lead": "把访达右键增强、<strong>50ms 冻结截图与像素取色</strong>、免 Key 原位覆译与多窗防重叠分屏，浓缩进一个 <strong>~3 MB 零依赖原生伴侣</strong>。",
+    "hero.download": "免费下载 v1.3.7",
+    "hero.copy": "复制",
     "hero.copied": "✓ 已复制",
-    "hero.meta": "支持 macOS 13.0+ · Apple Silicon (M1–M4) & Intel 通用二进制 · 无需完整 Xcode",
+    "hero.meta": "<span>macOS 13.0+</span><span>Apple Silicon &amp; Intel</span><span>零广告 · 零遥测</span><span>源码公开免费用</span>",
     "sim.tabTranslate": "原位覆译",
+    "sim.tabPicker": "像素取色",
     "sim.tabFinder": "访达右键",
     "sim.tabWindow": "智能分屏",
-    "sim.translateReady": "点击右侧体验：英文原地无缝融合成中文",
+    "sim.asideTitle": "像网页本来就是中文一样自然",
+    "sim.asideDesc": "自动采样原图底色与字号排版，直接在原位置替换文字；免 API Key 开箱即用，macOS 26+ 支持静默离线翻译。",
+    "sim.asideB1": "自动背景取色融合，告别黑底贴纸",
+    "sim.asideB2": "空格键随时对照原文 / 译文",
+    "sim.asideB3": "支持直接拖选终端报错与图片文字",
+    "sim.translateReady": "点击右侧按钮：实时预览英文原位无缝覆译成中文",
     "sim.translateDone": "✓ 已按原网页底色无缝覆盖中文，点击可切回对照",
-    "sim.btnTranslate": "✦ 体验原位覆译 (⌃⌥T)",
+    "sim.btnTranslate": "体验原位覆译 (⌃⌥T)",
     "sim.btnOrig": "看原图",
     "sim.btnOverlay": "看覆译",
-    "sim.ctxPack": "✦ 合并代码发给 AI",
-    "sim.ctxPath": "📋 复制完整路径",
-    "sim.ctxTerm": "⌘ 在 Ghostty / Cursor 打开",
-    "sim.ctxSize": "📊 查看文件夹 Top 12 占用",
-    "sim.ctxNew": "✨ 粘贴剪贴板为文件",
-    "sim.winHint": "点击切换布局：自动避让最小尺寸限制",
+    "sim.pickCoord": "坐标",
+    "sim.pickVal": "色值",
+    "sim.pickCopyHint": "点击或按 C 复制色值",
+    "sim.pickerHint": "移动光标体验 2x Retina 6× 近邻放大取色，点击任意像素复制",
+    "sim.btnCopyColor": "复制色值",
+    "sim.toastCopiedPrefix": "已复制 ",
+    "sim.blockedTag": "自动拦截",
+    "sim.ctxPack": "合并代码发给 AI",
+    "sim.ctxPath": "复制完整路径",
+    "sim.ctxTerm": "在 Ghostty / Cursor 打开",
+    "sim.ctxSize": "查看文件夹 Top 12 占用",
+    "sim.ctxNew": "粘贴剪贴板为文件",
+    "sim.winHint": "点击切换布局：二维协商窗口最小尺寸，杜绝重叠裁切",
     "sim.lay3": "3 窗防重叠",
     "sim.lay2": "左右分屏",
     "sim.layReset": "还原",
-    "feat.eyebrow": "为什么选择闪点 · SparkDot",
-    "feat.title": "一个原生小工具，顶替菜单栏里三四个常驻软件",
-    "feat.sub": "不用 Electron、不占后台内存、没有广告订阅。每一项功能都围绕 Mac 开发者最高频的真实痛点打磨。",
-    "m.size": "~3 MB",
-    "m.sizeLabel": "安装包体积",
-    "m.swiftLabel": "纯原生 Swift",
-    "m.depLabel": "第三方依赖",
-    "m.testLabel": "全量单测护航",
-    "m.downloadsLabel": "累计下载",
+    "feat.eyebrow": "Core Capabilities",
+    "feat.title": "每一项细节，都按系统级原生打磨",
+    "feat.sub": "摒弃臃肿的跨平台套壳与多工具割裂，全套高频桌面效率直接融入 macOS 原生体验。",
     "f1.title": "访达右键全套补强",
-    "f1.desc": "复制路径、原生弹窗新建嵌套文件、剪贴板一键存为 .png/.json/.md、切换系统隐藏点文件、真实图标快开 Ghostty / iTerm2 / Cursor / Antigravity。",
-    "f2.title": "⌥S 冻结截图 · ⌃⌥T 原位覆译",
-    "f2.desc": "双屏 1:1 冻结自动选窗、矩形/箭头/粗粒马赛克标注、原地钉住贴图、Apple Vision 离线提字；⌃⌥T 框选松手瞬间按原图底色把中文无缝盖回网页原位置。",
-    "f3.title": "文件夹 Top 12 占用 & 哈希",
-    "f3.desc": "彻底补齐访达显示“--”的缺口：右键异步统计文件夹总大小并绘制 Top 12 彩色占比条，单文件自动展示图片分辨率与流式 SHA-256 / MD5 校验。",
-    "f4.title": "约束感知多应用分屏",
-    "f4.desc": "支持同应用多窗口、二维残余空间协商防窗口被截断、3 窗自动把高最小尺寸应用移至主位防重叠，并支持 ⌃⌥Z 一键撤销。",
-    "f5.title": "AI 代码打包 + 密钥自动拦截",
-    "f5.desc": "多选代码文件或目录一键合并为带高亮与 Token 估算的 Markdown，复制 ASCII 目录树与 @路径引用，自动拦截 .env / .key / id_rsa。",
-    "f6.title": "可选双模式 AI 引擎（默认关闭）",
-    "f6.desc": "支持自带 Key（DeepSeek / OpenAI / 火山方舟 / 百炼 / Gemini / 本地 Ollama）或复用本机已登录的 agy / claude / codex CLI，解锁截图解释、文档速览与批量重命名。",
-    "show.eyebrow": "实景与交互演练",
-    "show.title": "开箱即用的顺滑手感",
-    "show.sub": "从菜单栏到访达右键，再到全屏冻结截图与偏好设置，全套原生 Cocoa 体验，中英文一键实时热切换。",
-    "show.t1": "全流程动态演示",
-    "show.t2": "四大核心能力",
-    "show.t3": "访达右键 & 离线 OCR",
-    "show.p1Title": "截图、原位覆译、AI 追问与分屏一气呵成",
-    "show.p1Desc": "无需在四五个菜单栏工具之间来回切换，所有动作都在原生系统层以毫秒级响应完成。",
-    "show.p1b1": "按 ⌃⌥T 框选外文段落，松手即按原背景色原地盖回中文",
-    "show.p1b2": "按 ⌥S 冻结屏幕标注、原地钉住贴图（支持滚轮缩放与右键再提字）",
-    "show.p1b3": "AI 浮窗支持原生 Markdown 富文本排版、Tab 缓存秒切与多轮追问",
-    "show.p2Title": "黑曜石炽金视觉 · 原生 macOS 手感",
-    "show.p2Desc": "原生 Swift + AppKit 打造，标准系统窗口与标题栏，冷启动瞬间就绪，待机几乎零 CPU 占用，双架构同时原生支持 Apple Silicon 与 Intel Mac。",
-    "show.p2b1": "5 页偏好设置：通用、右键菜单、终端应用、窗口整理、AI 引擎",
-    "show.p2b2": "中英文界面无需重启实时切换，自动跟随 macOS 系统语言",
-    "show.p2b3": "内置 GitHub Releases 更新检查与 Homebrew 丝滑升级",
-    "show.p3Title": "把高频终端与开发操作放进访达右键",
-    "show.p3Desc": "自动扫描本机已安装的终端、IDE 与 AI CLI 并展示真实图标，9 项右键菜单自由开关。",
-    "show.p3b1": "自动识别 cmux / Ghostty / iTerm2 / Warp / Cursor / Antigravity / JetBrains",
-    "show.p3b2": "支持右键直接离线识别图片文字（Apple Vision，支持中英日韩）",
-    "show.p3b3": "空白处一键切换 .env / .git 隐藏文件显隐与智能整理桌面窗口",
-    "prin.eyebrow": "设计原则与隐私承诺",
-    "prin.title": "本地优先、零遥测，把密钥留在你自己的硬盘里",
+    "f1.desc": "新建嵌套文件与 Word/Excel/PPT、剪贴板一键存文件、复制路径、显隐点文件，真实图标快开 Ghostty / Cursor / Antigravity。",
+    "f2.title": "~50ms 瞬时冻结截图 · 标注与离线提字",
+    "f2.desc": "预热 ScreenCaptureKit 毫秒级冻结双屏，支持原生中文输入法文字标注、①②③ 步骤序号、6 色浮条、粗粒马赛克、原地钉图与零落盘内存直传 Vision OCR。",
+    "f3.title": "文件夹 Top 12 占用 &amp; 哈希校验",
+    "f3.desc": "告别访达列表的 “--”：异步统计文件夹真实大小并绘制 Top 12 占比条，单文件直出图片分辨率与流式 SHA-256 / MD5。",
+    "f6.title": "可选双模式 AI 引擎 · 智能防重叠分屏",
+    "f6.desc": "AI 默认关闭不打扰；开启后可复用本机已登录的 agy / claude / codex CLI（免配 Key）或自带任意兼容 API，解锁截图深度解释、文档速览与批量智能重命名。",
+    "mock.capStep1": "自动吸附窗口边界，拖拽即选",
+    "mock.capStep2": "支持原生中文输入法，原地落笔不跳动",
+    "mock.capNote": "此处直接定位到根因 → 按 ⌘C 复制",
+    "mock.capTools": "矩形 · 箭头 · 文字 · ① 序号 · 马赛克 · 钉图 · 提字 · 覆译",
+    "mock.fm1": "复制完整路径",
+    "mock.fm2": "新建文件 (Markdown / Office / JSON)",
+    "mock.fm3": "在此处打开 (Ghostty / Cursor)",
+    "mock.fm4": "识别图片文字 (离线 Apple Vision)",
+    "mock.fm5": "切换显示 / 隐藏点文件 (.env / .git)",
+    "mock.ai1": "直接复用本机 agy / claude / codex 登录态，截图报错一键定位根因并支持多轮追问。",
+    "mock.ai2": "自动探测应用最小宽高约束，2~4 窗平铺永不截断重叠，⌃⌥Z 一键瞬间还原。",
+    "cmp.kicker": "ONE NATIVE APP · ZERO BLOAT",
+    "cmp.title": "一个 ~3 MB 原生伴侣，替掉菜单栏四五个常驻工具",
+    "cmp.desc": "待机近零 CPU、无后台广告与弹窗订阅，随时一条 <code>brew uninstall --zap</code> 干干净净退场。",
+    "cmp.t1": "访达右键工具",
+    "cmp.t2": "截图标注与贴图",
+    "cmp.t3": "离线 OCR 与划屏翻译",
+    "cmp.t4": "窗口分屏管理",
+    "cmp.t5": "AI 代码打包脚本",
+    "m.size": "~3 MB",
+    "m.sizeLabel": "通用二进制体积",
+    "m.speedLabel": "截图唤起耗时",
+    "m.depLabel": "第三方依赖与遥测",
+    "m.testLabel": "单测全量护航",
+    "m.downloadsLabel": "累计下载",
+    "prin.eyebrow": "Privacy First",
+    "prin.title": "本地优先、零遥测，密钥永远留在本地硬盘",
     "prin.sub": "所有核心能力完全离线运行；即便给 AI 打包代码或启用可选 AI 引擎，也有硬性安全边界护航。",
+    "code.comment": "// 合并选中目录并复制给 AI（自动过滤二进制与密钥）",
+    "code.b1": "- .env.local                  [自动拦截敏感密钥]",
+    "code.b2": "- secrets/service_key.pem     [自动拦截私钥文件]",
+    "code.b3": "- ~/.ssh/id_rsa               [自动拦截 SSH 密钥]",
     "p1.title": "100% 本地优先",
-    "p1.desc": "右键增强、文件体积统计、SHA-256 校验、冻结截图与 Vision OCR 全部纯本地运行，零数据统计与埋点。",
+    "p1.desc": "右键增强、空间统计、SHA-256 校验、冻结截图与 Vision OCR 全部纯本地运行，零数据埋点。",
     "p2.title": "敏感文件硬隔离",
-    "p2.desc": "打包代码与 AI 文档分析默认跳过 .env、.pem、.key、id_rsa 与 credentials.json，API Key 存于 0600 私有目录，本地通信配 64 位随机令牌鉴权。",
+    "p2.desc": "默认跳过 .env、.pem、.key、id_rsa 与 credentials.json，API Key 存于 0600 私有目录，本地通信配 64 位随机令牌。",
     "p3.title": "低侵入、不抢键",
-    "p3.desc": "窗口整理快捷键默认关闭，绝不与 Raycast / Rectangle 冲突；AI 引擎默认关闭，需要时才开启。",
+    "p3.desc": "窗口整理快捷键默认关闭，不与 Raycast / Rectangle 冲突；AI 引擎默认关闭，需要时才开启。",
     "p4.title": "纯原生、随时可退",
-    "p4.desc": "不改系统底层文件，不装内核扩展；一条 brew uninstall --zap 即可干干净净彻底卸载。",
-    "key.eyebrow": "效率快捷键",
+    "p4.desc": "不改系统底层文件，不装内核扩展；一条 brew uninstall --zap 即可彻底干净卸载。",
+    "key.eyebrow": "Keyboard Shortcuts",
     "key.title": "记住三个键，日常提效翻倍",
-    "key.sub": "截图与原位翻译默认即开即用（无需辅助功能权限）；窗口整理快捷键按需开启。",
+    "key.sub": "截图与原位翻译默认即开即用（无需辅助功能权限）；也支持一键切换 ⌃⌘A 优先接管截图。",
     "key.col1": "场景",
     "key.col2": "快捷键",
     "key.col3": "说明",
@@ -99,134 +111,143 @@ const i18n = {
     "key.on": "默认开启",
     "key.opt": "可选开启",
     "k1.cat": "智能冻结截图",
-    "k1.desc": "1:1 冻结屏幕 · 标注 · 钉图 · 提字 · 按 T 原位覆译",
+    "k1.desc": "~50ms 冻结双屏 · 文字/序号/马赛克标注 · 钉图 · 提字 · 按 T 原位覆译",
     "k2.cat": "原位划区翻译",
     "k2.desc": "拖选英文区域，松手瞬间按原底色把中文无缝盖回网页原位",
     "k3.cat": "截图直接提字",
-    "k3.desc": "框选直接 Apple Vision 离线识别文字并弹出编辑窗",
+    "k3.desc": "框选直接内存直传 Apple Vision 离线识别文字并弹出编辑窗",
     "k4.cat": "多应用智能整理",
     "k4.desc": "双窗左右 / 双窗上下 / 2~4 窗防重叠智能平铺 / 一键撤销",
     "k5.cat": "单窗口经典分屏",
     "k5.desc": "半屏 / 铺满当前屏 / 舒适居中 / 2:1 分屏 / 移至下屏",
-    "faq.eyebrow": "常见问题",
+    "faq.eyebrow": "FAQ",
     "faq.title": "上手前你可能想确认的事",
     "q1.q": "SparkDot 是免费的吗？协议是什么？",
     "q1.a": "是的，采用 PolyForm Shield 1.0.0 源码公开协议：个人和公司都可以完全免费使用，零广告、零会员订阅、零联网激活，只是不得用来开发竞品。你既可以用 Homebrew / Releases 安装，也可以拉取源码自行审阅和本地编译。",
     "q2.q": "为什么手动下载 .dmg 时需要执行 xattr -cr？",
-    "q2.a": "因为个人免费软件未购买每年 $99 的 Apple Developer 商业公证，macOS 会给浏览器下载的文件加上隔离标记。推荐使用 <code>brew install --cask leeue14/tap/sparkdot</code> 或一行 <code>curl</code> 脚本安装，会自动帮你清除隔离属性，一步到位。",
+    "q2.a": "因为个人免费软件未购买每年 $99 的 Apple Developer 商业公证，macOS 会给浏览器下载的文件加上隔离标记。推荐使用 <code>brew install --cask leeue14/tap/sparkdot</code> 或一行 <code>curl</code> 脚本安装，会自动帮你清除隔离属性、启用扩展并直接启动。",
     "q3.q": "安装后访达右键没有出现 SparkDot 怎么办？",
     "q3.a": "首次启动时若检测到扩展未启用，SparkDot 会自动弹窗一键带你前往「系统设置 → 通用 → 登录项与扩展 → 访达扩展」，勾选 <strong>SparkDot</strong> 即可。极少数情况下重启访达（⌥ 右键 Dock 访达图标 → 重新开启）就会立刻显示。",
     "q4.q": "原位覆译需要配置 API Key 吗？",
     "q4.a": "不需要！原位覆译和快捷翻译都是免 Key、免模型开箱即用的（macOS 26+ 若已装系统离线翻译包还会静默走本地毫秒级离线翻译）。只有你想使用「AI 深度解释 / 文档速览 / 批量智能重命名」时才按需配置自己的 API Key 或本机 CLI。",
     "q5.q": "我已经装了 Raycast 或 Rectangle，快捷键会冲突吗？",
     "q5.a": "不会。窗口整理的全局快捷键默认是关闭的，你可以只用它的访达右键与 ⌥S / ⌃⌥T 截图覆译功能，或者在偏好设置中按需开启窗口快捷键。",
-    "cta.title": "准备好让你的 Mac 顺手一倍了吗？",
-    "cta.sub": "仅 ~3 MB 的纯原生 Swift 效率伴侣，一行 Homebrew 命令 10 秒完成安装。",
-    "cta.download": "立即下载 v1.3.6",
-    "cta.github": "查看 GitHub 仓库 →",
+    "cta.title": "让你的 Mac 顺手一倍，现在只需 10 秒",
+    "cta.sub": "仅 ~3 MB 的纯原生 Swift 效率伴侣，零广告零遥测，一行 Homebrew 安装即自动启动。",
+    "cta.download": "立即下载 v1.3.7",
+    "cta.copyBrew": "复制 Homebrew 命令",
+    "cta.copiedBrew": "✓ 已复制 Homebrew 命令",
     "footer.desc": "作者：程序员Lee（10 年在职程序员，专注实用 AI 与 macOS 效率工具 · 抖音号 65996391706）。",
     "footer.prod": "产品",
     "footer.releases": "下载最新版",
     "footer.open": "项目与源码",
-    "footer.issues": "问题反馈 & 建议",
+    "footer.repo": "GitHub 主仓库",
+    "footer.issues": "问题反馈 &amp; 建议",
     "footer.follow": "关注与赞赏",
     "footer.douyin": "抖音 · 程序员Lee",
     "footer.coffee": "微信赞赏 ☕",
     "footer.made": "Built with 100% Native Swift · Zero Telemetry"
   },
   en: {
+    "page.title": "SparkDot — Free Native macOS Finder Right-Click, 50ms Freeze Capture OCR, In-Place Translate & Window Tiling",
     "brand.name": "SparkDot",
-    "nav.features": "Features",
-    "nav.showcase": "Showcase",
+    "nav.stage": "Live Demo",
+    "nav.features": "Capabilities",
     "nav.principles": "Privacy",
     "nav.shortcuts": "Shortcuts",
     "nav.faq": "FAQ",
-    "hero.badge": "✦ v1.3.6 Released · Now on Homebrew Cask",
-    "hero.title": "SparkDot",
-    "hero.lead": "Unify Finder right-click utilities, in-place freeze capture & seamless overlay translation, smart window tiling, and AI code packing in a <strong>~3 MB 100% native Swift</strong> menu bar app.",
-    "hero.p1": "100% Native Swift",
-    "hero.p2": "Zero Dependencies",
-    "hero.p3": "Local First · Zero Telemetry",
-    "hero.p4": "Source-Available & Free",
-    "hero.download": "Download Free",
-    "hero.explore": "Interactive Demo →",
-    "hero.cliHint": "Verifies SHA-256 & clears quarantine automatically",
+    "nav.download": "Download",
+    "hero.badge": "v1.3.7 · ~50ms Freeze Capture · 120Hz Pixel Loupe · Native Swift",
+    "hero.title": "macOS Utilities That Feel<br />Built Into the System",
+    "hero.lead": "Finder right-click tools, <strong>50ms freeze capture &amp; pixel picker</strong>, zero-key in-place translation, and smart window tiling—all inside a <strong>~3 MB zero-dependency native app</strong>.",
+    "hero.download": "Download v1.3.7",
     "hero.copy": "Copy",
     "hero.copied": "✓ Copied",
-    "hero.meta": "macOS 13.0+ · Universal Binary (Apple Silicon M1–M4 & Intel) · No Full Xcode Required",
+    "hero.meta": "<span>macOS 13.0+</span><span>Apple Silicon &amp; Intel</span><span>Zero Ads · Zero Telemetry</span><span>Source-Available &amp; Free</span>",
     "sim.tabTranslate": "In-Place Translate",
+    "sim.tabPicker": "Pixel Picker",
     "sim.tabFinder": "Finder Menu",
     "sim.tabWindow": "Window Tiling",
+    "sim.asideTitle": "Seamless as native page text",
+    "sim.asideDesc": "Samples the local background color and typography to replace text right in place. Zero API keys required, with silent offline translation on macOS 26+.",
+    "sim.asideB1": "Background-matched overlay, no dark sticky bars",
+    "sim.asideB2": "Press Space anytime to compare original vs translated",
+    "sim.asideB3": "Works on terminal errors, PDFs, and screenshots",
     "sim.translateReady": "Click to preview seamless background-matched overlay translation",
     "sim.translateDone": "✓ Translated seamlessly in place matching original page background",
-    "sim.btnTranslate": "✦ Translate In-Place (⌃⌥T)",
+    "sim.btnTranslate": "Translate In-Place (⌃⌥T)",
     "sim.btnOrig": "Original",
     "sim.btnOverlay": "Overlay",
-    "sim.ctxPack": "✦ Pack Code for AI",
-    "sim.ctxPath": "📋 Copy Full Path",
-    "sim.ctxTerm": "⌘ Open in Ghostty / Cursor",
-    "sim.ctxSize": "📊 Folder Top 12 Space",
-    "sim.ctxNew": "✨ Paste Clipboard as File",
-    "sim.winHint": "Switch layouts: negotiates minimum window sizes automatically",
+    "sim.pickCoord": "Coord",
+    "sim.pickVal": "Color",
+    "sim.pickCopyHint": "Click or press C to copy",
+    "sim.pickerHint": "Move cursor for crisp 2x Retina 6× pixel loupe; click any pixel to copy",
+    "sim.btnCopyColor": "Copy Color",
+    "sim.toastCopiedPrefix": "Copied ",
+    "sim.blockedTag": "Blocked",
+    "sim.ctxPack": "Pack Code for AI",
+    "sim.ctxPath": "Copy Full Path",
+    "sim.ctxTerm": "Open in Ghostty / Cursor",
+    "sim.ctxSize": "Folder Top 12 Space",
+    "sim.ctxNew": "Paste Clipboard as File",
+    "sim.winHint": "Switch layouts: negotiates minimum window sizes to prevent overlaps",
     "sim.lay3": "3-Win Anti-Overlap",
     "sim.lay2": "Left / Right",
     "sim.layReset": "Reset",
-    "feat.eyebrow": "Why SparkDot?",
-    "feat.title": "Replace 3–4 menu bar utilities with one tiny native Swift app",
-    "feat.sub": "No Electron bloat, no background drain, no subscriptions—crafted for everyday macOS developer workflows.",
+    "feat.eyebrow": "Core Capabilities",
+    "feat.title": "Crafted down to every native macOS detail",
+    "feat.sub": "No Electron bloat or scattered menu bar apps—every high-frequency workflow feels built right into macOS.",
+    "f1.title": "Finder Right-Click Essentials",
+    "f1.desc": "Create nested files & Office docs, save clipboard directly as files, copy paths, toggle dotfiles, and open Ghostty / Cursor / Antigravity with real app icons.",
+    "f2.title": "~50ms Freeze Capture · Annotations &amp; OCR",
+    "f2.desc": "Pre-warmed ScreenCaptureKit instant multi-display freeze with inline IME text, ①②③ step badges, 6-color palette, mosaic redaction, desktop pin, and in-memory Vision OCR.",
+    "f3.title": "Folder Top 12 Space &amp; Checksums",
+    "f3.desc": "Replace Finder's '--' placeholders with async folder totals, Top 12 space bars, image dimensions, and streaming SHA-256 / MD5 checksums.",
+    "f6.title": "Optional Dual-Mode AI · Smart Tiling",
+    "f6.desc": "Off by default. Reuse local logged-in agy / claude / codex CLIs (zero API key) or BYOK for screenshot explanations, doc summaries, and batch smart rename.",
+    "mock.capStep1": "Auto-snaps window bounds on drag",
+    "mock.capStep2": "Native IME inline text without vertical jump",
+    "mock.capNote": "Root cause pinned here → press ⌘C to copy",
+    "mock.capTools": "Rect · Arrow · Text · ① Step · Mosaic · Pin · OCR · Translate",
+    "mock.fm1": "Copy Full Path",
+    "mock.fm2": "New File (Markdown / Office / JSON)",
+    "mock.fm3": "Open Here (Ghostty / Cursor)",
+    "mock.fm4": "Extract Image Text (Offline Vision)",
+    "mock.fm5": "Toggle Hidden Dotfiles (.env / .git)",
+    "mock.ai1": "Reuse local agy / claude / codex sessions directly to explain error screenshots with multi-turn chat.",
+    "mock.ai2": "Detects minimum window dimensions to tile 2–4 apps cleanly without overlap; undo with ⌃⌥Z.",
+    "cmp.kicker": "ONE NATIVE APP · ZERO BLOAT",
+    "cmp.title": "One ~3 MB native companion replaces 4–5 menu bar apps",
+    "cmp.desc": "Near-zero idle CPU, no ads or subscriptions, cleanly removable anytime via <code>brew uninstall --zap</code>.",
+    "cmp.t1": "Finder Right-Click Add-on",
+    "cmp.t2": "Screenshot &amp; Pin Tool",
+    "cmp.t3": "Offline OCR &amp; Translate",
+    "cmp.t4": "Window Tiling Manager",
+    "cmp.t5": "AI Code Packer Scripts",
     "m.size": "~3 MB",
-    "m.sizeLabel": "App Bundle Size",
-    "m.swiftLabel": "Native Swift",
-    "m.depLabel": "3rd-Party Deps",
+    "m.sizeLabel": "Universal Binary",
+    "m.speedLabel": "Capture Launch",
+    "m.depLabel": "Deps &amp; Telemetry",
     "m.testLabel": "Unit Tests Passing",
     "m.downloadsLabel": "Total Downloads",
-    "f1.title": "Finder Right-Click Essentials",
-    "f1.desc": "Copy paths, create nested files, save clipboard as .png/.json/.md, toggle dotfiles, and open folders in Ghostty / iTerm2 / Cursor / Antigravity with real app icons.",
-    "f2.title": "⌥S Freeze Capture · ⌃⌥T In-Place Translate",
-    "f2.desc": "1:1 multi-display freeze capture, annotations, smooth mosaic redaction, desktop pin, offline Vision OCR, plus ⌃⌥T drag-and-release translation that blends translated text straight back onto the webpage.",
-    "f3.title": "Folder Top 12 Breakdown & Checksums",
-    "f3.desc": "Async folder size totals with Top 12 space bars, image dimensions, and streaming SHA-256 / MD5 hashes right from Finder.",
-    "f4.title": "Constraint-Aware Multi-App Tiling",
-    "f4.desc": "Handles multiple windows per app, negotiates leftover space when apps enforce min widths/heights, prevents 3-window overlaps, and supports ⌃⌥Z undo.",
-    "f5.title": "Secret-Safe AI Code Packer",
-    "f5.desc": "Bundle files or directories into syntax-highlighted Markdown with token counts, ASCII trees, and @path refs while blocking .env / .key / id_rsa automatically.",
-    "f6.title": "Optional Dual-Mode AI Engine (Off by Default)",
-    "f6.desc": "Bring your own API key (DeepSeek, OpenAI, Ark, Qwen, Gemini, Ollama) or reuse local CLIs (agy, claude, codex) for AI explain, doc summaries, and batch smart rename.",
-    "show.eyebrow": "Live Previews",
-    "show.title": "Feels right at home on macOS",
-    "show.sub": "Native Cocoa polish from menu bar to Finder right-click, with instant EN / 中文 switching.",
-    "show.t1": "Animated Walkthrough",
-    "show.t2": "Core Highlights",
-    "show.t3": "Finder & Offline OCR",
-    "show.p1Title": "Capture, translate in-place, ask AI, and tile windows seamlessly",
-    "show.p1Desc": "Millisecond native response without juggling four separate background apps.",
-    "show.p1b1": "Press ⌃⌥T, drag over text, release—seamless background-matched translation appears right in place",
-    "show.p1b2": "Press ⌥S to annotate, pin to desktop with smooth zoom, or run offline Vision OCR",
-    "show.p1b3": "AI panel renders rich native Markdown with cached tabs and multi-turn follow-up chat",
-    "show.p2Title": "Obsidian Gold Visuals · Native macOS Craft",
-    "show.p2Desc": "Built with pure Swift & AppKit for standard macOS windows, instant cold launch, and near-zero idle CPU on both Apple Silicon and Intel.",
-    "show.p2b1": "5-tab Preferences: General, Finder Menu, Terminals & Apps, Window, AI Engine",
-    "show.p2b2": "Live bilingual EN / 中文 hot-switch without restarting",
-    "show.p2b3": "Built-in GitHub Releases updater and effortless Homebrew upgrades",
-    "show.p3Title": "Developer power right inside Finder's context menu",
-    "show.p3Desc": "Detects installed terminals, IDEs, and AI CLIs automatically with crisp native icons.",
-    "show.p3b1": "Auto-detects cmux, Ghostty, iTerm2, Warp, Cursor, Antigravity, VS Code, JetBrains & more",
-    "show.p3b2": "Right-click any image for offline Apple Vision OCR (CN / EN / JP / KR)",
-    "show.p3b3": "Toggle hidden dotfiles and arrange desktop windows right from blank space",
-    "prin.eyebrow": "Design Principles & Privacy",
+    "prin.eyebrow": "Privacy First",
     "prin.title": "Local-first, zero telemetry, secrets stay on your disk",
     "prin.sub": "Core utilities work 100% offline. Even when packing code for AI, strict guardrails keep credentials safe.",
+    "code.comment": "// Pack selected folder for AI (auto-filters binaries & secrets)",
+    "code.b1": "- .env.local                  [Blocked secret file]",
+    "code.b2": "- secrets/service_key.pem     [Blocked private key]",
+    "code.b3": "- ~/.ssh/id_rsa               [Blocked SSH key]",
     "p1.title": "100% Local First",
     "p1.desc": "Finder actions, folder inspection, SHA-256 hashing, freeze capture, and Vision OCR run entirely on-device with zero analytics.",
     "p2.title": "Hard Secret Protection",
-    "p2.desc": "Automatically excludes .env, .pem, .key, id_rsa, and credentials.json; BYOK keys stay in a chmod 0600 private directory, and local IPC uses a 64-char random auth token.",
+    "p2.desc": "Automatically excludes .env, .pem, .key, id_rsa, and credentials.json; BYOK keys stay in a chmod 0600 directory with 64-char IPC auth.",
     "p3.title": "Zero Shortcut Conflicts",
-    "p3.desc": "Window hotkeys are opt-in by default so Raycast and Rectangle users never hit conflicts; AI engine stays off until enabled.",
-    "p4.title": "Clean & Reversible",
+    "p3.desc": "Window hotkeys are opt-in by default so Raycast and Rectangle users never hit conflicts; AI stays off until enabled.",
+    "p4.title": "Clean &amp; Reversible",
     "p4.desc": "No system file hacks, no kernel extensions. Uninstall cleanly anytime with a single brew uninstall --zap.",
     "key.eyebrow": "Keyboard Shortcuts",
     "key.title": "Three shortcuts to supercharge your day",
-    "key.sub": "Capture and in-place translation work out of the box without Accessibility permission.",
+    "key.sub": "Capture and in-place translation work out of the box; optional ⌃⌘A takeover available in Preferences.",
     "key.col1": "Category",
     "key.col2": "Shortcut",
     "key.col3": "Description",
@@ -234,11 +255,11 @@ const i18n = {
     "key.on": "Enabled",
     "key.opt": "Opt-in",
     "k1.cat": "Smart Freeze Capture",
-    "k1.desc": "1:1 screen freeze · annotate · pin · OCR · press T for in-place translation",
+    "k1.desc": "~50ms multi-display freeze · text/step/mosaic annotate · pin · OCR · press T to translate",
     "k2.cat": "In-Place Translate",
     "k2.desc": "Drag over foreign text and release—translated text blends right back on screen",
     "k3.cat": "Direct Capture OCR",
-    "k3.desc": "Select area for instant offline Apple Vision OCR & editor panel",
+    "k3.desc": "Select area for zero-disk in-memory offline Apple Vision OCR & editor panel",
     "k4.cat": "Multi-App Tiling",
     "k4.desc": "2-App Left/Right · Top/Bottom · Smart 2–4 Window Tile · Undo",
     "k5.cat": "Single Window Halves",
@@ -248,21 +269,23 @@ const i18n = {
     "q1.q": "Is SparkDot free? What license does it use?",
     "q1.a": "Yes! SparkDot is source-available under PolyForm Shield 1.0.0—free for personal and commercial use with zero ads, subscriptions, or telemetry (just no competing products). Install via Homebrew, grab a release DMG, or compile from source with ./install.sh.",
     "q2.q": "Why does manual DMG install need xattr -cr?",
-    "q2.a": "As a free indie app without paid Apple notarization, macOS flags browser downloads with quarantine. Installing via <code>brew install --cask leeue14/tap/sparkdot</code> or the one-line <code>curl</code> script clears it automatically.",
+    "q2.a": "As a free indie app without paid Apple notarization, macOS flags browser downloads with quarantine. Installing via <code>brew install --cask leeue14/tap/sparkdot</code> or the one-line <code>curl</code> script clears it, registers FinderSync, and launches SparkDot automatically.",
     "q3.q": "Finder right-click menu isn't showing up?",
     "q3.a": "On launch, SparkDot detects if the extension is off and offers a one-click button straight to System Settings → General → Login Items & Extensions → Finder Extensions to enable <strong>SparkDot</strong>.",
     "q4.q": "Does In-Place Translate require an API key?",
     "q4.a": "No! In-place overlay translation works out of the box with zero API keys (and silently uses Apple's offline Translation framework on macOS 26+ when language packs are installed).",
     "q5.q": "Will it conflict with Raycast or Rectangle?",
     "q5.a": "Not at all. Global window hotkeys are disabled by default so SparkDot coexists peacefully with your existing window manager.",
-    "cta.title": "Ready to make your Mac twice as effortless?",
-    "cta.sub": "~3 MB native Swift productivity companion. Install in 10 seconds with Homebrew.",
-    "cta.download": "Download v1.3.6",
-    "cta.github": "View on GitHub →",
+    "cta.title": "Make your Mac twice as effortless in 10 seconds",
+    "cta.sub": "~3 MB native Swift productivity companion. Zero ads, zero telemetry, installs and launches in one Homebrew command.",
+    "cta.download": "Download v1.3.7",
+    "cta.copyBrew": "Copy Homebrew Command",
+    "cta.copiedBrew": "✓ Homebrew Command Copied",
     "footer.desc": "Created by Coder Lee (10-year software engineer sharing practical AI & macOS tools · Douyin ID 65996391706).",
     "footer.prod": "Product",
     "footer.releases": "Latest Release",
     "footer.open": "Project & Source",
+    "footer.repo": "GitHub Repository",
     "footer.issues": "Issues & Feedback",
     "footer.follow": "Connect & Support",
     "footer.douyin": "Douyin · Coder Lee",
@@ -280,7 +303,7 @@ let currentLang = (() => {
   return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
 })();
 
-let currentTheme = localStorage.getItem("sparkdot_theme") || "dark";
+let currentTheme = localStorage.getItem("sparkdot_theme_v2") || "light";
 let currentCli = "brew";
 let simTranslated = false;
 let simShowOrig = false;
@@ -292,28 +315,44 @@ const cliCommands = {
 
 const ctxResults = {
   zh: {
-    pack: "✓ 已打包 2 个 Swift 文件（约 1,420 Tokens）到剪贴板 · 🛡 自动跳过敏感文件：.env.production",
+    pack: "✓ 已打包 2 个 Swift 文件（约 1,420 Tokens）到剪贴板 · 自动跳过敏感文件：.env.production",
     path: "✓ 已复制 2 条完整路径：\n/Users/dev/SparkDot/App/AppDelegate.swift\n/Users/dev/SparkDot/App/WindowManager.swift",
     term: "✓ 已在 Ghostty 打开目录并自动 cd 到 /Users/dev/SparkDot（支持自定义默认终端）",
-    size: "📊 目录总大小 42.8 MB · Top 占用：build/ (64%) · Resources/ (18%) · docs/ (12%)",
-    new: "✨ 已自动识别剪贴板为 PNG 图像，保存为 SparkDot_2026-12-04.png 并在访达高亮选中"
+    size: "✓ 目录总大小 42.8 MB · Top 占用：build/ (64%) · Resources/ (18%) · docs/ (12%)",
+    new: "✓ 已自动识别剪贴板为 PNG 图像，保存为 SparkDot_2026-12-09.png 并在访达高亮选中"
   },
   en: {
-    pack: "✓ Packed 2 Swift files (~1,420 tokens) to clipboard · 🛡 Blocked secret: .env.production",
+    pack: "✓ Packed 2 Swift files (~1,420 tokens) to clipboard · Blocked secret: .env.production",
     path: "✓ Copied 2 full paths:\n/Users/dev/SparkDot/App/AppDelegate.swift\n/Users/dev/SparkDot/App/WindowManager.swift",
     term: "✓ Opened /Users/dev/SparkDot in Ghostty with real native app icon",
-    size: "📊 Folder Total 42.8 MB · Top items: build/ (64%) · Resources/ (18%) · docs/ (12%)",
-    new: "✨ Detected PNG image in clipboard, saved as SparkDot_2026-12-04.png & revealed in Finder"
+    size: "✓ Folder Total 42.8 MB · Top items: build/ (64%) · Resources/ (18%) · docs/ (12%)",
+    new: "✓ Detected PNG image in clipboard, saved as SparkDot_2026-12-09.png & revealed in Finder"
   }
 };
 
 let cachedDownloadStats = null;
+let toastTimer = null;
+
+function showSimToast(text) {
+  const toast = document.getElementById("simToast");
+  const label = document.getElementById("simToastText");
+  if (!toast || !label) return;
+  label.textContent = text;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 1150);
+}
 
 function applyTheme(theme) {
   currentTheme = theme;
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("sparkdot_theme", theme);
-  document.getElementById("themeIcon").textContent = theme === "dark" ? "☀️" : "🌙";
+  localStorage.setItem("sparkdot_theme_v2", theme);
+  const iconEl = document.getElementById("themeIcon");
+  if (iconEl) {
+    iconEl.innerHTML = theme === "dark" ? ICON_SUN : ICON_MOON;
+  }
 }
 
 function applyLang(lang) {
@@ -322,6 +361,9 @@ function applyLang(lang) {
   localStorage.setItem("sparkdot_lang", lang);
   document.getElementById("langLabel").textContent = lang === "zh" ? "EN" : "中文";
   const dict = i18n[lang];
+  if (dict["page.title"]) {
+    document.title = dict["page.title"];
+  }
   document.querySelectorAll("[data-i18n]").forEach((el) => {
     const key = el.getAttribute("data-i18n");
     if (dict[key] !== undefined) {
@@ -371,6 +413,19 @@ function updateTranslateDemoUI() {
   }
 }
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+}
+
 // Theme & Language toggles
 document.getElementById("themeToggle").addEventListener("click", () => {
   applyTheme(currentTheme === "dark" ? "light" : "dark");
@@ -396,21 +451,21 @@ document.querySelectorAll(".cli-tab").forEach((btn) => {
 
 document.getElementById("copyCliBtn").addEventListener("click", async () => {
   const btn = document.getElementById("copyCliBtn");
-  try {
-    await navigator.clipboard.writeText(cliCommands[currentCli]);
-  } catch {
-    const ta = document.createElement("textarea");
-    ta.value = cliCommands[currentCli];
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-  }
+  await copyText(cliCommands[currentCli]);
   btn.classList.add("copied");
   btn.textContent = i18n[currentLang]["hero.copied"];
   setTimeout(() => {
     btn.classList.remove("copied");
     btn.textContent = i18n[currentLang]["hero.copy"];
+  }, 1800);
+});
+
+document.getElementById("ctaCopyBrew")?.addEventListener("click", async () => {
+  const btn = document.getElementById("ctaCopyBrew");
+  await copyText(cliCommands.brew);
+  btn.textContent = i18n[currentLang]["cta.copiedBrew"];
+  setTimeout(() => {
+    btn.textContent = i18n[currentLang]["cta.copyBrew"];
   }, 1800);
 });
 
@@ -422,10 +477,13 @@ document.querySelectorAll(".sim-pill").forEach((pill) => {
     const target = pill.dataset.sim;
     document.querySelectorAll(".sim-scene").forEach((s) => s.classList.remove("active"));
     document.getElementById(`sim-${target}`).classList.add("active");
+    if (target === "picker") {
+      requestAnimationFrame(() => initPickerScene(true));
+    }
   });
 });
 
-// Simulator Scene 1: In-Place Translate Trigger
+// Scene 1: In-Place Translate
 document.getElementById("simTriggerTranslate").addEventListener("click", () => {
   const card = document.getElementById("simWebCard");
   card.classList.remove("scanning");
@@ -443,7 +501,298 @@ document.getElementById("simToggleOrig").addEventListener("click", () => {
   updateTranslateDemoUI();
 });
 
-// Simulator Scene 2: Context Menu
+// Scene 2: Crisp 2x HiDPI Retina Pixel Magnifier & Color Picker
+let pickerUseRGB = false;
+let pickerReady = false;
+let pickerDpr = 2;
+let pickerCssW = 900;
+let pickerCssH = 350;
+let pickerState = { x: 240, y: 145, r: 245, g: 158, b: 11 };
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function renderPickerArtwork(canvas, cssW, cssH, dpr) {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  // Deep crisp obsidian gradient wallpaper
+  const bgGrad = ctx.createLinearGradient(0, 0, cssW, cssH);
+  bgGrad.addColorStop(0, "#090c14");
+  bgGrad.addColorStop(0.55, "#101524");
+  bgGrad.addColorStop(1, "#181322");
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const g1 = ctx.createRadialGradient(cssW * 0.22, cssH * 0.22, 10, cssW * 0.22, cssH * 0.22, cssW * 0.42);
+  g1.addColorStop(0, "rgba(245, 158, 11, 0.28)");
+  g1.addColorStop(1, "rgba(245, 158, 11, 0)");
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const g2 = ctx.createRadialGradient(cssW * 0.8, cssH * 0.8, 10, cssW * 0.8, cssH * 0.8, cssW * 0.42);
+  g2.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+  g2.addColorStop(1, "rgba(56, 189, 248, 0)");
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Centered crisp macOS Design Token Sheet
+  const padX = Math.max(24, Math.min(54, cssW * 0.05));
+  const padY = 22;
+  const cardW = cssW - padX * 2;
+  const cardH = cssH - padY * 2;
+
+  drawRoundRect(ctx, padX, padY, cardW, cardH, 14);
+  ctx.fillStyle = "#141824";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Header
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "600 15px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
+  ctx.fillText("SparkDot Design Tokens · 2x Retina Surface", padX + 20, padY + 32);
+
+  ctx.fillStyle = "#8b94a8";
+  ctx.font = "400 11.5px 'SF Mono', 'JetBrains Mono', monospace";
+  ctx.fillText("ScreenCaptureKit · Nearest-Neighbor 6x Loupe · Zero Antialias Blur", padX + 20, padY + 52);
+
+  // Vivid color swatches
+  const swatches = [
+    { name: "Amber", hex: "#F59E0B" },
+    { name: "Coral", hex: "#EA580C" },
+    { name: "Sky", hex: "#38BDF8" },
+    { name: "Emerald", hex: "#10B981" },
+    { name: "Violet", hex: "#8B5CF6" },
+    { name: "Rose", hex: "#F43F5E" }
+  ];
+  const swGap = 10;
+  const swW = Math.floor((cardW - 40 - swGap * (swatches.length - 1)) / swatches.length);
+  const swY = padY + 72;
+  swatches.forEach((s, idx) => {
+    const sx = padX + 20 + idx * (swW + swGap);
+    drawRoundRect(ctx, sx, swY, swW, 74, 10);
+    ctx.fillStyle = s.hex;
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(0,0,0,0.34)";
+    drawRoundRect(ctx, sx + 6, swY + 46, swW - 12, 21, 5);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "600 10.5px 'SF Mono', 'JetBrains Mono', monospace";
+    ctx.fillText(s.hex, sx + 12, swY + 60);
+  });
+
+  // Smooth continuous spectrum strip
+  const barY = swY + 90;
+  const gradBar = ctx.createLinearGradient(padX + 20, barY, padX + cardW - 20, barY);
+  gradBar.addColorStop(0, "#F59E0B");
+  gradBar.addColorStop(0.28, "#EC4899");
+  gradBar.addColorStop(0.56, "#6366F1");
+  gradBar.addColorStop(0.8, "#06B6D4");
+  gradBar.addColorStop(1, "#10B981");
+  drawRoundRect(ctx, padX + 20, barY, cardW - 40, 28, 8);
+  ctx.fillStyle = gradBar;
+  ctx.fill();
+
+  // Crisp Swift code snippet
+  const codeY = barY + 42;
+  const codeH = Math.max(54, cardH - (codeY - padY) - 18);
+  drawRoundRect(ctx, padX + 20, codeY, cardW - 40, codeH, 10);
+  ctx.fillStyle = "#0b0e15";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.stroke();
+
+  ctx.font = "500 12px 'SF Mono', 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillText("let", padX + 34, codeY + 24);
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillText(" accent = ", padX + 57, codeY + 24);
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillText("NSColor", padX + 128, codeY + 24);
+  ctx.fillStyle = "#a78bfa";
+  ctx.fillText("(srgbHex: \"#F59E0B\")", padX + 182, codeY + 24);
+
+  ctx.fillStyle = "#64748b";
+  ctx.fillText("// Hover anywhere to sample true Retina pixels · Shift: HEX/RGB · Click: Copy", padX + 34, codeY + 44);
+}
+
+function formatColorValue(r, g, b) {
+  if (pickerUseRGB) {
+    return `${r}, ${g}, ${b}`;
+  }
+  const toHex = (n) => n.toString(16).toUpperCase().padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function updatePickerSample(cssX, cssY) {
+  const stage = document.getElementById("pickerStage");
+  const canvas = document.getElementById("pickerCanvas");
+  const zoomCanvas = document.getElementById("pickerZoomCanvas");
+  const mag = document.getElementById("pickerMagnifier");
+  if (!stage || !canvas || !zoomCanvas || !mag) return;
+
+  const cx = Math.max(0, Math.min(pickerCssW - 1, Math.round(cssX)));
+  const cy = Math.max(0, Math.min(pickerCssH - 1, Math.round(cssY)));
+  const px = Math.max(0, Math.min(canvas.width - 1, Math.round(cx * pickerDpr)));
+  const py = Math.max(0, Math.min(canvas.height - 1, Math.round(cy * pickerDpr)));
+
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const pixel = ctx.getImageData(px, py, 1, 1).data;
+  pickerState = { x: cx, y: cy, r: pixel[0], g: pixel[1], b: pixel[2] };
+
+  // Crisp 2x zoom buffer (264x188 physical for 132x94 CSS)
+  const zCtx = zoomCanvas.getContext("2d");
+  const zw = zoomCanvas.width;
+  const zh = zoomCanvas.height;
+  const cellPx = 12; // 6 CSS px per sampled pixel on 2x canvas
+  const sampleCols = Math.ceil(zw / cellPx);
+  const sampleRows = Math.ceil(zh / cellPx);
+  const sx = Math.round(px - sampleCols / 2);
+  const sy = Math.round(py - sampleRows / 2);
+
+  zCtx.fillStyle = "#08090d";
+  zCtx.fillRect(0, 0, zw, zh);
+  zCtx.imageSmoothingEnabled = false;
+  zCtx.drawImage(canvas, sx, sy, sampleCols, sampleRows, 0, 0, sampleCols * cellPx, sampleRows * cellPx);
+
+  // Crisp 1-physical-px grid
+  zCtx.strokeStyle = "rgba(255,255,255,0.09)";
+  zCtx.lineWidth = 1;
+  for (let gx = 0; gx <= zw; gx += cellPx) {
+    zCtx.beginPath();
+    zCtx.moveTo(gx + 0.5, 0);
+    zCtx.lineTo(gx + 0.5, zh);
+    zCtx.stroke();
+  }
+  for (let gy = 0; gy <= zh; gy += cellPx) {
+    zCtx.beginPath();
+    zCtx.moveTo(0, gy + 0.5);
+    zCtx.lineTo(zw, gy + 0.5);
+    zCtx.stroke();
+  }
+
+  // Sharp green crosshair + 1x1 center white pixel outline
+  const midX = Math.floor(sampleCols / 2) * cellPx + cellPx / 2;
+  const midY = Math.floor(sampleRows / 2) * cellPx + cellPx / 2;
+  zCtx.strokeStyle = "#34d399";
+  zCtx.lineWidth = 2;
+  zCtx.beginPath();
+  zCtx.moveTo(midX, 0);
+  zCtx.lineTo(midX, midY - cellPx / 2 - 2);
+  zCtx.moveTo(midX, midY + cellPx / 2 + 2);
+  zCtx.lineTo(midX, zh);
+  zCtx.moveTo(0, midY);
+  zCtx.lineTo(midX - cellPx / 2 - 2, midY);
+  zCtx.moveTo(midX + cellPx / 2 + 2, midY);
+  zCtx.lineTo(zw, midY);
+  zCtx.stroke();
+
+  zCtx.strokeStyle = "#ffffff";
+  zCtx.lineWidth = 2;
+  zCtx.strokeRect(midX - cellPx / 2, midY - cellPx / 2, cellPx, cellPx);
+
+  // Update metadata labels
+  const colorText = formatColorValue(pixel[0], pixel[1], pixel[2]);
+  document.getElementById("pickerCoord").textContent = `${cx}, ${cy}`;
+  document.getElementById("pickerHex").textContent = colorText;
+  document.getElementById("pickerSwatch").style.background = `rgb(${pixel[0]}, ${pixel[1]}, ${pixel[2]})`;
+
+  const magW = 132;
+  const magH = 166;
+  const offset = 16;
+  let tx = cx + offset;
+  let ty = cy + offset;
+  if (tx + magW > pickerCssW - 8) tx = cx - magW - offset;
+  if (ty + magH > pickerCssH - 8) ty = cy - magH - offset;
+  tx = Math.max(8, Math.min(pickerCssW - magW - 8, tx));
+  ty = Math.max(8, Math.min(pickerCssH - magH - 8, ty));
+  mag.style.transform = `translate3d(${Math.round(tx)}px, ${Math.round(ty)}px, 0)`;
+}
+
+function initPickerScene(forceResize = false) {
+  const stage = document.getElementById("pickerStage");
+  const canvas = document.getElementById("pickerCanvas");
+  if (!stage || !canvas) return;
+  const rect = stage.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = Math.max(Math.min(window.devicePixelRatio || 2, 3), 2);
+  const cssW = Math.round(rect.width);
+  const cssH = Math.round(rect.height);
+  const physW = Math.round(cssW * dpr);
+  const physH = Math.round(cssH * dpr);
+
+  if (!forceResize && pickerReady && canvas.width === physW && canvas.height === physH) return;
+
+  pickerDpr = dpr;
+  pickerCssW = cssW;
+  pickerCssH = cssH;
+  canvas.width = physW;
+  canvas.height = physH;
+  renderPickerArtwork(canvas, cssW, cssH, dpr);
+  pickerReady = true;
+  updatePickerSample(Math.min(cssW - 80, Math.max(80, cssW * 0.25)), Math.min(cssH - 70, Math.max(70, cssH * 0.36)));
+}
+
+const pickerStageEl = document.getElementById("pickerStage");
+if (pickerStageEl) {
+  pickerStageEl.addEventListener("pointermove", (e) => {
+    if (!pickerReady) initPickerScene(true);
+    const rect = pickerStageEl.getBoundingClientRect();
+    updatePickerSample(e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  pickerStageEl.addEventListener("click", async () => {
+    const val = formatColorValue(pickerState.r, pickerState.g, pickerState.b);
+    await copyText(val);
+    showSimToast(i18n[currentLang]["sim.toastCopiedPrefix"] + val);
+  });
+}
+
+document.getElementById("simPickerFormatBtn")?.addEventListener("click", () => {
+  pickerUseRGB = !pickerUseRGB;
+  updatePickerSample(pickerState.x, pickerState.y);
+});
+
+document.getElementById("simPickerCopyBtn")?.addEventListener("click", async () => {
+  const val = formatColorValue(pickerState.r, pickerState.g, pickerState.b);
+  await copyText(val);
+  showSimToast(i18n[currentLang]["sim.toastCopiedPrefix"] + val);
+});
+
+window.addEventListener("keydown", async (e) => {
+  const pickerScene = document.getElementById("sim-picker");
+  if (!pickerScene || !pickerScene.classList.contains("active")) return;
+  if (e.key === "Shift") {
+    pickerUseRGB = !pickerUseRGB;
+    updatePickerSample(pickerState.x, pickerState.y);
+  } else if ((e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    const val = formatColorValue(pickerState.r, pickerState.g, pickerState.b);
+    await copyText(val);
+    showSimToast(i18n[currentLang]["sim.toastCopiedPrefix"] + val);
+  }
+});
+
+window.addEventListener("resize", () => {
+  const pickerScene = document.getElementById("sim-picker");
+  if (pickerScene && pickerScene.classList.contains("active")) {
+    initPickerScene(true);
+  }
+});
+
+// Scene 3: Context Menu
 document.querySelectorAll(".ctx-item").forEach((item) => {
   item.addEventListener("click", () => {
     document.querySelectorAll(".ctx-item").forEach((i) => i.classList.remove("active"));
@@ -453,7 +802,7 @@ document.querySelectorAll(".ctx-item").forEach((item) => {
   });
 });
 
-// Simulator Scene 3: Window Tiling
+// Scene 4: Window Tiling
 const layouts = {
   three: {
     winA: { left: "51%", top: "4%", width: "45%", height: "44%" },
@@ -485,17 +834,6 @@ document.querySelectorAll("[data-layout]").forEach((btn) => {
   });
 });
 
-// Showcase Tabs
-document.querySelectorAll(".showcase-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".showcase-tab").forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
-    const key = tab.dataset.show;
-    document.querySelectorAll(".showcase-panel").forEach((p) => p.classList.remove("active"));
-    document.getElementById(`show-${key}`).classList.add("active");
-  });
-});
-
 // FAQ Accordion
 document.querySelectorAll(".faq-q").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -516,29 +854,34 @@ const observer = new IntersectionObserver(
       }
     });
   },
-  { threshold: 0.12 }
+  { threshold: 0.1 }
 );
 document.querySelectorAll(".reveal").forEach((el) => observer.observe(el));
 
-// Download Stats (served from static daily snapshot to avoid API rate limits)
+// Download Stats: keep counting silently; only display publicly once >= DOWNLOAD_DISPLAY_THRESHOLD
 function renderDownloadStats(stats) {
-  if (!stats || typeof stats.total !== "number") return;
-  const countEl = document.getElementById("totalDownloadsCount");
   const pillEl = document.getElementById("downloadsMetricPill");
+  const countEl = document.getElementById("totalDownloadsCount");
+  if (!pillEl) return;
+
+  if (!stats || typeof stats.total !== "number" || stats.total < DOWNLOAD_DISPLAY_THRESHOLD) {
+    pillEl.classList.add("hidden");
+    return;
+  }
+
+  pillEl.classList.remove("hidden");
   if (countEl) {
-    countEl.textContent = stats.total.toLocaleString();
+    countEl.textContent = `${stats.total.toLocaleString()}+`;
   }
-  if (pillEl) {
-    const dateStr = (stats.updated_at || "").slice(0, 10);
-    const dmg = typeof stats.dmg_total === "number" ? stats.dmg_total : 0;
-    const zip = typeof stats.zip_total === "number" ? stats.zip_total : 0;
-    const latestTag = stats.latest_version || "";
-    const latestCnt = typeof stats.latest_downloads === "number" ? stats.latest_downloads : 0;
-    pillEl.title =
-      currentLang === "zh"
-        ? `DMG（含 Homebrew）: ${dmg} · ZIP（含应用内更新）: ${zip} · ${latestTag}: ${latestCnt} · 更新于 ${dateStr}`
-        : `DMG (incl. Homebrew): ${dmg} · ZIP (incl. in-app updates): ${zip} · ${latestTag}: ${latestCnt} · Updated ${dateStr}`;
-  }
+  const dateStr = (stats.updated_at || "").slice(0, 10);
+  const dmg = typeof stats.dmg_total === "number" ? stats.dmg_total : 0;
+  const zip = typeof stats.zip_total === "number" ? stats.zip_total : 0;
+  const latestTag = stats.latest_version || "";
+  const latestCnt = typeof stats.latest_downloads === "number" ? stats.latest_downloads : 0;
+  pillEl.title =
+    currentLang === "zh"
+      ? `DMG（含 Homebrew）: ${dmg} · ZIP（含应用内更新）: ${zip} · ${latestTag}: ${latestCnt} · 更新于 ${dateStr}`
+      : `DMG (incl. Homebrew): ${dmg} · ZIP (incl. in-app updates): ${zip} · ${latestTag}: ${latestCnt} · Updated ${dateStr}`;
 }
 
 async function loadDownloadStats() {
@@ -548,7 +891,7 @@ async function loadDownloadStats() {
     cachedDownloadStats = await resp.json();
     renderDownloadStats(cachedDownloadStats);
   } catch {
-    // Keep static fallback count silently
+    // Keep hidden silently
   }
 }
 

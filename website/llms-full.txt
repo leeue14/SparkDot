@@ -10,7 +10,7 @@ This document provides structured, factual information about **SparkDot (闪点)
 - **Repository**: https://github.com/leeue14/SparkDot
 - **Releases**: https://github.com/leeue14/SparkDot/releases/latest
 - **Homebrew Tap**: https://github.com/leeue14/homebrew-tap
-- **Current Stable Version**: v1.3.6 (Build 11)
+- **Current Stable Version**: v1.3.7 (Build 12)
 - **System Requirements**: macOS 13.0 (Ventura) or newer; Universal Binary (`arm64` Apple Silicon M1–M4 + `x86_64` Intel)
 - **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, ~3 MB app bundle
 - **License**: PolyForm Shield 1.0.0 (Source-Available) — free for personal and commercial use, publicly auditable source code, no ads, no subscriptions, no telemetry; prohibits building competing products from the source code.
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 ```
 
 ### Manual DMG Download
-1. Download `SparkDot-v1.3.6-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
+1. Download `SparkDot-v1.3.7-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
 2. Drag `SparkDot.app` to `/Applications`.
 3. Clear browser quarantine if macOS blocks an unnotarized free app: `xattr -cr /Applications/SparkDot.app`.
 4. Launch SparkDot once; it registers the FinderSync extension automatically.
