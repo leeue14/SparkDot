@@ -311,7 +311,7 @@ enum AIClient {
         var request = URLRequest(url: url, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("SparkDot/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.5")", forHTTPHeaderField: "User-Agent")
+        request.setValue("SparkDot/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.6")", forHTTPHeaderField: "User-Agent")
 
         let key = (apiKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !key.isEmpty {

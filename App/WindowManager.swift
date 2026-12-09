@@ -22,6 +22,21 @@ final class WindowManager {
     private var hotKeyHandlerRef: EventHandlerRef?
     private var actionByHotKeyID: [UInt32: WindowAction] = [:]
     private var customHotKeyHandlers: [UInt32: () -> Void] = [:]
+    /// 当用户选择 ⌃⌘A（微信同款）且已授辅助功能权限时，用头部 CGEventTap 抢先拦截，确保优先于微信触发
+    private var priorityEventTap: CFMachPort?
+    private var priorityEventTapSource: CFRunLoopSource?
+    private var priorityTapKeyCode: Int64 = 0
+    private var priorityTapModifiers: CGEventFlags = []
+
+    enum CaptureShortcutStatus: Equatable {
+        case disabled
+        case registered
+        case interceptedViaAccessibility
+        case conflictNeedsAccessibility
+    }
+
+    private(set) var captureShortcutStatus: CaptureShortcutStatus = .disabled
+    private(set) var currentCapturePreset: CaptureShortcutPreset = .optionS
     private var lastUndoSnapshot: [(pid: pid_t, axWindow: AXUIElement, originalFrame: CGRect)] = []
     private(set) var hotkeysEnabled: Bool = false
 
@@ -88,9 +103,10 @@ final class WindowManager {
         }
     }
 
-    // MARK: - Independent Capture Global Hotkey (无需辅助功能权限，默认开启 ⌥S)
+    // MARK: - Independent Capture Global Hotkey (无需辅助功能权限，默认开启 ⌥S；选 ⌃⌘A 时支持辅助功能优先接管)
 
     func applyCaptureShortcut(_ preset: CaptureShortcutPreset) {
+        currentCapturePreset = preset
         for ref in captureHotKeyRefs {
             UnregisterEventHotKey(ref)
         }
@@ -98,30 +114,66 @@ final class WindowManager {
         customHotKeyHandlers.removeValue(forKey: 101)
         customHotKeyHandlers.removeValue(forKey: 102)
         customHotKeyHandlers.removeValue(forKey: 103)
+        tearDownPriorityEventTap()
 
-        guard preset != .disabled else { return }
+        guard preset != .disabled else {
+            captureShortcutStatus = .disabled
+            return
+        }
         installEventHandlerIfNeeded()
 
         let sig: OSType = 0x4D53504B // 'MSPK'
         let keyCode: UInt32
         let modifiers: UInt32
+        let cgModifiers: CGEventFlags
         switch preset {
         case .optionS:
             keyCode = UInt32(kVK_ANSI_S)
             modifiers = UInt32(optionKey)
+            cgModifiers = [.maskAlternate]
+        case .ctrlCmdA:
+            keyCode = UInt32(kVK_ANSI_A)
+            modifiers = UInt32(controlKey | cmdKey)
+            cgModifiers = [.maskControl, .maskCommand]
         case .ctrlOptionS:
             keyCode = UInt32(kVK_ANSI_S)
             modifiers = UInt32(controlKey | optionKey)
+            cgModifiers = [.maskControl, .maskAlternate]
         case .shiftCmd2:
             keyCode = UInt32(kVK_ANSI_2)
             modifiers = UInt32(shiftKey | cmdKey)
+            cgModifiers = [.maskShift, .maskCommand]
         case .disabled:
+            captureShortcutStatus = .disabled
             return
         }
 
-        // 101: 智能截图；102: ⌃⌥O 直接截图提字；103: ⌃⌥T 原位划区翻译（松手即覆译）
+        // 101: 智能截图；若为 ⌃⌘A 且已授辅助功能权限，优先用头部 CGEventTap 拦截以压过已运行的微信截图
+        var primaryRegisteredByTap = false
+        if preset == .ctrlCmdA && Self.hasAccessibilityPermission {
+            primaryRegisteredByTap = installPriorityEventTap(keyCode: Int64(keyCode), modifiers: cgModifiers)
+        }
+
+        if primaryRegisteredByTap {
+            captureShortcutStatus = .interceptedViaAccessibility
+        } else {
+            let hotKeyID = EventHotKeyID(signature: sig, id: 101)
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref)
+            if status == noErr, let unwrapped = ref {
+                captureHotKeyRefs.append(unwrapped)
+                customHotKeyHandlers[101] = { WindowManager.shared.onCaptureShortcut?() }
+                captureShortcutStatus = .registered
+            } else if Self.hasAccessibilityPermission &&
+                        installPriorityEventTap(keyCode: Int64(keyCode), modifiers: cgModifiers) {
+                captureShortcutStatus = .interceptedViaAccessibility
+            } else {
+                captureShortcutStatus = .conflictNeedsAccessibility
+            }
+        }
+
+        // 102: ⌃⌥O 直接截图提字；103: ⌃⌥T 原位划区翻译（松手即覆译）
         let extraBindings: [(UInt32, UInt32, UInt32, () -> Void)] = [
-            (101, keyCode, modifiers, { WindowManager.shared.onCaptureShortcut?() }),
             (102, UInt32(kVK_ANSI_O), UInt32(controlKey | optionKey), { WindowManager.shared.onCaptureOCRShortcut?() }),
             (103, UInt32(kVK_ANSI_T), UInt32(controlKey | optionKey), { WindowManager.shared.onCaptureTranslateShortcut?() })
         ]
@@ -133,6 +185,69 @@ final class WindowManager {
                 captureHotKeyRefs.append(unwrapped)
                 customHotKeyHandlers[idNum] = handler
             }
+        }
+    }
+
+    private func installPriorityEventTap(keyCode: Int64, modifiers: CGEventFlags) -> Bool {
+        tearDownPriorityEventTap()
+        priorityTapKeyCode = keyCode
+        priorityTapModifiers = modifiers
+
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { _, type, event, userInfo in
+                guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
+                let mgr = Unmanaged<WindowManager>.fromOpaque(userInfo).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let activeTap = mgr.priorityEventTap {
+                        CGEvent.tapEnable(tap: activeTap, enable: true)
+                    }
+                    return Unmanaged.passUnretained(event)
+                }
+                guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+                let kc = event.getIntegerValueField(.keyboardEventKeycode)
+                if kc == mgr.priorityTapKeyCode {
+                    let relevantMask: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
+                    let activeMods = event.flags.intersection(relevantMask)
+                    if activeMods == mgr.priorityTapModifiers {
+                        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                            DispatchQueue.main.async {
+                                mgr.onCaptureShortcut?()
+                            }
+                        }
+                        // 吞掉事件，防止微信等后序进程同时触发截图
+                        return nil
+                    }
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: refcon
+        ) else {
+            return false
+        }
+
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        priorityEventTap = tap
+        priorityEventTapSource = source
+        return true
+    }
+
+    private func tearDownPriorityEventTap() {
+        if let tap = priorityEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            priorityEventTap = nil
+        }
+        if let source = priorityEventTapSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            priorityEventTapSource = nil
         }
     }
 

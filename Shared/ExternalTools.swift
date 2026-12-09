@@ -160,6 +160,7 @@ enum FinderHiddenFilesHelper {
 
 enum CaptureShortcutPreset: String, Codable, CaseIterable {
     case optionS = "optionS"
+    case ctrlCmdA = "ctrlCmdA"
     case ctrlOptionS = "ctrlOptionS"
     case shiftCmd2 = "shiftCmd2"
     case disabled = "disabled"
@@ -167,6 +168,7 @@ enum CaptureShortcutPreset: String, Codable, CaseIterable {
     var displayTitle: String {
         switch self {
         case .optionS:     return L("⌥S（Option + S）", "⌥S (Option + S)")
+        case .ctrlCmdA:    return L("⌃⌘A（Control + Command + A）", "⌃⌘A (Control + Command + A)")
         case .ctrlOptionS: return L("⌃⌥S（Control + Option + S）", "⌃⌥S (Control + Option + S)")
         case .shiftCmd2:   return L("⇧⌘2（Shift + Command + 2）", "⇧⌘2 (Shift + Command + 2)")
         case .disabled:    return L("关闭截图快捷键", "Disable Shortcut")
@@ -176,6 +178,7 @@ enum CaptureShortcutPreset: String, Codable, CaseIterable {
     var shortBadge: String {
         switch self {
         case .optionS:     return "⌥S"
+        case .ctrlCmdA:    return "⌃⌘A"
         case .ctrlOptionS: return "⌃⌥S"
         case .shiftCmd2:   return "⇧⌘2"
         case .disabled:    return ""
@@ -549,7 +552,8 @@ enum ExternalToolManager {
     }
 
     /// 探测本机已安装的官方 AI CLI 路径（用于免 Key 订阅额度模式）
-    static func resolveLocalAICLIPath(for provider: LocalAICLIProvider) -> String? {
+    /// 仅检查常见固定安装路径（纯文件系统 stat，< 0.1ms，绝不启动登录 Shell，安全用于主线程首帧展示）
+    static func resolveLocalAICLIPathFast(for provider: LocalAICLIProvider) -> String? {
         let home = AppConfig.realHomeDirectoryURL.path
         let candidates = [
             "\(home)/.local/bin/\(provider.binaryName)",
@@ -563,7 +567,15 @@ enum ExternalToolManager {
         for path in candidates where fm.isExecutableFile(atPath: path) {
             return path
         }
-        // 登录 Shell 兜底（覆盖 nvm / mise / asdf 等版本管理器路径）
+        return nil
+    }
+
+    static func resolveLocalAICLIPath(for provider: LocalAICLIProvider) -> String? {
+        if let fast = resolveLocalAICLIPathFast(for: provider) {
+            return fast
+        }
+        let fm = FileManager.default
+        // 登录 Shell 兜底（覆盖 nvm / mise / asdf 等版本管理器路径，建议仅在后台队列调用）
         let task = Process()
         let outPipe = Pipe()
         task.executableURL = URL(fileURLWithPath: "/bin/zsh")

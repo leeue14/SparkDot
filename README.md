@@ -9,7 +9,7 @@
 
 **简体中文** | [English](README_EN.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.3.5-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.3.6-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#隐私与安全承诺)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.3.5)](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
+[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.3.6)](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
 
 </div>
 
@@ -144,7 +144,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 ### 方式三：直接下载通用安装包（`.dmg`）
 
-1. 前往 [**Releases 页面**](https://github.com/leeue14/SparkDot/releases/latest) 下载 `SparkDot-v1.3.5-universal.dmg`（Apple Silicon M1–M4 与 Intel Mac 通吃）。
+1. 前往 [**Releases 页面**](https://github.com/leeue14/SparkDot/releases/latest) 下载 `SparkDot-v1.3.6-universal.dmg`（Apple Silicon M1–M4 与 Intel Mac 通吃）。
 2. 双击打开 `.dmg`，将 `SparkDot.app` 拖入 `Applications` 文件夹。
 3. 由于个人免费软件未购买付费 Apple 开发者公证，首次启动前在终端执行一行命令清除浏览器下载隔离标记：
    ```bash

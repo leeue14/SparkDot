@@ -76,6 +76,7 @@ final class PreferencesViewModel: ObservableObject {
     @Published var autoCheckUpdates: Bool = true
     @Published var autoCopyOCR: Bool = true
     @Published var captureShortcut: CaptureShortcutPreset = .optionS
+    @Published var captureShortcutStatus: WindowManager.CaptureShortcutStatus = .registered
 
     // Context Menu
     @Published var menuVisibility: MenuVisibility = .allEnabled
@@ -124,15 +125,53 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
-    private func refreshInstalledLocalCLIPaths() {
-        var map: [LocalAICLIProvider: String] = [:]
+    private var cliProbeGeneration = 0
+
+    /// 极速更新本机 CLI 路径：主线程仅做 < 0.1ms 固定路径探测，登录 Shell 兜底全部移至后台线程（彻底消除打开设置窗卡顿）
+    private func refreshInstalledLocalCLIPaths(runLoginShellFallbackAsync: Bool = true) {
+        var fastMap = installedLocalCLIPaths
+        var missingProviders: [LocalAICLIProvider] = []
         for cli in LocalAICLIProvider.allCases {
-            if let path = ExternalToolManager.resolveLocalAICLIPath(for: cli) {
-                map[cli] = path
+            if let path = ExternalToolManager.resolveLocalAICLIPathFast(for: cli) {
+                fastMap[cli] = path
+            } else if fastMap[cli] == nil || !FileManager.default.isExecutableFile(atPath: fastMap[cli] ?? "") {
+                fastMap.removeValue(forKey: cli)
+                missingProviders.append(cli)
             }
         }
-        if installedLocalCLIPaths != map {
-            installedLocalCLIPaths = map
+        if installedLocalCLIPaths != fastMap {
+            installedLocalCLIPaths = fastMap
+        }
+        guard runLoginShellFallbackAsync, !missingProviders.isEmpty else { return }
+
+        cliProbeGeneration &+= 1
+        let gen = cliProbeGeneration
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            var resolved: [LocalAICLIProvider: String] = [:]
+            for cli in missingProviders {
+                if let p = ExternalToolManager.resolveLocalAICLIPath(for: cli) {
+                    resolved[cli] = p
+                }
+            }
+            guard !resolved.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self = self, self.cliProbeGeneration == gen else { return }
+                var merged = self.installedLocalCLIPaths
+                for (k, v) in resolved { merged[k] = v }
+                if self.installedLocalCLIPaths != merged {
+                    self.installedLocalCLIPaths = merged
+                }
+                if let activePath = merged[self.aiLocalCLI], self.aiLocalCLIPath != activePath {
+                    self.aiLocalCLIPath = activePath
+                    var prefs = ExternalToolManager.loadPreferences()
+                    var cfg = prefs.effectiveAIConfig
+                    if cfg.localCLI == self.aiLocalCLI && cfg.localCLIPath != activePath {
+                        cfg.localCLIPath = activePath
+                        prefs.aiConfig = cfg
+                        ExternalToolManager.savePreferences(prefs)
+                    }
+                }
+            }
         }
     }
 
@@ -159,6 +198,13 @@ final class PreferencesViewModel: ObservableObject {
         if autoCopyOCR != nextAutoCopy { autoCopyOCR = nextAutoCopy }
         let nextCap = prefs.effectiveCaptureShortcut
         if captureShortcut != nextCap { captureShortcut = nextCap }
+        // 若用户刚在系统设置中开启了辅助功能，且当前选了 ⌃⌘A 或曾有冲突，自动重新接管
+        if nextAx && (nextCap == .ctrlCmdA || WindowManager.shared.captureShortcutStatus == .conflictNeedsAccessibility) &&
+            WindowManager.shared.captureShortcutStatus != .interceptedViaAccessibility {
+            WindowManager.shared.applyCaptureShortcut(nextCap)
+        }
+        let nextCapStatus = WindowManager.shared.captureShortcutStatus
+        if captureShortcutStatus != nextCapStatus { captureShortcutStatus = nextCapStatus }
 
         let nextVis = prefs.effectiveMenuVisibility
         if menuVisibility != nextVis { menuVisibility = nextVis }
@@ -271,13 +317,24 @@ final class PreferencesViewModel: ObservableObject {
         prefs.captureShortcut = preset
         ExternalToolManager.savePreferences(prefs)
         WindowManager.shared.applyCaptureShortcut(preset)
+        captureShortcutStatus = WindowManager.shared.captureShortcutStatus
+        onLayoutChange?()
         notifySettingsChangedAsync()
+        let toastMsg: String
+        switch WindowManager.shared.captureShortcutStatus {
+        case .disabled:
+            toastMsg = L("已关闭截图快捷键", "Screenshot shortcut disabled")
+        case .interceptedViaAccessibility:
+            toastMsg = L("已优先接管 \(preset.shortBadge)", "Prioritized \(preset.shortBadge) globally")
+        case .conflictNeedsAccessibility:
+            toastMsg = L("\(preset.shortBadge) 正被其他应用占用，开启辅助功能即可优先接管", "\(preset.shortBadge) is in use; enable Accessibility to take priority")
+        case .registered:
+            toastMsg = L("智能截图快捷键已设为 \(preset.shortBadge)", "Screenshot shortcut set to \(preset.shortBadge)")
+        }
         ToastHUD.shared.show(
-            message: preset == .disabled
-                ? L("已关闭截图快捷键", "Screenshot shortcut disabled")
-                : L("智能截图快捷键已设为 \(preset.shortBadge)", "Screenshot shortcut set to \(preset.shortBadge)"),
+            message: toastMsg,
             symbol: "camera.viewfinder",
-            tint: .systemBlue
+            tint: WindowManager.shared.captureShortcutStatus == .conflictNeedsAccessibility ? .systemOrange : .systemBlue
         )
     }
 
@@ -447,7 +504,7 @@ final class PreferencesViewModel: ObservableObject {
             aiAPIKey = typedKey
         } else {
             cfg.localCLI = aiLocalCLI
-            let path = ExternalToolManager.resolveLocalAICLIPath(for: aiLocalCLI)
+            let path = installedLocalCLIPaths[aiLocalCLI] ?? ExternalToolManager.resolveLocalAICLIPathFast(for: aiLocalCLI)
             cfg.localCLIPath = path
             aiLocalCLIPath = path
         }
@@ -528,9 +585,11 @@ final class PreferencesViewModel: ObservableObject {
     func setAILocalCLI(_ cli: LocalAICLIProvider) {
         guard !isReloading, aiLocalCLI != cli else { return }
         aiLocalCLI = cli
-        aiLocalCLIPath = installedLocalCLIPaths[cli] ?? ExternalToolManager.resolveLocalAICLIPath(for: cli)
+        aiLocalCLIPath = installedLocalCLIPaths[cli] ?? ExternalToolManager.resolveLocalAICLIPathFast(for: cli)
         if let p = aiLocalCLIPath {
             installedLocalCLIPaths[cli] = p
+        } else {
+            refreshInstalledLocalCLIPaths(runLoginShellFallbackAsync: true)
         }
         resetAITestState()
         _ = persistAIConfig(showToast: false)
@@ -579,7 +638,8 @@ final class PreferencesViewModel: ObservableObject {
     func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
         switch tab {
         case .general:
-            return 600
+            let hasShortcutBanner = captureShortcut == .ctrlCmdA || captureShortcutStatus == .conflictNeedsAccessibility
+            return hasShortcutBanner ? 644 : 600
         case .contextMenu:
             return 658
         case .tools:
@@ -858,6 +918,34 @@ private struct GeneralSettingsTab: View {
                 )) {
                     ForEach(CaptureShortcutPreset.allCases, id: \.self) { preset in
                         Text(preset.displayTitle).tag(preset)
+                    }
+                }
+
+                if vm.captureShortcut == .ctrlCmdA || vm.captureShortcutStatus == .conflictNeedsAccessibility {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(vm.captureShortcutStatus == .conflictNeedsAccessibility ? Color.orange : Color.green)
+                            .frame(width: 7, height: 7)
+                        if vm.captureShortcutStatus == .interceptedViaAccessibility {
+                            Text(L("已通过辅助功能优先响应 ⌃⌘A", "Prioritizing ⌃⌘A via Accessibility"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else if vm.captureShortcutStatus == .conflictNeedsAccessibility {
+                            Text(L("\(vm.captureShortcut.shortBadge) 正被其他应用占用，开启辅助功能可直接优先接管，或在对应应用中关闭该快捷键", "\(vm.captureShortcut.shortBadge) is in use by another app. Enable Accessibility to take priority, or disable it there."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(L("⌃⌘A 已生效；如与其他应用快捷键冲突，开启辅助功能可自动优先接管", "⌃⌘A is active. Enable Accessibility to automatically take priority if another app uses it."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if vm.captureShortcutStatus != .interceptedViaAccessibility && !vm.accessibilityEnabled {
+                            Button(L("打开系统设置", "Open System Settings")) {
+                                vm.openAccessibilitySettings()
+                            }
+                            .controlSize(.small)
+                        }
                     }
                 }
 

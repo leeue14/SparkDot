@@ -43,6 +43,9 @@ final class FinderSync: FIFinderSync {
     private var nextTag = 100
     private var lastSelectedURLs: [URL] = []
     private var lastTargetedURL: URL?
+    /// 彩色圆角徽章与外部应用 PNG 图标的内存缓存，避免每次访达右键弹出时重复绘制与读盘
+    private var badgeIconCache: [String: NSImage] = [:]
+    private var toolIconCache: [String: (mtime: Date?, image: NSImage)] = [:]
 
     override init() {
         super.init()
@@ -120,7 +123,16 @@ final class FinderSync: FIFinderSync {
         static let keynote = NSColor(srgbRed: 0.10, green: 0.55, blue: 1.00, alpha: 1)
     }
 
+    private func colorCacheKey(_ color: NSColor) -> String {
+        guard let c = color.usingColorSpace(.sRGB) else { return color.description }
+        return String(format: "%.2f_%.2f_%.2f_%.2f", c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent)
+    }
+
     private func menuIcon(_ symbolName: String, fallback: String = "sparkles", color: NSColor) -> NSImage? {
+        let cacheKey = "sym:\(symbolName)|\(fallback)|\(colorCacheKey(color))"
+        if let cached = badgeIconCache[cacheKey] {
+            return cached
+        }
         let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
             ?? NSImage(systemSymbolName: fallback, accessibilityDescription: nil)
         guard let symbol = base else { return nil }
@@ -139,7 +151,7 @@ final class FinderSync: FIFinderSync {
         let maxSide: CGFloat = 10.5
         let scale = min(maxSide / max(symSize.width, 1), maxSide / max(symSize.height, 1), 1.0)
         let drawSize = NSSize(width: symSize.width * scale, height: symSize.height * scale)
-        return badgeIcon(color: color) { canvas in
+        let rendered = badgeIcon(color: color) { canvas in
             let drawRect = NSRect(
                 x: (canvas.width - drawSize.width) / 2.0,
                 y: (canvas.height - drawSize.height) / 2.0,
@@ -148,19 +160,27 @@ final class FinderSync: FIFinderSync {
             )
             whiteSymbol.draw(in: drawRect, from: .zero, operation: .sourceOver, fraction: 1.0)
         }
+        badgeIconCache[cacheKey] = rendered
+        return rendered
     }
 
     /// 方块里放一个白色粗体字母，给 Word / Excel / PPT 用：大家认这三样靠「蓝 W、绿 X、橙红 P」
     private func letterIcon(_ letter: String, color: NSColor) -> NSImage {
+        let cacheKey = "let:\(letter)|\(colorCacheKey(color))"
+        if let cached = badgeIconCache[cacheKey] {
+            return cached
+        }
         let baseFont = NSFont.systemFont(ofSize: 11, weight: .heavy)
         let font = baseFont.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? baseFont
         let text = NSAttributedString(string: letter, attributes: [.font: font, .foregroundColor: NSColor.white])
         let textSize = text.size()
-        return badgeIcon(color: color) { canvas in
+        let rendered = badgeIcon(color: color) { canvas in
             // 按字形的大写高度居中，比按整行高度居中更正
             let y = (canvas.height - font.capHeight) / 2.0 + font.descender
             text.draw(at: NSPoint(x: (canvas.width - textSize.width) / 2.0, y: y))
         }
+        badgeIconCache[cacheKey] = rendered
+        return rendered
     }
 
     /// 新建文件子菜单里每种文件对应的图标：Office / iWork 用各自好认的颜色，其他保持「新建」的绿色
@@ -192,9 +212,14 @@ final class FinderSync: FIFinderSync {
 
     private func toolMenuIcon(for tool: ExternalTool) -> NSImage? {
         let iconURL = ExternalToolManager.cachedIconURL(for: tool.id)
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: iconURL.path)[.modificationDate]) as? Date
+        if let entry = toolIconCache[tool.id], entry.mtime == mtime {
+            return entry.image
+        }
         if let img = NSImage(contentsOf: iconURL) {
             img.size = NSSize(width: 16, height: 16)
             img.isTemplate = false
+            toolIconCache[tool.id] = (mtime: mtime, image: img)
             return img
         }
         return menuIcon(tool.sfSymbol, fallback: "terminal", color: MenuTint.open)

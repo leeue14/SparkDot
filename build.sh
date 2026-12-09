@@ -100,6 +100,7 @@ compile_app_arch() {
         -framework NaturalLanguage \
         -framework SwiftUI \
         -Xlinker -weak_framework -Xlinker Translation \
+        -Xlinker -weak_framework -Xlinker ScreenCaptureKit \
         -framework Carbon \
         -framework ApplicationServices \
         -framework FinderSync \

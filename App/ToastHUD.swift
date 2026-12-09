@@ -28,7 +28,7 @@ final class ToastHUD: NSObject {
         subtitle: String? = nil,
         symbol: String = "checkmark.circle.fill",
         tint: NSColor = .systemGreen,
-        duration: TimeInterval = 1.4,
+        duration: TimeInterval = 0.95,
         actionTitle: String? = nil,
         onAction: (() -> Void)? = nil
     ) {
@@ -180,14 +180,15 @@ final class ToastHUD: NSObject {
         let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
         if let vf = screen?.visibleFrame {
             let x = round(vf.midX - width / 2)
-            let y = round(vf.minY + 72)
+            // 顶部居中（菜单栏下方 18pt），绝不遮挡微信、飞书及 IDE 底部输入框
+            let y = round(vf.maxY - height - 18)
             hudPanel.setFrameOrigin(NSPoint(x: x, y: y))
         }
 
         hudPanel.alphaValue = 0
         hudPanel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.14
+            ctx.duration = 0.10
             hudPanel.animator().alphaValue = 1
         }
 
@@ -196,7 +197,7 @@ final class ToastHUD: NSObject {
         let work = DispatchWorkItem { [weak self, weak hudPanel] in
             guard let hudPanel = hudPanel else { return }
             NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.22
+                ctx.duration = 0.18
                 hudPanel.animator().alphaValue = 0
             }, completionHandler: {
                 hudPanel.orderOut(nil)

@@ -193,6 +193,9 @@ extension AppDelegate {
         case .optionS:
             smartCaptureMenuItem.keyEquivalent = "s"
             smartCaptureMenuItem.keyEquivalentModifierMask = [.option]
+        case .ctrlCmdA:
+            smartCaptureMenuItem.keyEquivalent = "a"
+            smartCaptureMenuItem.keyEquivalentModifierMask = [.control, .command]
         case .ctrlOptionS:
             smartCaptureMenuItem.keyEquivalent = "s"
             smartCaptureMenuItem.keyEquivalentModifierMask = [.control, .option]
@@ -224,11 +227,10 @@ extension AppDelegate {
                 saveDirectory: saveDirectory,
                 onCopiedImage: { _ in
                     ToastHUD.shared.show(
-                        message: L("截图已复制到剪贴板", "Screenshot Copied"),
-                        subtitle: L("按 ⌘V 直接粘贴使用", "Press ⌘V to paste"),
+                        message: L("已复制到剪贴板", "Copied to Clipboard"),
                         symbol: "checkmark.circle.fill",
                         tint: .systemGreen,
-                        duration: 1.2
+                        duration: 0.95
                     )
                 },
                 onSavedImage: { [weak self] savedURL in
@@ -314,13 +316,8 @@ extension AppDelegate {
     }
 
     @objc func captureAndOCRAction() {
-        ScreenshotManager.shared.captureAndOCR { [weak self] text, placeholderURL in
-            let autoCopy = ExternalToolManager.loadPreferences().effectiveAutoCopyOCRResult
-            if autoCopy {
-                self?.writeClipboard(text)
-            }
-            self?.presentOCRResultDialog(text: text, sourceURLs: [placeholderURL], didAutoCopy: autoCopy)
-        }
+        let desktop = AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
+        triggerSmartCapture(saveDirectory: desktop, mode: .instantOCR)
     }
 
     @objc func toggleHiddenFilesAction() {

@@ -1223,6 +1223,7 @@ private final class InPlaceOverlayCanvasView: NSView {
     private let hasAIExplain: Bool
     private var translations: [String] = []
     private var cachedCompositeImage: NSImage?
+    private var renderGeneration = 0
     private var isLoading = true
     private var showOriginalOnly = false
 
@@ -1258,17 +1259,8 @@ private final class InPlaceOverlayCanvasView: NSView {
         self.isLoading = isLoading
         self.translations = translations
         self.showOriginalOnly = showOriginalOnly
-
-        if !isLoading, errorMessage == nil, !translations.isEmpty {
-            self.cachedCompositeImage = TranslatedImageRenderer.renderCompositeImage(
-                sourceImage: sourceImage,
-                blocks: blocks,
-                translations: translations,
-                targetPointSize: sourceImage.size
-            )
-        } else {
-            self.cachedCompositeImage = nil
-        }
+        self.renderGeneration += 1
+        let gen = self.renderGeneration
 
         if isLoading {
             layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.90).cgColor
@@ -1277,6 +1269,30 @@ private final class InPlaceOverlayCanvasView: NSView {
         } else {
             layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.72).cgColor
         }
+
+        if !isLoading, errorMessage == nil, !translations.isEmpty {
+            let srcImg = self.sourceImage
+            let blks = self.blocks
+            let trans = translations
+            let targetSize = srcImg.size
+            // 后台线程完成 PixelBuffer 采样与高清融图合成，避免主线程瞬间掉帧
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let rendered = TranslatedImageRenderer.renderCompositeImage(
+                    sourceImage: srcImg,
+                    blocks: blks,
+                    translations: trans,
+                    targetPointSize: targetSize
+                )
+                DispatchQueue.main.async {
+                    guard let self = self, self.renderGeneration == gen else { return }
+                    self.cachedCompositeImage = rendered
+                    self.needsDisplay = true
+                }
+            }
+        } else {
+            self.cachedCompositeImage = nil
+        }
+
         needsDisplay = true
     }
 

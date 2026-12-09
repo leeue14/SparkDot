@@ -102,6 +102,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             }
         }
 
+        // 后台静默预热 ScreenCaptureKit 显示器缓存（仅在已授录屏权限时执行，让 ⌥S / ⌃⌥T / ⌃⌥O 达到 ~40ms 瞬开）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            WeChatStyleCaptureController.shared.prewarmIfAuthorized()
+        }
+
         // 若启用了 Antigravity (agy) 本机 CLI 模式，延迟 2 秒后台静默预热常驻会话
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
             AgyWarmSession.shared.prewarmIfConfigured()

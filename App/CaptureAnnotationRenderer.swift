@@ -4,8 +4,8 @@ extension CaptureFreezeCanvasView {
     // MARK: - Rendering
 
     func renderFreezeCanvas(_ dirtyRect: NSRect) {
-        // 1. 绘制 1:1 冻结全屏原画
-        screenshot.draw(in: bounds, from: .zero, operation: .copy, fraction: 1.0)
+        // 1. 全屏冻结底图已由底层 GPU CALayer（CaptureFreezeBackdropView）零重绘硬件合成，
+        //    此处叠加层仅绘制半透明暗色镂空蒙层、选框线、手柄与标注，确保拖动/悬停锁满 120Hz。
 
         // 2. 四周压暗蒙层（选框内完全透亮 1:1 清晰！）
         NSColor.black.withAlphaComponent(0.38).setFill()
@@ -24,6 +24,9 @@ extension CaptureFreezeCanvasView {
                 bounds.fill()
             }
             drawInitialHint()
+            if startMode == .standard {
+                drawColorPickerPill()
+            }
             return
         }
 
@@ -94,15 +97,21 @@ extension CaptureFreezeCanvasView {
 
     func drawInitialHint() {
         let hint: String
-        if startMode == .instantTranslate {
+        switch startMode {
+        case .instantTranslate:
             hint = L(
                 "✦ 拖选需要翻译的区域 · 松手即原位覆译 · Esc 或右键取消",
                 "✦ Drag to select text area · Release for instant in-place translation · Esc to cancel"
             )
-        } else {
+        case .instantOCR:
             hint = L(
-                "拖动框选区域 · 单击选中当前窗口 · 框选后按 T 原位覆译 · Esc 取消",
-                "Drag to select · Click window · Press T to translate in-place · Esc to cancel"
+                "✦ 拖选需要提字的区域 · 松手即离线识别 · Esc 或右键取消",
+                "✦ Drag to select text area · Release for instant offline OCR · Esc to cancel"
+            )
+        case .standard:
+            hint = L(
+                "拖动框选 · 单击选窗 · 按 C 取色 · 选后按 T 原位覆译 · Esc 取消",
+                "Drag to select · Click window · Press C to pick color · T to translate · Esc to cancel"
             )
         }
         let attrs: [NSAttributedString.Key: Any] = [
@@ -214,6 +223,61 @@ extension CaptureFreezeCanvasView {
             color.setFill()
             head.fill()
 
+        case .stepNumber(let center, let number, let color):
+            let radius: CGFloat = 12.0 * scale
+            let cx = (center.x - originOffset.x) * scale
+            let cy = (center.y - originOffset.y) * scale
+            let circleRect = NSRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
+
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowOffset = NSSize(width: 0, height: -1.0 * scale)
+            shadow.shadowBlurRadius = 2.4 * scale
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.32)
+            shadow.set()
+            color.setFill()
+            NSBezierPath(ovalIn: circleRect).fill()
+            NSGraphicsContext.restoreGraphicsState()
+
+            NSColor.white.withAlphaComponent(0.92).setStroke()
+            let border = NSBezierPath(ovalIn: circleRect.insetBy(dx: 0.7 * scale, dy: 0.7 * scale))
+            border.lineWidth = 1.4 * scale
+            border.stroke()
+
+            let textColor: NSColor = (color.usingColorSpace(.sRGB)?.brightnessComponent ?? 0.5) > 0.85
+                ? NSColor(calibratedWhite: 0.10, alpha: 1.0)
+                : .white
+            let fontSize: CGFloat = (number >= 10 ? 11.5 : 13.5) * scale
+            let font = NSFont.systemFont(ofSize: fontSize, weight: .bold)
+            let label = NSAttributedString(string: "\(number)", attributes: [.font: font, .foregroundColor: textColor])
+            let lsz = label.size()
+            label.draw(at: NSPoint(x: cx - lsz.width / 2.0, y: cy - lsz.height / 2.0 - 0.5 * scale))
+
+        case .text(let rect, let text, let color, let fontSize):
+            // 非翻转坐标系下 draw(with:options:.usesLineFragmentOrigin) 从 tr.maxY 顶部向下绘制：
+            // 仅向下预留 8pt 余量并保持 tr.maxY 严格等于 rect.maxY，确保回车落笔后文字原地零跳动
+            let extraBottom: CGFloat = 8
+            let tr = NSRect(
+                x: (rect.minX - originOffset.x) * scale,
+                y: (rect.minY - originOffset.y - extraBottom) * scale,
+                width: max(20 * scale, (rect.width + 16) * scale),
+                height: max(20 * scale, (rect.height + extraBottom) * scale)
+            )
+            let shadow = NSShadow()
+            shadow.shadowOffset = NSSize(width: 0, height: -0.6 * scale)
+            shadow.shadowBlurRadius = 1.6 * scale
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: fontSize * scale, weight: .semibold),
+                .foregroundColor: color,
+                .shadow: shadow
+            ]
+            NSString(string: text).draw(
+                with: tr,
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: attrs
+            )
+
         case .mosaicRect(let rect):
             let target = rect.intersection(clipRect)
             guard !target.isNull, target.width >= 1, target.height >= 1 else { return }
@@ -288,6 +352,83 @@ extension CaptureFreezeCanvasView {
         }
     }
 
+    /// 单像素极速取色（仅裁剪 1×1 CGImage，耗时 < 0.03ms，确保 120Hz 零掉帧）
+    func sampleExactPixelColor(at viewPoint: NSPoint) -> (color: NSColor, hex: String)? {
+        guard let cg = screenshotCG, bounds.width > 0, bounds.height > 0 else { return nil }
+        let scaleX = CGFloat(cg.width) / bounds.width
+        let scaleY = CGFloat(cg.height) / bounds.height
+        let px = min(max(Int(floor(viewPoint.x * scaleX)), 0), cg.width - 1)
+        let py = min(max(Int(floor((bounds.height - viewPoint.y) * scaleY)), 0), cg.height - 1)
+        guard let pixelCG = cg.cropping(to: CGRect(x: px, y: py, width: 1, height: 1)) else { return nil }
+
+        var rgba: [UInt8] = [0, 0, 0, 255]
+        let cs = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &rgba,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: cs,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        ctx.draw(pixelCG, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        let r = Int(rgba[0])
+        let g = Int(rgba[1])
+        let b = Int(rgba[2])
+        let hex = String(format: "#%02X%02X%02X", r, g, b)
+        let color = NSColor(srgbRed: CGFloat(r) / 255.0, green: CGFloat(g) / 255.0, blue: CGFloat(b) / 255.0, alpha: 1.0)
+        return (color, hex)
+    }
+
+    /// 鼠标右下方跟随显示的极简取色小胶囊（显示色块 + #RRGGBB + C 复制提示）
+    func drawColorPickerPill() {
+        guard let pt = hoveredMousePoint, let sample = hoveredPixelSample else { return }
+        let hexAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: NSColor.white
+        ]
+        let tipAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .medium),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.68)
+        ]
+        let hexStr = NSAttributedString(string: sample.hex, attributes: hexAttrs)
+        let tipStr = NSAttributedString(string: L("· C 复制", "· C Copy"), attributes: tipAttrs)
+        let hexSz = hexStr.size()
+        let tipSz = tipStr.size()
+
+        let swatchSide: CGFloat = 12
+        let pillW = ceil(10 + swatchSide + 7 + hexSz.width + 6 + tipSz.width + 10)
+        let pillH: CGFloat = 26
+
+        var px = pt.x + 16
+        var py = pt.y - pillH - 14
+        if px + pillW > bounds.width - 8 { px = pt.x - pillW - 14 }
+        if py < 8 { py = pt.y + 16 }
+        px = min(max(px, 8), bounds.width - pillW - 8)
+        py = min(max(py, 8), bounds.height - pillH - 8)
+
+        let rect = NSRect(x: round(px), y: round(py), width: pillW, height: pillH)
+        let bg = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.115, alpha: 0.90).setFill()
+        bg.fill()
+        NSColor.white.withAlphaComponent(0.18).setStroke()
+        bg.lineWidth = 0.75
+        bg.stroke()
+
+        let swatchRect = NSRect(x: rect.minX + 10, y: rect.midY - swatchSide / 2.0, width: swatchSide, height: swatchSide)
+        let swatchPath = NSBezierPath(roundedRect: swatchRect, xRadius: 3, yRadius: 3)
+        sample.color.setFill()
+        swatchPath.fill()
+        NSColor.white.withAlphaComponent(0.55).setStroke()
+        swatchPath.lineWidth = 0.8
+        swatchPath.stroke()
+
+        hexStr.draw(at: NSPoint(x: swatchRect.maxX + 7, y: rect.midY - hexSz.height / 2.0))
+        tipStr.draw(at: NSPoint(x: swatchRect.maxX + 7 + hexSz.width + 6, y: rect.midY - tipSz.height / 2.0))
+    }
+
     /// 区域平均取色（9 采样点均值），比单点采样更均匀真实，杜绝白底黑字因采到白隙而漏字
     func sampleBlockAverageColor(in worldRect: NSRect) -> NSColor {
         guard let cg = screenshotCG, bounds.width > 0, bounds.height > 0 else {
@@ -349,6 +490,7 @@ extension CaptureFreezeCanvasView {
     // MARK: - Export Cropped Retina Image with Annotations
 
     func finish(with action: CaptureFinishAction) {
+        commitActiveTextAnnotation()
         guard selectionRect.width >= 4, selectionRect.height >= 4 else { return }
         guard let rendered = renderCroppedSelectionImage() else {
             onCancel()

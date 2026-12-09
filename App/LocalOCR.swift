@@ -23,6 +23,24 @@ struct OCRTextBlock {
 
 /// 纯本地离线 OCR（调用 macOS 原生 Vision 框架，支持中/英/日/韩高精度识别，零网络请求）
 enum LocalOCR {
+    /// 直接从内存 CGImage 执行离线 Vision OCR（零磁盘 PNG 编解码，用于截图提字与原位覆译）
+    static func recognizeBlocks(from cgImage: CGImage, completion: @escaping (Result<[OCRTextBlock], Error>) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let blocks = try recognizeBlocksSync(cgImage: cgImage)
+                DispatchQueue.main.async {
+                    if blocks.isEmpty {
+                        completion(.failure(LocalOCRError.noTextFound))
+                    } else {
+                        completion(.success(blocks))
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async { completion(.failure(error)) }
+            }
+        }
+    }
+
     static func recognizeBlocks(from imageURL: URL, completion: @escaping (Result<[OCRTextBlock], Error>) -> Void) {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -76,7 +94,10 @@ enum LocalOCR {
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             throw LocalOCRError.unreadableImage
         }
+        return try recognizeBlocksSync(cgImage: cgImage)
+    }
 
+    private static func recognizeBlocksSync(cgImage: CGImage) throws -> [OCRTextBlock] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true

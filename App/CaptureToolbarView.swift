@@ -1,6 +1,13 @@
 import Cocoa
 
 extension CaptureFreezeCanvasView {
+    /// 懒加载构建悬浮工具条：首帧弹出冻结遮罩时 0 按钮创建开销，真正出选框时才初始化
+    func ensureToolbarBuilt() {
+        guard !isToolbarBuilt else { return }
+        isToolbarBuilt = true
+        setupToolbar()
+    }
+
     func setupToolbar() {
         // 深邃黑曜石磨砂胶囊：无论底层是纯白网页还是深色 IDE，始终保持高对比度与精致玻璃边框
         toolbarView.material = .hudWindow
@@ -60,6 +67,24 @@ extension CaptureFreezeCanvasView {
             onHover: showTip
         ) { [weak self] in self?.toggleTool(.arrow) }
 
+        let stepBtn = ToolbarIconButton(
+            symbol: "1.circle",
+            caption: L("序号", "Step"),
+            tint: ivoryWhite,
+            hoverTint: .white,
+            tip: L("步骤序号标注（① ② ③）", "Step Number Stamp (1, 2, 3)"),
+            onHover: showTip
+        ) { [weak self] in self?.toggleTool(.stepNumber) }
+
+        let textBtn = ToolbarIconButton(
+            symbol: "textformat",
+            caption: L("文字", "Text"),
+            tint: ivoryWhite,
+            hoverTint: .white,
+            tip: L("在截图上打字标注（回车落笔 · ⇧↩︎ 换行）", "Add Text Annotation (Return to commit, ⇧↩︎ newline)"),
+            onHover: showTip
+        ) { [weak self] in self?.toggleTool(.text) }
+
         let mosaicBtn = ToolbarIconButton(
             normalImage: CaptureIconFactory.mosaicIcon(color: ivoryWhite),
             hoverImage: CaptureIconFactory.mosaicIcon(color: .white),
@@ -77,7 +102,7 @@ extension CaptureFreezeCanvasView {
             onHover: showTip
         ) { [weak self] in self?.undoAnnotation() }
 
-        self.toolButtons = [.rect: rectBtn, .ellipse: ellipseBtn, .arrow: arrowBtn, .mosaic: mosaicBtn]
+        self.toolButtons = [.rect: rectBtn, .ellipse: ellipseBtn, .arrow: arrowBtn, .stepNumber: stepBtn, .text: textBtn, .mosaic: mosaicBtn]
         self.undoButton = undoBtn
 
         // 2. 文字工具组（提字、全文、翻译、解释 — 全部统一单色）
@@ -145,7 +170,7 @@ extension CaptureFreezeCanvasView {
         ) { [weak self] in self?.finish(with: .copyImage) }
 
         // 三组清晰分区，组间留白 + 细分隔线
-        var items: [NSView] = [rectBtn, ellipseBtn, arrowBtn, mosaicBtn, undoBtn, makeBarDivider(), ocrBtn, expandOCRBtn, transBtn]
+        var items: [NSView] = [rectBtn, ellipseBtn, arrowBtn, stepBtn, textBtn, mosaicBtn, undoBtn, makeBarDivider(), ocrBtn, expandOCRBtn, transBtn]
         if aiReady {
             let aiBtn = ToolbarIconButton(
                 symbol: "sparkles",
@@ -178,6 +203,92 @@ extension CaptureFreezeCanvasView {
         let sz = stack.fittingSize
         toolbarView.frame = NSRect(x: 0, y: 0, width: ceil(sz.width), height: 56)
         addSubview(toolbarView)
+
+        setupColorBar()
+    }
+
+    /// 迷你 6 色切换胶囊（仅在选中矩形/圆形/箭头/文字时浮现，常态保持主工具条极简）
+    func setupColorBar() {
+        colorBarView.material = .hudWindow
+        colorBarView.blendingMode = .withinWindow
+        colorBarView.state = .active
+        colorBarView.wantsLayer = true
+        colorBarView.layer?.cornerRadius = 11
+        colorBarView.layer?.masksToBounds = true
+        colorBarView.layer?.backgroundColor = NSColor(calibratedRed: 0.08, green: 0.09, blue: 0.115, alpha: 0.92).cgColor
+        colorBarView.layer?.borderWidth = 0.85
+        colorBarView.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        colorBarView.isHidden = true
+
+        let palette: [NSColor] = [
+            NSColor(calibratedRed: 0.96, green: 0.24, blue: 0.24, alpha: 1.0), // 红
+            NSColor(calibratedRed: 1.00, green: 0.62, blue: 0.04, alpha: 1.0), // 橙
+            NSColor(calibratedRed: 0.19, green: 0.82, blue: 0.35, alpha: 1.0), // 绿
+            NSColor(calibratedRed: 0.04, green: 0.52, blue: 1.00, alpha: 1.0), // 蓝
+            NSColor(calibratedWhite: 0.98, alpha: 1.0),                        // 白
+            NSColor(calibratedWhite: 0.12, alpha: 1.0)                         // 黑
+        ]
+
+        var dots: [CaptureColorDotButton] = []
+        for (idx, color) in palette.enumerated() {
+            let dot = CaptureColorDotButton(color: color) { [weak self] chosen in
+                self?.selectAnnotationColor(chosen)
+            }
+            dot.setSelected(idx == 0)
+            dots.append(dot)
+        }
+        colorButtons = dots
+
+        let colorStack = NSStackView(views: dots)
+        colorStack.orientation = .horizontal
+        colorStack.alignment = .centerY
+        colorStack.spacing = 7
+        colorStack.edgeInsets = NSEdgeInsets(top: 5, left: 10, bottom: 5, right: 10)
+        colorStack.translatesAutoresizingMaskIntoConstraints = false
+        colorBarView.addSubview(colorStack)
+        NSLayoutConstraint.activate([
+            colorStack.topAnchor.constraint(equalTo: colorBarView.topAnchor),
+            colorStack.bottomAnchor.constraint(equalTo: colorBarView.bottomAnchor),
+            colorStack.leadingAnchor.constraint(equalTo: colorBarView.leadingAnchor),
+            colorStack.trailingAnchor.constraint(equalTo: colorBarView.trailingAnchor)
+        ])
+        colorStack.layoutSubtreeIfNeeded()
+        let csz = colorStack.fittingSize
+        colorBarView.frame = NSRect(x: 0, y: 0, width: ceil(csz.width), height: 30)
+        addSubview(colorBarView)
+    }
+
+    func selectAnnotationColor(_ color: NSColor) {
+        activeAnnotationColor = color
+        for btn in colorButtons {
+            btn.setSelected(btn.swatchColor == color)
+        }
+        // 若当前正在原地输入文字，立刻同步变色
+        if let tv = activeTextView {
+            tv.textColor = color
+            tv.insertionPointColor = color
+        }
+        if let container = activeTextContainer {
+            container.layer?.borderColor = color.withAlphaComponent(0.9).cgColor
+        }
+    }
+
+    func updateColorBarVisibilityAndPosition() {
+        guard isToolbarBuilt, !toolbarView.isHidden, activeTool.supportsColor else {
+            colorBarView.isHidden = true
+            return
+        }
+        let cw = colorBarView.frame.width
+        let ch = colorBarView.frame.height
+        let margin: CGFloat = 10
+        let x = min(max(toolbarView.frame.minX + 6, margin), bounds.width - cw - margin)
+        // 优先放在工具条正下方；空间不够时放工具条正上方
+        var y = toolbarView.frame.minY - ch - 6
+        if y < margin {
+            y = toolbarView.frame.maxY + 6
+        }
+        colorBarView.frame.origin = NSPoint(x: round(x), y: round(y))
+        colorBarView.isHidden = false
     }
 
     func updateHoverTip(for button: ToolbarIconButton, text: String?) {
@@ -227,25 +338,33 @@ extension CaptureFreezeCanvasView {
     }
 
     func toggleTool(_ tool: CaptureAnnotationTool) {
+        commitActiveTextAnnotation()
         activeTool = (activeTool == tool) ? .none : tool
         for (t, btn) in toolButtons {
             btn.setSelected(t == activeTool)
         }
+        updateColorBarVisibilityAndPosition()
     }
 
     func undoAnnotation() {
+        if isEditingText {
+            cancelActiveTextAnnotation()
+            return
+        }
         guard !annotations.isEmpty else { return }
         annotations.removeLast()
         needsDisplay = true
     }
 
     func clearSelection() {
+        cancelActiveTextAnnotation()
         selectionRect = .zero
         annotations.removeAll()
         draftAnnotation = nil
         activeTool = .none
         for (_, btn) in toolButtons { btn.setSelected(false) }
         toolbarView.isHidden = true
+        colorBarView.isHidden = true
         hoverTipContainer.isHidden = true
         needsDisplay = true
     }
@@ -265,6 +384,7 @@ extension CaptureFreezeCanvasView {
             toolbarView.isHidden = true
             return
         }
+        ensureToolbarBuilt()
         let barW = toolbarView.frame.width
         let barH = toolbarView.frame.height
         let margin: CGFloat = 10
@@ -284,6 +404,7 @@ extension CaptureFreezeCanvasView {
         }
         toolbarView.frame.origin = NSPoint(x: round(x), y: round(y))
         toolbarView.isHidden = false
+        updateColorBarVisibilityAndPosition()
     }
 
 }
@@ -603,6 +724,52 @@ final class ToolbarIconButton: NSView {
             captionLabel?.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
             iconView.image = normalImage
         }
+    }
+}
+
+/// 迷你选色浮条中的单个色点按钮（选中带高亮白圈）
+final class CaptureColorDotButton: NSView {
+    let swatchColor: NSColor
+    private let onSelect: (NSColor) -> Void
+    private var isSelected = false
+
+    init(color: NSColor, onSelect: @escaping (NSColor) -> Void) {
+        self.swatchColor = color
+        self.onSelect = onSelect
+        super.init(frame: NSRect(x: 0, y: 0, width: 18, height: 18))
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 18).isActive = true
+        heightAnchor.constraint(equalToConstant: 18).isActive = true
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setSelected(_ selected: Bool) {
+        isSelected = selected
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dotRect = bounds.insetBy(dx: 3, dy: 3)
+        swatchColor.setFill()
+        NSBezierPath(ovalIn: dotRect).fill()
+
+        if isSelected {
+            NSColor.white.setStroke()
+            let ring = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.2, dy: 1.2))
+            ring.lineWidth = 1.6
+            ring.stroke()
+        } else {
+            NSColor.white.withAlphaComponent(0.30).setStroke()
+            let ring = NSBezierPath(ovalIn: dotRect)
+            ring.lineWidth = 0.8
+            ring.stroke()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onSelect(swatchColor)
     }
 }
 
