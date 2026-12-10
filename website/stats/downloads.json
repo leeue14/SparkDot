@@ -1,12 +1,26 @@
 {
   "repo": "leeue14/SparkDot",
-  "updated_at": "2026-12-09T09:37:18+08:00",
-  "total": 31,
-  "dmg_total": 19,
-  "zip_total": 12,
-  "latest_version": "v1.3.5",
-  "latest_downloads": 6,
+  "updated_at": "2026-12-10T09:33:10+08:00",
+  "total": 42,
+  "dmg_total": 24,
+  "zip_total": 18,
+  "latest_version": "v1.3.7",
+  "latest_downloads": 7,
   "releases": [
+    {
+      "tag": "v1.3.7",
+      "published_at": "2026-12-09T05:34:27Z",
+      "total": 7,
+      "dmg": 3,
+      "zip": 4
+    },
+    {
+      "tag": "v1.3.6",
+      "published_at": "2026-12-09T01:58:08Z",
+      "total": 4,
+      "dmg": 2,
+      "zip": 2
+    },
     {
       "tag": "v1.3.5",
       "published_at": "2026-12-07T06:31:50Z",
@@ -71,6 +85,13 @@
       "delta": 0,
       "dmg": 19,
       "zip": 12
+    },
+    {
+      "date": "2026-12-10",
+      "total": 42,
+      "delta": 11,
+      "dmg": 24,
+      "zip": 18
     }
   ]
 }

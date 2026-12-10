@@ -9,8 +9,8 @@ on:
       - "Resources/AppIcon.png"
       - ".github/workflows/pages.yml"
   schedule:
-    # 每天北京时间 00:10 (UTC 16:10) 同步最新下载统计到官网静态站
-    - cron: "10 16 * * *"
+    # 每天北京时间 00:43 (UTC 16:43，避开整点高峰) 同步最新下载统计到官网静态站
+    - cron: "43 16 * * *"
   workflow_dispatch:
 
 permissions:

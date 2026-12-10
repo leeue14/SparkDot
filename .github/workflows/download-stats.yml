@@ -2,8 +2,8 @@ name: Update Download Stats
 
 on:
   schedule:
-    # 每天北京时间 00:00 (UTC 16:00) 记录一次累计与当日新增下载量
-    - cron: "0 16 * * *"
+    # 每天北京时间 00:23 (UTC 16:23，避开整点高峰减少排队延迟) 记录一次累计与当日新增下载量
+    - cron: "23 16 * * *"
   release:
     types: [published]
   workflow_dispatch:
@@ -21,6 +21,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Fetch release download counts
         env:
@@ -38,4 +40,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add website/stats/downloads.json
           git commit -m "chore(stats): update daily release download counts"
-          git push origin main
+          git pull --rebase origin main
+          git push origin HEAD:main
