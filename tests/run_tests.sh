@@ -26,6 +26,7 @@ swiftc \
     -framework NaturalLanguage \
     -framework SwiftUI \
     -framework Security \
+    -framework Vision \
     -Xlinker -weak_framework -Xlinker Translation \
     "$ROOT_DIR/Shared/Constants.swift" \
     "$ROOT_DIR/Shared/Localization.swift" \
@@ -38,6 +39,7 @@ swiftc \
     "$ROOT_DIR/App/ClipboardFileSaver.swift" \
     "$ROOT_DIR/App/UpdateChecker.swift" \
     "$ROOT_DIR/App/FastTranslator.swift" \
+    "$ROOT_DIR/App/LocalOCR.swift" \
     "$ROOT_DIR/App/AISecretStore.swift" \
     "$ROOT_DIR/App/AIClient.swift" \
     "$ROOT_DIR/App/AIResultWindowController.swift" \

@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let aiEngineMenuItem = NSMenuItem(title: "", action: #selector(openAIEnginePreferences), keyEquivalent: "")
     let windowMenu = NSMenu(title: "")
     let windowRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    let favoritesMenu = NSMenu(title: "")
+    let favoritesRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toggleHiddenFilesMenuItem = NSMenuItem(title: "", action: #selector(toggleHiddenFilesAction), keyEquivalent: "")
     let windowHotkeysToggleItem = NSMenuItem(title: "", action: #selector(toggleWindowHotkeysAction), keyEquivalent: "")
     let helpMenuItem = NSMenuItem(title: "", action: #selector(showAboutAndHelpAlert), keyEquivalent: "")
@@ -146,7 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     }
 
 
-    func presentOCRResultDialog(text: String, sourceURLs rawSourceURLs: [URL], didAutoCopy: Bool = false) {
+    func presentOCRResultDialog(
+        text: String,
+        sourceURLs rawSourceURLs: [URL],
+        detectedBarcodes: [String] = [],
+        didAutoCopy: Bool = false
+    ) {
         activeOCRController?.close()
         // 截图提字时来源是系统临时文件，不能拿来当默认存储位置和文件名
         let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
@@ -154,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         let controller = OCRResultWindowController(
             text: text,
             sourceURLs: sourceURLs,
+            detectedBarcodes: detectedBarcodes,
             didAutoCopy: didAutoCopy,
             onCopy: { [weak self] latest in
                 self?.writeClipboard(latest)

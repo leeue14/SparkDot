@@ -160,7 +160,7 @@ final class WeChatStyleCaptureController: NSObject {
         let onCopiedImage: (NSImage) -> Void
         let onSavedImage: (URL) -> Void
         let onCopyOCRText: (String) -> Void
-        let onExpandOCR: (String, URL) -> Void
+        let onExpandOCR: (String, URL, [String]) -> Void
         let onFastTranslate: (NSImage, [OCRTextBlock], String, NSRect) -> Void
         let onAIExplain: (String, NSImage?) -> Void
     }
@@ -518,13 +518,12 @@ final class WeChatStyleCaptureController: NSObject {
             }
 
         case .expandOCR:
-            runOCROnImage(image) { result in
+            runDetailedOCROnImage(image) { result in
                 switch result {
-                case .success(let blocks):
-                    let text = blocks.map(\.text).joined(separator: "\n")
+                case .success(let detail):
                     let saveDir = cb?.saveDirectory ?? AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
                     let placeholder = saveDir.appendingPathComponent("\(ScreenshotManager.makeTimestampedFileName()).png")
-                    cb?.onExpandOCR(text, placeholder)
+                    cb?.onExpandOCR(detail.primaryText, placeholder, detail.barcodePayloads)
                 case .failure(let err):
                     ToastHUD.shared.show(
                         message: L("未识别到文字", "No Text Found"),
@@ -536,7 +535,7 @@ final class WeChatStyleCaptureController: NSObject {
             }
 
         case .fastTranslate:
-            runOCROnImage(image) { result in
+            runOCROnImage(image, includeBarcodes: false) { result in
                 switch result {
                 case .success(let blocks):
                     let text = blocks.map(\.text).joined(separator: "\n")
@@ -576,9 +575,17 @@ final class WeChatStyleCaptureController: NSObject {
         }
     }
 
-    func runOCROnImage(_ image: NSImage, completion: @escaping (Result<[OCRTextBlock], Error>) -> Void) {
+    func runOCROnImage(_ image: NSImage, includeBarcodes: Bool = true, completion: @escaping (Result<[OCRTextBlock], Error>) -> Void) {
         if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-            LocalOCR.recognizeBlocks(from: cgImage, completion: completion)
+            LocalOCR.recognizeBlocks(from: cgImage, includeBarcodes: includeBarcodes, completion: completion)
+            return
+        }
+        completion(.failure(LocalOCRError.unreadableImage))
+    }
+
+    func runDetailedOCROnImage(_ image: NSImage, includeBarcodes: Bool = true, completion: @escaping (Result<OCRDetailedResult, Error>) -> Void) {
+        if let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            LocalOCR.recognizeDetailed(from: cgImage, includeBarcodes: includeBarcodes, completion: completion)
             return
         }
         completion(.failure(LocalOCRError.unreadableImage))

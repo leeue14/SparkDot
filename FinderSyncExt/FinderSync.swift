@@ -13,6 +13,7 @@ private struct MenuPayload {
     let toolId: String?
     let windowAction: String?
     let aiAction: String?
+    let favoritePath: String?
 
     init(
         targetDirectory: URL? = nil,
@@ -22,7 +23,8 @@ private struct MenuPayload {
         templateURL: URL? = nil,
         toolId: String? = nil,
         windowAction: String? = nil,
-        aiAction: String? = nil
+        aiAction: String? = nil,
+        favoritePath: String? = nil
     ) {
         self.targetDirectory = targetDirectory
         self.selectedURLs = selectedURLs
@@ -32,6 +34,7 @@ private struct MenuPayload {
         self.toolId = toolId
         self.windowAction = windowAction
         self.aiAction = aiAction
+        self.favoritePath = favoritePath
     }
 }
 
@@ -113,6 +116,7 @@ final class FinderSync: FIFinderSync {
         static let inspect = NSColor(srgbRed: 0.00, green: 0.66, blue: 0.72, alpha: 1) // 青：大小与详情
         static let ai = NSColor(srgbRed: 0.62, green: 0.32, blue: 0.95, alpha: 1)      // 紫：AI 助手
         static let window = NSColor(srgbRed: 0.35, green: 0.34, blue: 0.84, alpha: 1)  // 靛蓝：整理窗口
+        static let favorite = NSColor(srgbRed: 0.95, green: 0.63, blue: 0.06, alpha: 1) // 琥珀金：常用文件夹
         static let utility = NSColor(srgbRed: 0.56, green: 0.56, blue: 0.60, alpha: 1) // 灰：更多、隐藏文件、设置
         // 新建文件里的 Office / iWork：用大家熟悉的颜色，一眼对上是哪种文件
         static let word = NSColor(srgbRed: 0.09, green: 0.35, blue: 0.74, alpha: 1)
@@ -542,11 +546,159 @@ final class FinderSync: FIFinderSync {
             return item
         }
 
+        func makeFavoriteFoldersItem() -> NSMenuItem? {
+            guard visibility.showFavoriteFolders else { return nil }
+            let favorites = userPrefs.effectiveFavoriteFolders
+            let favRoot = NSMenuItem(title: L("常用文件夹", "Favorite Folders"), action: nil, keyEquivalent: "")
+            favRoot.image = menuIcon("star.fill", fallback: "folder.fill", color: MenuTint.favorite)
+
+            let favSub = NSMenu(title: L("常用文件夹", "Favorite Folders"))
+            let favExistsMap: [String: Bool] = Dictionary(
+                favorites.map { ($0.id, FavoriteFolderManager.directoryExists(atPath: $0.path)) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            for entry in favorites {
+                let exists = favExistsMap[entry.id] ?? false
+                let baseTitle = FavoriteFolderManager.displayTitle(for: entry, in: favorites)
+                let title = exists ? baseTitle : L("\(baseTitle)（不存在）", "\(baseTitle) (Missing)")
+                let openItem = NSMenuItem(
+                    title: title,
+                    action: exists ? #selector(handleOpenFavoriteFolder(_:)) : nil,
+                    keyEquivalent: ""
+                )
+                openItem.target = exists ? self : nil
+                openItem.isEnabled = exists
+                if exists {
+                    openItem.tag = registerPayload(MenuPayload(favoritePath: entry.path))
+                }
+                openItem.image = exists
+                    ? menuIcon("folder.fill", color: MenuTint.favorite)
+                    : menuIcon("folder.badge.questionmark", fallback: "folder", color: MenuTint.utility)
+                favSub.addItem(openItem)
+            }
+
+            if menuKind == .contextualMenuForItems && !activeURLs.isEmpty && !favorites.isEmpty {
+                let moveRoot = NSMenuItem(title: L("移动到常用文件夹", "Move to Favorite Folder"), action: nil, keyEquivalent: "")
+                moveRoot.image = menuIcon("arrow.right.doc.on.clipboard", fallback: "folder.fill", color: MenuTint.favorite)
+                let moveSub = NSMenu(title: moveRoot.title)
+                for entry in favorites {
+                    let exists = favExistsMap[entry.id] ?? false
+                    let baseTitle = FavoriteFolderManager.displayTitle(for: entry, in: favorites)
+                    let title = exists ? baseTitle : L("\(baseTitle)（不存在）", "\(baseTitle) (Missing)")
+                    let item = NSMenuItem(
+                        title: title,
+                        action: exists ? #selector(handleMoveToFavorite(_:)) : nil,
+                        keyEquivalent: ""
+                    )
+                    item.target = exists ? self : nil
+                    item.isEnabled = exists
+                    if exists {
+                        item.tag = registerPayload(MenuPayload(selectedURLs: activeURLs, favoritePath: entry.path))
+                    }
+                    item.image = exists
+                        ? menuIcon("folder.fill", color: MenuTint.favorite)
+                        : menuIcon("folder.badge.questionmark", fallback: "folder", color: MenuTint.utility)
+                    moveSub.addItem(item)
+                }
+                moveRoot.submenu = moveSub
+                favSub.addItem(moveRoot)
+
+                let copyRoot = NSMenuItem(title: L("复制到常用文件夹", "Copy to Favorite Folder"), action: nil, keyEquivalent: "")
+                copyRoot.image = menuIcon("doc.on.doc", fallback: "folder.fill", color: MenuTint.copy)
+                let copySub = NSMenu(title: copyRoot.title)
+                for entry in favorites {
+                    let exists = favExistsMap[entry.id] ?? false
+                    let baseTitle = FavoriteFolderManager.displayTitle(for: entry, in: favorites)
+                    let title = exists ? baseTitle : L("\(baseTitle)（不存在）", "\(baseTitle) (Missing)")
+                    let item = NSMenuItem(
+                        title: title,
+                        action: exists ? #selector(handleCopyToFavorite(_:)) : nil,
+                        keyEquivalent: ""
+                    )
+                    item.target = exists ? self : nil
+                    item.isEnabled = exists
+                    if exists {
+                        item.tag = registerPayload(MenuPayload(selectedURLs: activeURLs, favoritePath: entry.path))
+                    }
+                    item.image = exists
+                        ? menuIcon("folder.fill", color: MenuTint.copy)
+                        : menuIcon("folder.badge.questionmark", fallback: "folder", color: MenuTint.utility)
+                    copySub.addItem(item)
+                }
+                copyRoot.submenu = copySub
+                favSub.addItem(copyRoot)
+            }
+
+            if !favSub.items.isEmpty {
+                favSub.addItem(.separator())
+            }
+
+            if let favDir = openTargetDir {
+                let alreadyFav = FavoriteFolderManager.isFavorite(favDir.path, in: favorites)
+                let localizedName = FileManager.default.displayName(atPath: favDir.path)
+                let dirName = localizedName.isEmpty ? (favDir.lastPathComponent.isEmpty ? favDir.path : favDir.lastPathComponent) : localizedName
+                let toggleTitle = alreadyFav
+                    ? L("将「\(dirName)」移出常用", "Remove \"\(dirName)\" from Favorites")
+                    : L("将「\(dirName)」加入常用", "Add \"\(dirName)\" to Favorites")
+                let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(handleToggleFavoriteFolder(_:)), keyEquivalent: "")
+                toggleItem.target = self
+                toggleItem.tag = registerPayload(MenuPayload(favoritePath: favDir.path))
+                toggleItem.image = menuIcon(alreadyFav ? "star.slash" : "star.fill", color: alreadyFav ? MenuTint.utility : MenuTint.favorite)
+                favSub.addItem(toggleItem)
+            }
+
+            let manageItem = NSMenuItem(title: L("管理常用文件夹…", "Manage Favorite Folders…"), action: #selector(handleOpenFavoriteSettings(_:)), keyEquivalent: "")
+            manageItem.target = self
+            manageItem.image = menuIcon("slider.horizontal.3", fallback: "gearshape", color: MenuTint.utility)
+            favSub.addItem(manageItem)
+
+            favRoot.submenu = favSub
+            return favRoot
+        }
+
+        func makeCutItemsItem() -> NSMenuItem? {
+            guard visibility.showCutAndMove && menuKind == .contextualMenuForItems && !activeURLs.isEmpty else { return nil }
+            let count = activeURLs.count
+            let title = count > 1
+                ? L("剪切（\(count) 项）", "Cut (\(count) Items)")
+                : L("剪切", "Cut")
+            let item = NSMenuItem(title: title, action: #selector(handleCutFiles(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = registerPayload(MenuPayload(selectedURLs: activeURLs))
+            item.image = menuIcon("scissors", color: MenuTint.copy)
+            return item
+        }
+
+        func makePasteMoveItem() -> NSMenuItem? {
+            guard visibility.showCutAndMove && menuKind == .contextualMenuForContainer, let dir = createDir else { return nil }
+            let cutPaths = FinderCutBuffer.loadValidPaths()
+            guard !cutPaths.isEmpty else { return nil }
+            let title = cutPaths.count > 1
+                ? L("移动粘贴到此处（\(cutPaths.count) 项）", "Move Here (\(cutPaths.count) Items)")
+                : L("移动粘贴到此处", "Move Here")
+            let item = NSMenuItem(title: title, action: #selector(handlePasteMove(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = registerPayload(MenuPayload(targetDirectory: dir))
+            item.image = menuIcon("arrow.right.doc.on.clipboard", fallback: "doc.on.clipboard", color: MenuTint.create)
+            return item
+        }
+
+        func makeCleanZipItem() -> NSMenuItem? {
+            guard visibility.showCleanZip && menuKind == .contextualMenuForItems && !activeURLs.isEmpty else { return nil }
+            let item = NSMenuItem(title: L("打包干净 ZIP", "Compress Clean ZIP"), action: #selector(handleCleanZip(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = registerPayload(MenuPayload(selectedURLs: activeURLs))
+            item.image = menuIcon("doc.zipper", fallback: "archivebox.fill", color: MenuTint.inspect)
+            return item
+        }
+
         if menuKind == .contextualMenuForContainer {
-            // 空白处右键：第一层精简为 5~6 项（复制路径、新建文件、在此处打开、AI 助手、智能截图、更多）
+            // 空白处右键：有剪切项时顶部动态出现「移动粘贴到此处」，平时零占位
+            if let item = makePasteMoveItem() { menu.addItem(item) }
             if let item = makeCopyPathItem() { menu.addItem(item) }
             if let item = makeNewFileItem() { menu.addItem(item) }
             if let item = makeOpenWithItem() { menu.addItem(item) }
+            if let item = makeFavoriteFoldersItem() { menu.addItem(item) }
             if let item = makeAIAssistantItem() { menu.addItem(item) }
             if let item = makeSmartCaptureItem() { menu.addItem(item) }
 
@@ -561,19 +713,30 @@ final class FinderSync: FIFinderSync {
             moreRoot.submenu = moreSub
             menu.addItem(moreRoot)
         } else {
-            // 选中文件右键：保持一级 6~7 项直达
+            // 选中文件右键：保持一级 6~7 项清爽克制，低频/辅助操作收进「更多」子菜单
             if let item = makeCopyPathItem() { menu.addItem(item) }
             if let item = makeNewFileItem() { menu.addItem(item) }
             if let item = makeOCRImageItem() { menu.addItem(item) }
             if let item = makeMoreCopyItem() { menu.addItem(item) }
             if let item = makeOpenWithItem() { menu.addItem(item) }
-            if let item = makeInspectItem() { menu.addItem(item) }
+            if let item = makeFavoriteFoldersItem() { menu.addItem(item) }
             if let item = makeAIAssistantItem() { menu.addItem(item) }
+
+            let moreSub = NSMenu(title: L("更多", "More"))
+            if let item = makeCutItemsItem() { moreSub.addItem(item) }
+            if let item = makeCleanZipItem() { moreSub.addItem(item) }
+            if let item = makeInspectItem() { moreSub.addItem(item) }
+            if !moreSub.items.isEmpty {
+                let moreRoot = NSMenuItem(title: L("更多", "More"), action: nil, keyEquivalent: "")
+                moreRoot.image = menuIcon("ellipsis", fallback: "ellipsis.circle", color: MenuTint.utility)
+                moreRoot.submenu = moreSub
+                menu.addItem(moreRoot)
+            }
         }
 
         guard !menu.items.isEmpty else { return nil }
-        // 空白处右键系统上方已有分隔线，不再叠多余空行；仅选中文件右键时在顶部加分隔避免紧贴系统「隔空传送」
         if menuKind == .contextualMenuForItems {
+            // 与系统/其他扩展（如「隔空传送」）拉开清晰视觉分隔
             menu.insertItem(.separator(), at: 0)
         }
         return menu
@@ -755,6 +918,91 @@ final class FinderSync: FIFinderSync {
         if let url = FileCreationHelper.makeActionURL(action: "open-settings", queryItems: []) {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func handleOpenFavoriteFolder(_ sender: NSMenuItem) {
+        guard let path = payloadByTag[sender.tag]?.favoritePath,
+              let url = FileCreationHelper.makeActionURL(
+                action: "open-favorite",
+                queryItems: [URLQueryItem(name: "dir", value: path)]
+              ) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func handleToggleFavoriteFolder(_ sender: NSMenuItem) {
+        guard let path = payloadByTag[sender.tag]?.favoritePath ?? resolveTargetDirectory(for: sender)?.path,
+              let url = FileCreationHelper.makeActionURL(
+                action: "toggle-favorite",
+                queryItems: [URLQueryItem(name: "dir", value: path)]
+              ) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func openBatchFileAction(action: String, urls: [URL], extraQueryItems: [URLQueryItem] = []) {
+        guard !urls.isEmpty else { return }
+        if urls.count > AppConfig.maxBatchActionFiles {
+            if let url = FileCreationHelper.makeActionURL(
+                action: "batch-limit-exceeded",
+                queryItems: [
+                    URLQueryItem(name: "op", value: action),
+                    URLQueryItem(name: "total", value: String(urls.count)),
+                    URLQueryItem(name: "limit", value: String(AppConfig.maxBatchActionFiles))
+                ]
+            ) {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
+        var items = extraQueryItems
+        items.append(contentsOf: urls.map { URLQueryItem(name: "path", value: $0.path) })
+        if let url = FileCreationHelper.makeActionURL(action: action, queryItems: items) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func handleMoveToFavorite(_ sender: NSMenuItem) {
+        guard let dest = payloadByTag[sender.tag]?.favoritePath else { return }
+        let urls = resolveSelectedURLs(for: sender)
+        openBatchFileAction(
+            action: "move-to-favorite",
+            urls: urls,
+            extraQueryItems: [URLQueryItem(name: "dest", value: dest)]
+        )
+    }
+
+    @objc private func handleCopyToFavorite(_ sender: NSMenuItem) {
+        guard let dest = payloadByTag[sender.tag]?.favoritePath else { return }
+        let urls = resolveSelectedURLs(for: sender)
+        openBatchFileAction(
+            action: "copy-to-favorite",
+            urls: urls,
+            extraQueryItems: [URLQueryItem(name: "dest", value: dest)]
+        )
+    }
+
+    @objc private func handleOpenFavoriteSettings(_ sender: NSMenuItem) {
+        if let url = FileCreationHelper.makeActionURL(action: "open-favorite-settings", queryItems: []) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func handleCutFiles(_ sender: NSMenuItem) {
+        let urls = resolveSelectedURLs(for: sender)
+        openBatchFileAction(action: "cut-files", urls: urls)
+    }
+
+    @objc private func handlePasteMove(_ sender: NSMenuItem) {
+        guard let dir = resolveTargetDirectory(for: sender),
+              let url = FileCreationHelper.makeActionURL(
+                action: "paste-move",
+                queryItems: [URLQueryItem(name: "dir", value: dir.path)]
+              ) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    @objc private func handleCleanZip(_ sender: NSMenuItem) {
+        let urls = resolveSelectedURLs(for: sender)
+        openBatchFileAction(action: "clean-zip", urls: urls)
     }
 
     @objc private func handleAIAction(_ sender: NSMenuItem) {

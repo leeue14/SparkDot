@@ -112,6 +112,10 @@ extension AppDelegate {
         windowRootItem.submenu = windowMenu
         statusMenu.addItem(windowRootItem)
 
+        favoritesRootItem.image = menuSymbol("star")
+        favoritesRootItem.submenu = favoritesMenu
+        statusMenu.addItem(favoritesRootItem)
+
         toggleHiddenFilesMenuItem.target = self
         toggleHiddenFilesMenuItem.image = menuSymbol("eye")
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
@@ -144,6 +148,7 @@ extension AppDelegate {
         refreshLocalizedStaticMenuTitles()
         refreshCaptureTitles()
         setupWindowSubmenu()
+        setupFavoritesSubmenu()
         refreshAIEngineMenuTitle()
 
         statusItem.menu = statusMenu
@@ -157,6 +162,8 @@ extension AppDelegate {
         prefsMenuItem.title = L("设置…", "Settings…")
         windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
+        favoritesRootItem.title = L("常用文件夹", "Favorite Folders")
+        favoritesMenu.title = favoritesRootItem.title
         toggleHiddenFilesMenuItem.title = L("显示隐藏文件", "Show Hidden Files")
         windowHotkeysToggleItem.title = L("启用全局窗口快捷键", "Enable Global Window Hotkeys")
         helpMenuItem.title = L("关于\(L10n.brandName)", "About \(L10n.brandName)")
@@ -171,6 +178,7 @@ extension AppDelegate {
         refreshExtensionState()
         refreshCaptureTitles()
         setupWindowSubmenu()
+        setupFavoritesSubmenu()
         refreshAIEngineMenuTitle()
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
         windowHotkeysToggleItem.state = WindowManager.shared.hotkeysEnabled ? .on : .off
@@ -251,12 +259,17 @@ extension AppDelegate {
                         tint: .systemBlue
                     )
                 },
-                onExpandOCR: { [weak self] text, placeholderURL in
+                onExpandOCR: { [weak self] text, placeholderURL, barcodes in
                     let autoCopy = ExternalToolManager.loadPreferences().effectiveAutoCopyOCRResult
                     if autoCopy {
                         self?.writeClipboard(text)
                     }
-                    self?.presentOCRResultDialog(text: text, sourceURLs: [placeholderURL], didAutoCopy: autoCopy)
+                    self?.presentOCRResultDialog(
+                        text: text,
+                        sourceURLs: [placeholderURL],
+                        detectedBarcodes: barcodes,
+                        didAutoCopy: autoCopy
+                    )
                 },
                 onFastTranslate: { [weak self] img, blocks, text, screenRect in
                     self?.presentFastTranslateDialog(
@@ -545,6 +558,105 @@ extension AppDelegate {
                 )
             }
         }
+    }
+
+    // MARK: - Favorite Folders Menu Bar Submenu
+
+    func setupFavoritesSubmenu() {
+        favoritesMenu.removeAllItems()
+        let favorites = ExternalToolManager.loadPreferences().effectiveFavoriteFolders
+
+        func menuSymbol(_ name: String) -> NSImage? {
+            NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        }
+
+        for entry in favorites {
+            let exists = FavoriteFolderManager.directoryExists(atPath: entry.path)
+            let baseTitle = FavoriteFolderManager.displayTitle(for: entry, in: favorites)
+            let title = exists ? baseTitle : L("\(baseTitle)（不存在）", "\(baseTitle) (Missing)")
+            let item = NSMenuItem(
+                title: title,
+                action: exists ? #selector(openFavoriteFolderMenuAction(_:)) : nil,
+                keyEquivalent: ""
+            )
+            item.target = exists ? self : nil
+            item.isEnabled = exists
+            item.representedObject = entry.path
+            item.toolTip = exists ? entry.abbreviatedPath : L("路径不存在：\(entry.abbreviatedPath)", "Missing: \(entry.abbreviatedPath)")
+            item.image = menuSymbol(exists ? "folder" : "folder.badge.questionmark")
+            favoritesMenu.addItem(item)
+        }
+
+        if !favorites.isEmpty {
+            favoritesMenu.addItem(.separator())
+        }
+
+        let addItem = NSMenuItem(title: L("添加常用文件夹…", "Add Favorite Folder…"), action: #selector(addFavoriteFoldersFromMenuAction), keyEquivalent: "")
+        addItem.target = self
+        addItem.image = menuSymbol("folder.badge.plus")
+        favoritesMenu.addItem(addItem)
+
+        let manageItem = NSMenuItem(title: L("管理常用文件夹…", "Manage Favorite Folders…"), action: #selector(openFavoriteFoldersSettingsAction), keyEquivalent: "")
+        manageItem.target = self
+        manageItem.image = menuSymbol("slider.horizontal.3")
+        favoritesMenu.addItem(manageItem)
+    }
+
+    @objc func openFavoriteFolderMenuAction(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        openFavoriteFolder(at: path)
+    }
+
+    @objc func addFavoriteFoldersFromMenuAction() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = L("选择要加入常用的文件夹", "Choose Favorite Folders")
+        panel.prompt = L("加入常用", "Add")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+
+        var prefs = ExternalToolManager.loadPreferences()
+        var list = prefs.effectiveFavoriteFolders
+        var addedCount = 0
+        var reachedLimit = false
+        for url in panel.urls {
+            let res = FavoriteFolderManager.addFolder(path: url.path, to: &list)
+            if res.added { addedCount += 1 }
+            if res.limitReached { reachedLimit = true; break }
+        }
+        if addedCount > 0 {
+            prefs.favoriteFolders = list
+            ExternalToolManager.savePreferences(prefs)
+            preferencesController?.reloadData()
+            setupFavoritesSubmenu()
+            ToastHUD.shared.show(
+                message: addedCount == 1
+                    ? L("已加入常用文件夹", "Added to Favorite Folders")
+                    : L("已加入 \(addedCount) 个常用文件夹", "Added \(addedCount) Favorite Folders"),
+                subtitle: reachedLimit ? L("已达上限（最多 \(FavoriteFolderManager.maxCount) 个）", "Reached limit (\(FavoriteFolderManager.maxCount) max)") : nil,
+                symbol: "star.fill",
+                tint: .systemOrange
+            )
+        } else if reachedLimit {
+            ToastHUD.shared.show(
+                message: L("常用文件夹最多 \(FavoriteFolderManager.maxCount) 个", "Up to \(FavoriteFolderManager.maxCount) Favorite Folders"),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange
+            )
+        } else {
+            ToastHUD.shared.show(
+                message: L("所选文件夹已在常用列表中", "Already in Favorite Folders"),
+                symbol: "checkmark.circle",
+                tint: .systemBlue
+            )
+        }
+    }
+
+    @objc func openFavoriteFoldersSettingsAction() {
+        openPreferences(tab: 1)
     }
 
 }

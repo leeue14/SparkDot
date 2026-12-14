@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// 本地离线文字识别结果预览与导出窗口（继承共用标准窗口基类）
 final class OCRResultWindowController: MSWindowController {
     private let sourceURLs: [URL]
+    private let detectedBarcodes: [String]
     private let didAutoCopy: Bool
     private let onCopy: (String) -> Void
     private let onSaved: (URL) -> Void
@@ -20,6 +21,7 @@ final class OCRResultWindowController: MSWindowController {
     init(
         text: String,
         sourceURLs: [URL],
+        detectedBarcodes: [String] = [],
         didAutoCopy: Bool = false,
         onCopy: @escaping (String) -> Void,
         onSaved: @escaping (URL) -> Void,
@@ -28,6 +30,7 @@ final class OCRResultWindowController: MSWindowController {
         onClosed: @escaping () -> Void
     ) {
         self.sourceURLs = sourceURLs
+        self.detectedBarcodes = detectedBarcodes
         self.didAutoCopy = didAutoCopy
         self.onCopy = onCopy
         self.onSaved = onSaved
@@ -247,6 +250,16 @@ final class OCRResultWindowController: MSWindowController {
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         footerRow.addArrangedSubview(spacer)
 
+        let hasTextURL = LocalOCR.extractFirstWebURL(from: initialText) != nil
+        let hasBarcodeURL = detectedBarcodes.contains { LocalOCR.extractFirstWebURL(from: $0) != nil }
+        if hasTextURL || hasBarcodeURL {
+            let btnTitle = (!hasTextURL && hasBarcodeURL)
+                ? L("打开二维码链接", "Open QR Link")
+                : L("打开链接", "Open Link")
+            let openLinkBtn = MSNativeButton.make(title: btnTitle, target: self, action: #selector(handleOpenDetectedLink))
+            footerRow.addArrangedSubview(openLinkBtn)
+        }
+
         let copyBtn = MSNativeButton.make(title: L("复制全部", "Copy All"), target: self, action: #selector(handleCopyAll), isDefault: true)
         footerRow.addArrangedSubview(copyBtn)
 
@@ -262,6 +275,19 @@ final class OCRResultWindowController: MSWindowController {
 
     override func onWindowWillClose() {
         onClosed()
+    }
+
+    @objc private func handleOpenDetectedLink() {
+        if let url = LocalOCR.extractFirstWebURL(from: textView.string) {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        for code in detectedBarcodes {
+            if let url = LocalOCR.extractFirstWebURL(from: code) {
+                NSWorkspace.shared.open(url)
+                return
+            }
+        }
     }
 
     @objc private func handleCopyAll() {

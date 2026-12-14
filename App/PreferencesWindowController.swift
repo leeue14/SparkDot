@@ -70,6 +70,7 @@ final class PreferencesViewModel: ObservableObject {
 
     // General
     @Published var finderExtensionEnabled: Bool = false
+    @Published var conflictingFinderExtensions: [String] = []
     @Published var accessibilityEnabled: Bool = false
     @Published var appLanguage: AppLanguage = .system
     @Published var launchAtLogin: Bool = false
@@ -81,6 +82,7 @@ final class PreferencesViewModel: ObservableObject {
     // Context Menu
     @Published var menuVisibility: MenuVisibility = .allEnabled
     @Published var showIWorkTemplates: Bool = false
+    @Published var favoriteFolders: [FavoriteFolderEntry] = []
 
     // Tools & Apps
     @Published var detectedTools: [ExternalTool] = []
@@ -126,6 +128,35 @@ final class PreferencesViewModel: ObservableObject {
     }
 
     private var cliProbeGeneration = 0
+    private var conflictProbeGeneration = 0
+
+    private func refreshConflictingFinderExtensionsAsync() {
+        conflictProbeGeneration &+= 1
+        let gen = conflictProbeGeneration
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/pluginkit")
+            proc.arguments = ["-m", "-v", "-p", "com.apple.FinderSync"]
+            let pipe = Pipe()
+            proc.standardOutput = pipe
+            proc.standardError = Pipe()
+            var detected: [String] = []
+            if (try? proc.run()) != nil {
+                proc.waitUntilExit()
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                if let out = String(data: data, encoding: .utf8) {
+                    detected = FinderExtensionConflictDetector.parseConflictingExtensions(from: out)
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self = self, self.conflictProbeGeneration == gen else { return }
+                if self.conflictingFinderExtensions != detected {
+                    self.conflictingFinderExtensions = detected
+                    self.onLayoutChange?()
+                }
+            }
+        }
+    }
 
     /// 极速更新本机 CLI 路径：主线程仅做 < 0.1ms 固定路径探测，登录 Shell 兜底全部移至后台线程（彻底消除打开设置窗卡顿）
     private func refreshInstalledLocalCLIPaths(runLoginShellFallbackAsync: Bool = true) {
@@ -186,6 +217,7 @@ final class PreferencesViewModel: ObservableObject {
 
         let nextExt = delegate?.preferencesIsFinderExtensionEnabled() ?? false
         if finderExtensionEnabled != nextExt { finderExtensionEnabled = nextExt }
+        refreshConflictingFinderExtensionsAsync()
         let nextAx = WindowManager.hasAccessibilityPermission
         if accessibilityEnabled != nextAx { accessibilityEnabled = nextAx }
         let nextLang = prefs.effectiveAppLanguage
@@ -210,6 +242,8 @@ final class PreferencesViewModel: ObservableObject {
         if menuVisibility != nextVis { menuVisibility = nextVis }
         let nextIWork = prefs.effectiveShowIWorkTemplates
         if showIWorkTemplates != nextIWork { showIWorkTemplates = nextIWork }
+        let nextFavs = prefs.effectiveFavoriteFolders
+        if favoriteFolders != nextFavs { favoriteFolders = nextFavs }
 
         if detectedTools != tools { detectedTools = tools }
         let nextPrefTerm = ExternalToolManager.resolvePreferredTerminal(from: tools, prefs: prefs)?.id ?? ""
@@ -371,6 +405,90 @@ final class PreferencesViewModel: ObservableObject {
         prefs.showIWorkTemplates = enabled
         ExternalToolManager.savePreferences(prefs)
         notifySettingsChangedAsync()
+    }
+
+    func addFavoriteFoldersViaPanel() {
+        let panel = NSOpenPanel()
+        panel.title = L("选择要加入常用的文件夹", "Choose Favorite Folders")
+        panel.prompt = L("加入常用", "Add")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+
+        var prefs = ExternalToolManager.loadPreferences()
+        var list = prefs.effectiveFavoriteFolders
+        var addedCount = 0
+        var reachedLimit = false
+        for url in panel.urls {
+            let res = FavoriteFolderManager.addFolder(path: url.path, to: &list)
+            if res.added { addedCount += 1 }
+            if res.limitReached { reachedLimit = true; break }
+        }
+        if addedCount > 0 {
+            favoriteFolders = list
+            prefs.favoriteFolders = list
+            ExternalToolManager.savePreferences(prefs)
+            onLayoutChange?()
+            notifySettingsChangedAsync()
+            ToastHUD.shared.show(
+                message: addedCount == 1
+                    ? L("已加入常用文件夹", "Added to Favorite Folders")
+                    : L("已加入 \(addedCount) 个常用文件夹", "Added \(addedCount) Favorite Folders"),
+                subtitle: reachedLimit ? L("已达上限（最多 \(FavoriteFolderManager.maxCount) 个）", "Reached limit (\(FavoriteFolderManager.maxCount) max)") : nil,
+                symbol: "star.fill",
+                tint: .systemOrange
+            )
+        } else if reachedLimit {
+            ToastHUD.shared.show(
+                message: L("常用文件夹最多 \(FavoriteFolderManager.maxCount) 个", "Up to \(FavoriteFolderManager.maxCount) Favorite Folders"),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange
+            )
+        } else {
+            ToastHUD.shared.show(
+                message: L("所选文件夹已在常用列表中", "Already in Favorite Folders"),
+                symbol: "checkmark.circle",
+                tint: .systemBlue
+            )
+        }
+    }
+
+    func removeFavoriteFolder(id: String) {
+        guard !isReloading else { return }
+        var list = favoriteFolders
+        list.removeAll { $0.id == id }
+        favoriteFolders = list
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.favoriteFolders = list
+        ExternalToolManager.savePreferences(prefs)
+        onLayoutChange?()
+        notifySettingsChangedAsync()
+    }
+
+    func moveFavoriteFolder(id: String, offset: Int) {
+        guard !isReloading else { return }
+        var list = favoriteFolders
+        guard FavoriteFolderManager.moveFolder(id: id, offset: offset, in: &list) else { return }
+        favoriteFolders = list
+        var prefs = ExternalToolManager.loadPreferences()
+        prefs.favoriteFolders = list
+        ExternalToolManager.savePreferences(prefs)
+        notifySettingsChangedAsync()
+    }
+
+    func openFavoriteFolderInFinder(path: String) {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        if FileManager.default.fileExists(atPath: path) {
+            NSWorkspace.shared.open(url)
+        } else {
+            ToastHUD.shared.show(
+                message: L("文件夹不存在", "Folder Not Found"),
+                symbol: "folder.badge.questionmark",
+                tint: .systemOrange
+            )
+        }
     }
 
     // MARK: - Tools & Apps Mutations
@@ -639,9 +757,11 @@ final class PreferencesViewModel: ObservableObject {
         switch tab {
         case .general:
             let hasShortcutBanner = captureShortcut == .ctrlCmdA || captureShortcutStatus == .conflictNeedsAccessibility
-            return hasShortcutBanner ? 644 : 600
+            let hasConflictBanner = !conflictingFinderExtensions.isEmpty
+            return 600 + (hasShortcutBanner ? 44 : 0) + (hasConflictBanner ? 46 : 0)
         case .contextMenu:
-            return 658
+            let favRows = min(max(favoriteFolders.count, 1), 5)
+            return CGFloat(740 + favRows * 38)
         case .tools:
             let toolRows = min(max(detectedTools.count, 3), 8)
             let customExtra = customApps.isEmpty ? 0 : min(customApps.count * 34 + 28, 120)
@@ -878,6 +998,22 @@ private struct GeneralSettingsTab: View {
                     }
                 }
 
+                if !vm.conflictingFinderExtensions.isEmpty {
+                    let names = vm.conflictingFinderExtensions.prefix(3).joined(separator: L("、", ", "))
+                    HStack(spacing: 8) {
+                        StatusDot(color: .orange)
+                        Text(L("检测到其他已启用的访达扩展（\(names)），若右键未显示闪点可前往关闭冲突项",
+                               "Other Finder extensions enabled (\(names)). Disable conflicting ones if SparkDot does not appear."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("去检查", "Review")) {
+                            vm.delegate?.preferencesOpenExtensionsSettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+
                 HStack(spacing: 8) {
                     StatusDot(color: vm.accessibilityEnabled ? .green : .secondary)
                     VStack(alignment: .leading, spacing: 2) {
@@ -1026,6 +1162,15 @@ private struct ContextMenuSettingsTab: View {
                 )
 
                 menuToggle(
+                    title: L("剪切 / 移动粘贴", "Cut & Move Here"),
+                    subtitle: L("在选中文件「更多」中剪切，目标目录空白处顶部直接出现「移动粘贴到此处」", "Cut via selected-file More menu, then Move Here appears at top of target folder"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showCutAndMove },
+                        set: { val in vm.updateMenuVisibility { $0.showCutAndMove = val } }
+                    )
+                )
+
+                menuToggle(
                     title: L("新建文件", "New File"),
                     subtitle: L("新建 Word/Excel/PPT、自定义文件名、粘贴剪贴板存文件与模板", "Word/Excel/PPT, custom file, save clipboard & templates"),
                     isOn: Binding(
@@ -1062,8 +1207,26 @@ private struct ContextMenuSettingsTab: View {
                 )
 
                 menuToggle(
+                    title: L("常用文件夹", "Favorite Folders"),
+                    subtitle: L("右键一键直达常用目录、收藏当前目录，或将选中文件移动/复制到常用目录", "Open favorites, star folders, or move/copy files to favorite folders"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showFavoriteFolders },
+                        set: { val in vm.updateMenuVisibility { $0.showFavoriteFolders = val } }
+                    )
+                )
+
+                menuToggle(
+                    title: L("打包干净 ZIP", "Compress Clean ZIP"),
+                    subtitle: L("在选中文件「更多」中打包，自动剔除 .DS_Store 与 __MACOSX", "Available in selected-file More menu; strips .DS_Store & __MACOSX"),
+                    isOn: Binding(
+                        get: { vm.menuVisibility.showCleanZip },
+                        set: { val in vm.updateMenuVisibility { $0.showCleanZip = val } }
+                    )
+                )
+
+                menuToggle(
                     title: L("查看大小与详情", "Size & Details"),
-                    subtitle: L("查看文件大小、图片尺寸、文件校验及空间占用排行", "File size, image dimensions, checksums & folder space usage"),
+                    subtitle: L("在「更多」中查看文件大小、图片尺寸、校验值及空间占用排行", "Available in More menu: size, image dimensions, checksums & usage"),
                     isOn: Binding(
                         get: { vm.menuVisibility.showFileInspector },
                         set: { val in vm.updateMenuVisibility { $0.showFileInspector = val } }
@@ -1107,6 +1270,81 @@ private struct ContextMenuSettingsTab: View {
                         set: { vm.setShowIWorkTemplates($0) }
                     )
                 )
+            }
+
+            Section(L("常用文件夹（最多 \(FavoriteFolderManager.maxCount) 个）", "Favorite Folders (Up to \(FavoriteFolderManager.maxCount))")) {
+                if vm.favoriteFolders.isEmpty {
+                    HStack {
+                        Text(L("还没有常用文件夹，可在下方添加，或在访达右键目录选择「加入常用」", "No favorite folders yet. Add below or right-click any folder in Finder."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                } else {
+                    ForEach(Array(vm.favoriteFolders.enumerated()), id: \.element.id) { idx, entry in
+                        let exists = FavoriteFolderManager.directoryExists(atPath: entry.path)
+                        HStack(spacing: 8) {
+                            Image(systemName: exists ? "folder.fill" : "folder.badge.questionmark")
+                                .foregroundStyle(exists ? Color.orange : Color.secondary)
+                                .frame(width: 16)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(FavoriteFolderManager.displayTitle(for: entry, in: vm.favoriteFolders))
+                                    .foregroundStyle(exists ? .primary : .secondary)
+                                    .lineLimit(1)
+                                Text(exists ? entry.abbreviatedPath : L("路径不存在：\(entry.abbreviatedPath)", "Missing: \(entry.abbreviatedPath)"))
+                                    .font(.caption2)
+                                    .foregroundStyle(exists ? Color.secondary : Color.orange)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer()
+                            Button {
+                                vm.openFavoriteFolderInFinder(path: entry.path)
+                            } label: {
+                                Image(systemName: "arrow.up.right.square")
+                            }
+                            .buttonStyle(.borderless)
+                            .help(L("在访达中打开", "Open in Finder"))
+                            .disabled(!exists)
+
+                            Button {
+                                vm.moveFavoriteFolder(id: entry.id, offset: -1)
+                            } label: {
+                                Image(systemName: "chevron.up")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(idx == 0)
+
+                            Button {
+                                vm.moveFavoriteFolder(id: entry.id, offset: 1)
+                            } label: {
+                                Image(systemName: "chevron.down")
+                            }
+                            .buttonStyle(.borderless)
+                            .disabled(idx == vm.favoriteFolders.count - 1)
+
+                            Button {
+                                vm.removeFavoriteFolder(id: entry.id)
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(L("移除", "Remove"))
+                        }
+                    }
+                }
+
+                HStack {
+                    Text(L("同时会出现在访达右键与顶部菜单栏「常用文件夹」中", "Appears in both Finder right-click menu and the menu bar"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("添加文件夹…", "Add Folder…")) {
+                        vm.addFavoriteFoldersViaPanel()
+                    }
+                    .disabled(vm.favoriteFolders.count >= FavoriteFolderManager.maxCount)
+                }
             }
         }
         .formStyle(.grouped)

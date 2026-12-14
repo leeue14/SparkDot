@@ -214,15 +214,16 @@ extension AppDelegate {
         case "ocr-image":
             guard !multiPaths.isEmpty else { return }
             let silent = queryMap["silent"] == "1"
-            LocalOCR.recognizeText(from: multiPaths) { [weak self] result in
+            LocalOCR.recognizeDetailed(from: multiPaths) { [weak self] result in
                 switch result {
-                case .success(let text):
+                case .success(let detail):
+                    let text = detail.primaryText
                     if silent {
                         self?.writeClipboard(text)
                         ToastHUD.shared.show(
-                            message: L("已提取图片文字", "Text Extracted"),
+                            message: detail.isBarcodeOnly ? L("已识别二维码内容", "QR Content Extracted") : L("已提取图片文字", "Text Extracted"),
                             subtitle: L("共 \(text.count) 字 · 在本机识别，不上传", "\(text.count) chars · Recognized locally"),
-                            symbol: "text.viewfinder",
+                            symbol: detail.isBarcodeOnly ? "qrcode.viewfinder" : "text.viewfinder",
                             tint: .systemPurple,
                             duration: 1.8
                         )
@@ -231,7 +232,12 @@ extension AppDelegate {
                         if autoCopy {
                             self?.writeClipboard(text)
                         }
-                        self?.presentOCRResultDialog(text: text, sourceURLs: multiPaths, didAutoCopy: autoCopy)
+                        self?.presentOCRResultDialog(
+                            text: text,
+                            sourceURLs: multiPaths,
+                            detectedBarcodes: detail.barcodePayloads,
+                            didAutoCopy: autoCopy
+                        )
                     }
                 case .failure(let err):
                     ToastHUD.shared.show(
@@ -275,6 +281,50 @@ extension AppDelegate {
         case "inspect-files":
             guard !multiPaths.isEmpty else { return }
             presentFileInspectorDialog(urls: multiPaths)
+
+        case "open-favorite":
+            guard let dirPath = queryMap["dir"], !dirPath.isEmpty else { return }
+            openFavoriteFolder(at: dirPath)
+
+        case "toggle-favorite":
+            guard let dirPath = queryMap["dir"], !dirPath.isEmpty else { return }
+            toggleFavoriteFolder(at: dirPath)
+
+        case "move-to-favorite":
+            guard let destPath = queryMap["dest"], !destPath.isEmpty, !multiPaths.isEmpty else { return }
+            transferFilesToFavorite(sources: multiPaths, destinationDirPath: destPath, isMove: true)
+
+        case "copy-to-favorite":
+            guard let destPath = queryMap["dest"], !destPath.isEmpty, !multiPaths.isEmpty else { return }
+            transferFilesToFavorite(sources: multiPaths, destinationDirPath: destPath, isMove: false)
+
+        case "open-favorite-settings":
+            openPreferences(tab: 1)
+
+        case "cut-files":
+            guard !multiPaths.isEmpty else { return }
+            cutFilesForMove(multiPaths)
+
+        case "paste-move":
+            guard let dirPath = queryMap["dir"], !dirPath.isEmpty else { return }
+            pasteCutFiles(toDirectoryPath: dirPath)
+
+        case "clean-zip":
+            guard !multiPaths.isEmpty else { return }
+            createCleanZip(for: multiPaths)
+
+        case "batch-limit-exceeded":
+            let total = Int(queryMap["total"] ?? "") ?? 0
+            let limit = Int(queryMap["limit"] ?? "") ?? AppConfig.maxBatchActionFiles
+            ToastHUD.shared.show(
+                message: L("一次最多处理 \(limit) 项", "Up to \(limit) Items per Action"),
+                subtitle: total > 0
+                    ? L("当前选中 \(total) 项，未做任何改动，请分批操作或直接选父文件夹", "\(total) selected — no changes made. Split into batches or select the parent folder.")
+                    : L("未做任何改动，请分批操作或直接选父文件夹", "No changes made. Split into batches or select the parent folder."),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange,
+                duration: 2.4
+            )
 
         default:
             break
@@ -577,6 +627,337 @@ extension AppDelegate {
                 DispatchQueue.main.async {
                     self?.showErrorAlert(
                         title: L("无法新建\(kind.title)", "Failed to Create \(kind.title)"),
+                        detail: error.localizedDescription
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Favorite Folders Actions
+
+    func openFavoriteFolder(at rawPath: String) {
+        let norm = FavoriteFolderManager.normalizePath(rawPath)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: norm, isDirectory: &isDir), isDir.boolValue else {
+            ToastHUD.shared.show(
+                message: L("文件夹不存在", "Folder Not Found"),
+                subtitle: L("路径已失效，可在「设置 → 右键菜单」中移除", "Path no longer exists; remove it in Settings → Context Menu"),
+                symbol: "folder.badge.questionmark",
+                tint: .systemOrange,
+                duration: 2.0
+            )
+            return
+        }
+        let dirURL = URL(fileURLWithPath: norm, isDirectory: true)
+        NSWorkspace.shared.open(dirURL)
+        if let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first {
+            finder.activate(options: [.activateIgnoringOtherApps])
+        }
+    }
+
+    func toggleFavoriteFolder(at rawPath: String) {
+        let norm = FavoriteFolderManager.normalizePath(rawPath)
+        var prefs = ExternalToolManager.loadPreferences()
+        var list = prefs.effectiveFavoriteFolders
+
+        if FavoriteFolderManager.isFavorite(norm, in: list) {
+            FavoriteFolderManager.removeFolder(path: norm, from: &list)
+            prefs.favoriteFolders = list
+            ExternalToolManager.savePreferences(prefs)
+            preferencesController?.reloadData()
+            ToastHUD.shared.show(
+                message: L("已从常用文件夹移除", "Removed from Favorite Folders"),
+                subtitle: URL(fileURLWithPath: norm).lastPathComponent,
+                symbol: "star.slash",
+                tint: .secondaryLabelColor
+            )
+            return
+        }
+
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: norm, isDirectory: &isDir), isDir.boolValue else {
+            ToastHUD.shared.show(
+                message: L("只能将文件夹加入常用", "Only Folders Can Be Favorited"),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange
+            )
+            return
+        }
+
+        let res = FavoriteFolderManager.addFolder(path: norm, to: &list)
+        if res.limitReached {
+            ToastHUD.shared.show(
+                message: L("常用文件夹最多 \(FavoriteFolderManager.maxCount) 个", "Up to \(FavoriteFolderManager.maxCount) Favorite Folders"),
+                subtitle: L("请先在设置中移除不常用的目录", "Remove an unused folder in Settings first"),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange,
+                duration: 2.0
+            )
+            return
+        }
+
+        prefs.favoriteFolders = list
+        ExternalToolManager.savePreferences(prefs)
+        preferencesController?.reloadData()
+        ToastHUD.shared.show(
+            message: L("已加入常用文件夹", "Added to Favorite Folders"),
+            subtitle: res.entry?.name ?? URL(fileURLWithPath: norm).lastPathComponent,
+            symbol: "star.fill",
+            tint: .systemOrange
+        )
+    }
+
+    func transferFilesToFavorite(
+        sources: [URL],
+        destinationDirPath rawDest: String,
+        isMove: Bool,
+        isFromCutBuffer: Bool = false,
+        onFinished: ((_ remainingFailedPaths: [String], _ destinationMissing: Bool) -> Void)? = nil
+    ) {
+        let destNorm = FavoriteFolderManager.normalizePath(rawDest)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: destNorm, isDirectory: &isDir), isDir.boolValue else {
+            onFinished?(sources.map(\.path), true)
+            ToastHUD.shared.show(
+                message: L("目标文件夹不存在", "Destination Folder Not Found"),
+                subtitle: isFromCutBuffer
+                    ? L("待移动记录已保留，可换目标目录重试", "Cut items kept; try pasting into another folder")
+                    : URL(fileURLWithPath: destNorm).lastPathComponent,
+                symbol: "folder.badge.questionmark",
+                tint: .systemOrange,
+                duration: 2.0
+            )
+            return
+        }
+
+        let destURL = URL(fileURLWithPath: destNorm, isDirectory: true)
+        let destName = FileManager.default.displayName(atPath: destNorm)
+
+        // 仅当操作耗时超过 0.35 秒（大文件/多文件复制或跨卷移动）时显示进行中提示，小文件不闪烁两次 Toast
+        let progressWork = DispatchWorkItem {
+            let verb = isMove ? L("正在移动", "Moving") : L("正在复制", "Copying")
+            let title = sources.count > 1
+                ? L("\(verb) \(sources.count) 项到「\(destName)」…", "\(verb) \(sources.count) items to \(destName)…")
+                : L("\(verb)到「\(destName)」…", "\(verb) to \(destName)…")
+            let sub = sources.count == 1 ? sources[0].lastPathComponent : nil
+            ToastHUD.shared.show(
+                message: title,
+                subtitle: sub,
+                symbol: isMove ? "folder.badge.arrow.right" : "doc.on.doc.fill",
+                tint: .systemBlue,
+                duration: 2.5
+            )
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: progressWork)
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fm = FileManager.default
+            var succeeded = 0
+            var skippedSame = 0
+            var failedPaths: [String] = []
+
+            for src in sources {
+                let check = FavoriteFolderManager.canTransfer(sourceURL: src, toDestinationDir: destURL, isMove: isMove)
+                if !check.allowed {
+                    if check.sameParent {
+                        skippedSame += 1
+                    } else {
+                        failedPaths.append(src.path)
+                    }
+                    continue
+                }
+
+                let dst = FavoriteFolderManager.uniqueDestinationURL(
+                    in: destURL,
+                    preferredName: src.lastPathComponent,
+                    fileManager: fm
+                )
+                do {
+                    if isMove {
+                        try fm.moveItem(at: src, to: dst)
+                    } else {
+                        try fm.copyItem(at: src, to: dst)
+                    }
+                    succeeded += 1
+                } catch {
+                    appLogger.error("favorite transfer failed for \(src.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                    failedPaths.append(src.path)
+                }
+            }
+
+            DispatchQueue.main.async {
+                progressWork.cancel()
+                onFinished?(failedPaths, false)
+
+                if succeeded > 0 {
+                    let actionWord = isMove ? L("移动", "Moved") : L("复制", "Copied")
+                    let title = succeeded == 1
+                        ? L("已\(actionWord)到「\(destName)」", "\(actionWord) to \(destName)")
+                        : L("已\(actionWord) \(succeeded) 项到「\(destName)」", "\(actionWord) \(succeeded) items to \(destName)")
+                    var sub: String? = nil
+                    if !failedPaths.isEmpty {
+                        sub = isFromCutBuffer
+                            ? L("另有 \(failedPaths.count) 项未成功，已保留在待移动队列", "\(failedPaths.count) item(s) failed and remain in cut queue")
+                            : L("\(failedPaths.count) 项未处理（目录冲突或权限不足）", "\(failedPaths.count) item(s) could not be processed")
+                    }
+                    ToastHUD.shared.show(
+                        message: title,
+                        subtitle: sub,
+                        symbol: isMove ? "folder.badge.arrow.right" : "doc.on.doc.fill",
+                        tint: .systemGreen,
+                        duration: failedPaths.isEmpty ? 1.5 : 2.2
+                    )
+                } else if skippedSame > 0 && failedPaths.isEmpty {
+                    ToastHUD.shared.show(
+                        message: L("文件已在「\(destName)」中", "Already in \(destName)"),
+                        symbol: "checkmark.circle",
+                        tint: .systemBlue
+                    )
+                } else {
+                    ToastHUD.shared.show(
+                        message: isMove ? L("移动失败", "Move Failed") : L("复制失败", "Copy Failed"),
+                        subtitle: isFromCutBuffer
+                            ? L("待移动记录已保留，可换目录或检查权限后重试", "Cut items kept; check permissions or try another folder")
+                            : L("不能将文件夹移入自身子目录，或目标目录无写入权限", "Cannot move a folder into itself, or permission denied"),
+                        symbol: "exclamationmark.triangle.fill",
+                        tint: .systemOrange,
+                        duration: 2.2
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Cut / Paste Move & Clean ZIP
+
+    func cutFilesForMove(_ urls: [URL]) {
+        let validPaths = urls.map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
+        guard !validPaths.isEmpty else { return }
+        FinderCutBuffer.save(paths: validPaths)
+        let count = validPaths.count
+        let subtitle = count == 1
+            ? URL(fileURLWithPath: validPaths[0]).lastPathComponent
+            : L("在目标目录空白处右键「移动粘贴到此处」", "Right-click in target folder to Move Here")
+        ToastHUD.shared.show(
+            message: count == 1 ? L("已剪切，待移动", "Cut Ready to Move") : L("已剪切 \(count) 项，待移动", "Cut \(count) Items Ready to Move"),
+            subtitle: subtitle,
+            symbol: "scissors",
+            tint: .systemBlue,
+            duration: 1.5
+        )
+    }
+
+    func pasteCutFiles(toDirectoryPath rawDir: String) {
+        guard let payload = FinderCutBuffer.loadPayload() else {
+            FinderCutBuffer.clear()
+            ToastHUD.shared.show(
+                message: L("没有待移动的剪切项目", "No Cut Items to Move"),
+                symbol: "info.circle",
+                tint: .secondaryLabelColor
+            )
+            return
+        }
+        let sources = payload.paths.map { URL(fileURLWithPath: $0) }
+        let expectedCreatedAt = payload.createdAt
+        transferFilesToFavorite(
+            sources: sources,
+            destinationDirPath: rawDir,
+            isMove: true,
+            isFromCutBuffer: true
+        ) { remainingFailedPaths, destinationMissing in
+            // 目标目录不存在时完整保留记录；否则只清空已移动成功项，失败项留待重试
+            guard !destinationMissing else { return }
+            FinderCutBuffer.reconcileAfterMove(
+                expectedCreatedAt: expectedCreatedAt,
+                remainingFailedPaths: remainingFailedPaths
+            )
+        }
+    }
+
+    func createCleanZip(for urls: [URL]) {
+        let fm = FileManager.default
+        let validURLs = urls.filter { fm.fileExists(atPath: $0.path) }
+        guard !validURLs.isEmpty else { return }
+
+        let parentDir: URL
+        let relNames: [String]
+        let baseName: String
+        switch CleanZipHelper.resolveBatchPlan(for: validURLs) {
+        case .empty:
+            return
+        case .tooSpreadOut:
+            ToastHUD.shared.show(
+                message: L("选中文件跨目录太分散，未打包", "Selected Files Too Spread Out"),
+                subtitle: L("请在同一文件夹或直接子目录内多选后再打包", "Select files within the same folder or immediate subfolders"),
+                symbol: "exclamationmark.triangle.fill",
+                tint: .systemOrange,
+                duration: 2.4
+            )
+            return
+        case .ready(let dir, let rels, let name):
+            guard fm.isWritableFile(atPath: dir.path) else {
+                ToastHUD.shared.show(
+                    message: L("目标目录无写入权限，无法打包", "Destination Folder Not Writable"),
+                    subtitle: FileManager.default.displayName(atPath: dir.path),
+                    symbol: "exclamationmark.triangle.fill",
+                    tint: .systemOrange,
+                    duration: 2.2
+                )
+                return
+            }
+            parentDir = dir
+            relNames = rels
+            baseName = name
+        }
+
+        let zipURL = FavoriteFolderManager.uniqueDestinationURL(in: parentDir, preferredName: "\(baseName).zip", fileManager: fm)
+
+        ToastHUD.shared.show(
+            message: L("正在打包干净 ZIP…", "Creating Clean ZIP…"),
+            subtitle: zipURL.lastPathComponent,
+            symbol: "doc.zipper",
+            tint: .systemBlue,
+            duration: 1.4
+        )
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            proc.currentDirectoryURL = parentDir
+            proc.arguments = CleanZipHelper.zipArguments(outputZipPath: zipURL.path, relativeNames: relNames)
+            let errPipe = Pipe()
+            proc.standardError = errPipe
+            proc.standardOutput = Pipe()
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: zipURL.path) {
+                    let bytes = (try? FileManager.default.attributesOfItem(atPath: zipURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                    let sizeStr = FileInspectorWindowController.formatByteCount(bytes)
+                    DispatchQueue.main.async {
+                        self?.revealInFinder(zipURL)
+                        ToastHUD.shared.show(
+                            message: L("已生成干净 ZIP", "Clean ZIP Created"),
+                            subtitle: "\(zipURL.lastPathComponent) · \(sizeStr)",
+                            symbol: "doc.zipper",
+                            tint: .systemGreen,
+                            duration: 1.6
+                        )
+                    }
+                } else {
+                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    DispatchQueue.main.async {
+                        self?.showErrorAlert(
+                            title: L("打包 ZIP 失败", "Failed to Create ZIP"),
+                            detail: errStr.isEmpty ? L("压缩过程中出现错误，请检查目标目录写入权限。", "An error occurred while zipping; check folder write permissions.") : errStr
+                        )
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self?.showErrorAlert(
+                        title: L("打包 ZIP 失败", "Failed to Create ZIP"),
                         detail: error.localizedDescription
                     )
                 }

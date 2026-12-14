@@ -12,6 +12,8 @@ enum AppConfig {
     static let urlScheme = "sparkdot"
     static let launchAgentLabel = "io.github.leeue14.SparkDot"
     static let maxInlineClipboardBytes = 8192
+    /// 单次右键文件批量操作（移动/复制/剪切/打包 ZIP）的安全上限，超出时显式提示而不静默截断
+    static let maxBatchActionFiles = 100
 
     // 旧版 MenuSpark 常量（仅用于首次启动配置/密钥迁移及旧版清理）
     static let legacyAppName = "MenuSpark"
