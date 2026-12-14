@@ -589,6 +589,160 @@ struct TestRunner {
         expect(UserPreferences.empty.effectiveShowIWorkTemplates == false, "iWork templates default to off")
         expect(OfficeTemplateKind.docx.templateFileName == "Blank.docx" && OfficeTemplateKind.pptx.templateFileName == "Blank.pptx", "template filenames match")
 
+        // 27. 常用文件夹（Favorite Folders）数据管理、排序、去重与安全移动/复制测试
+        expect(MenuVisibility.allEnabled.showFavoriteFolders == true, "showFavoriteFolders defaults to true")
+        expect(UserPreferences.empty.effectiveFavoriteFolders.isEmpty, "default favoriteFolders is empty")
+        if let legacyVisData = "{\"showCopyPath\":true}".data(using: .utf8),
+           let decodedVis = try? JSONDecoder().decode(MenuVisibility.self, from: legacyVisData) {
+            expect(decodedVis.showFavoriteFolders == true, "legacy MenuVisibility decodes showFavoriteFolders as true")
+        } else {
+            expect(false, "decode legacy MenuVisibility")
+        }
+
+        var favList: [FavoriteFolderEntry] = []
+        let add1 = FavoriteFolderManager.addFolder(path: "/tmp/projA/src/", to: &favList)
+        let addDup = FavoriteFolderManager.addFolder(path: "/tmp/projA/src", to: &favList)
+        let add2 = FavoriteFolderManager.addFolder(path: "/tmp/projB/src", to: &favList)
+        expect(add1.added && !addDup.added && add2.added && favList.count == 2, "addFavorite deduplicates normalized paths")
+        expect(FavoriteFolderManager.isFavorite("/tmp/projA/src///", in: favList), "isFavorite normalizes trailing slashes")
+        expect(FavoriteFolderManager.displayTitle(for: favList[0], in: favList) == "src (projA)", "duplicate folder names disambiguated with parent")
+        expect(FavoriteFolderManager.moveFolder(id: favList[1].id, offset: -1, in: &favList) && favList[0].path == "/tmp/projB/src", "moveFolder reorders correctly")
+        expect(FavoriteFolderManager.removeFolder(path: "/tmp/projA/src", from: &favList) && favList.count == 1, "removeFolder removes matching entry")
+
+        let favTmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("sparkdot_fav_test_\(UUID().uuidString)", isDirectory: true)
+        let favSubDir = favTmpDir.appendingPathComponent("sub", isDirectory: true)
+        try! FileManager.default.createDirectory(at: favSubDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: favTmpDir) }
+        expect(!FavoriteFolderManager.canTransfer(sourceURL: favTmpDir, toDestinationDir: favSubDir, isMove: true).allowed, "blocks moving parent folder into its own subfolder")
+        expect(!FavoriteFolderManager.canTransfer(sourceURL: favSubDir, toDestinationDir: favTmpDir, isMove: true).allowed, "skips moving item already inside destination folder")
+        expect(FavoriteFolderManager.canTransfer(sourceURL: favSubDir, toDestinationDir: favTmpDir, isMove: false).allowed, "allows copying item into same folder with rename")
+
+        let favExistingFile = favTmpDir.appendingPathComponent("note.md")
+        try! "hi".data(using: .utf8)!.write(to: favExistingFile)
+        let unique1 = FavoriteFolderManager.uniqueDestinationURL(in: favTmpDir, preferredName: "note.md")
+        expect(unique1.lastPathComponent == "note (2).md", "uniqueDestinationURL appends (2) to avoid overwriting")
+
+        // 28. 访达剪切队列、干净 ZIP 参数与冲突访达扩展解析测试
+        expect(MenuVisibility.allEnabled.showCutAndMove == true && MenuVisibility.allEnabled.showCleanZip == true, "new menu switches default to true")
+        if let legacyVisData2 = "{\"showCopyPath\":true}".data(using: .utf8),
+           let decodedVis2 = try? JSONDecoder().decode(MenuVisibility.self, from: legacyVisData2) {
+            expect(decodedVis2.showCutAndMove == true && decodedVis2.showCleanZip == true, "legacy MenuVisibility decodes cut & cleanZip as true")
+        } else {
+            expect(false, "decode legacy MenuVisibility for cut & cleanZip")
+        }
+
+        let cutFileURL = favTmpDir.appendingPathComponent("cut_buffer_test.json")
+        let favSecondFile = favTmpDir.appendingPathComponent("note2.md")
+        try! "hi2".data(using: .utf8)!.write(to: favSecondFile)
+        FinderCutBuffer.save(paths: [favExistingFile.path, "/tmp/nonexistent_sparkdot_xyz"], to: cutFileURL, now: 1000)
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 1060) == [FavoriteFolderManager.normalizePath(favExistingFile.path)], "FinderCutBuffer returns only existing paths within TTL")
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 1000 + FinderCutBuffer.expirationSeconds + 1).isEmpty, "FinderCutBuffer expires after TTL")
+
+        // 移动粘贴部分失败时：只保留失败项；若期间已被新剪切覆盖则不动新队列；全部成功才清空
+        FinderCutBuffer.save(paths: [favExistingFile.path, favSecondFile.path], to: cutFileURL, now: 2000)
+        FinderCutBuffer.reconcileAfterMove(expectedCreatedAt: 2000, remainingFailedPaths: [favSecondFile.path], at: cutFileURL)
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 2010) == [FavoriteFolderManager.normalizePath(favSecondFile.path)], "reconcileAfterMove retains only failed paths for retry")
+        FinderCutBuffer.save(paths: [favExistingFile.path], to: cutFileURL, now: 3000)
+        FinderCutBuffer.reconcileAfterMove(expectedCreatedAt: 2000, remainingFailedPaths: [], at: cutFileURL)
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 3010) == [FavoriteFolderManager.normalizePath(favExistingFile.path)], "stale reconcileAfterMove does not clobber newer cut queue")
+        FinderCutBuffer.reconcileAfterMove(expectedCreatedAt: 3000, remainingFailedPaths: [], at: cutFileURL)
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 3010).isEmpty, "reconcileAfterMove clears queue when all items succeeded")
+
+        FinderCutBuffer.clear(at: cutFileURL)
+        expect(FinderCutBuffer.loadValidPaths(from: cutFileURL, now: 1060).isEmpty, "FinderCutBuffer clear removes file")
+
+        expect(AppConfig.maxBatchActionFiles == 100, "maxBatchActionFiles constant is 100")
+        expect(FavoriteFolderManager.directoryExists(atPath: favSubDir.path), "directoryExists returns true for real directory")
+        expect(!FavoriteFolderManager.directoryExists(atPath: favExistingFile.path), "directoryExists returns false for regular file")
+        expect(!FavoriteFolderManager.directoryExists(atPath: favTmpDir.appendingPathComponent("missing_dir").path), "directoryExists returns false for missing path")
+
+        expect(CleanZipHelper.preferredArchiveBaseName(for: [favExistingFile]) == "note", "clean zip single file base name strips ext")
+        expect(CleanZipHelper.preferredArchiveBaseName(for: [favSubDir]) == "sub", "clean zip single dir keeps dir name")
+        let zipArgs = CleanZipHelper.zipArguments(outputZipPath: "/tmp/out.zip", relativeNames: ["-dash.txt", "a[1].txt", "dir"])
+        expect(zipArgs.contains("./-dash.txt") && zipArgs.contains("./a[1].txt") && zipArgs.contains("./dir"), "clean zip prefixes relative paths with ./ to guard leading dash and brackets")
+        expect(zipArgs.contains(".DS_Store") && zipArgs.contains("*/__MACOSX") && zipArgs.contains("*/__MACOSX/*"), "clean zip excludes .DS_Store and __MACOSX")
+
+        // 28b. 跨目录打包 ZIP 规划测试（直接子目录放行、嵌套去重、共同父目录为主目录或高两层以上拒绝硬打）
+        let fakeHome = "/Users/tester"
+        let directChildPlan = CleanZipHelper.resolveBatchPlan(
+            for: [URL(fileURLWithPath: "/Users/tester/proj/a.txt"), URL(fileURLWithPath: "/Users/tester/proj/sub/b.txt")],
+            homeDirectoryPath: fakeHome
+        )
+        if case .ready(let dir, let rels, _) = directChildPlan {
+            expect(dir.path == "/Users/tester/proj" && rels == ["a.txt", "sub/b.txt"], "direct subfolder multi-select zips cleanly from common parent")
+        } else {
+            expect(false, "expected .ready for direct subfolder multi-select")
+        }
+
+        let nestedPlan = CleanZipHelper.resolveBatchPlan(
+            for: [URL(fileURLWithPath: "/Users/tester/proj/sub"), URL(fileURLWithPath: "/Users/tester/proj/sub/b.txt")],
+            homeDirectoryPath: fakeHome
+        )
+        if case .ready(let dir, let rels, _) = nestedPlan {
+            expect(dir.path == "/Users/tester/proj" && rels == ["sub"], "nested child pruned when parent dir is also selected")
+        } else {
+            expect(false, "expected .ready with pruned nested selection")
+        }
+
+        let homeCommonPlan = CleanZipHelper.resolveBatchPlan(
+            for: [URL(fileURLWithPath: "/Users/tester/Desktop/a.txt"), URL(fileURLWithPath: "/Users/tester/Documents/b.txt")],
+            homeDirectoryPath: fakeHome
+        )
+        expect(homeCommonPlan == .tooSpreadOut, "blocks zipping when common parent is user home directory")
+
+        let tooDeepPlan = CleanZipHelper.resolveBatchPlan(
+            for: [URL(fileURLWithPath: "/Users/tester/proj/a.txt"), URL(fileURLWithPath: "/Users/tester/proj/sub/deep/c.txt")],
+            homeDirectoryPath: fakeHome
+        )
+        expect(tooDeepPlan == .tooSpreadOut, "blocks zipping when common parent is >= 2 levels above a selected file parent")
+
+        // 29. OCR 正文与二维码分离策略测试（图文混合不污染正文，纯二维码图自动兜底）
+        let sampleTextBlocks = [OCRTextBlock(text: "正文第一行", boundingBox: CGRect(x: 0.1, y: 0.5, width: 0.5, height: 0.1))]
+        let sampleQRBlocks = [OCRTextBlock(text: "https://leeue14.github.io/SparkDot/", boundingBox: CGRect(x: 0.7, y: 0.1, width: 0.2, height: 0.2))]
+        let mixedOCR = LocalOCR.composePrimaryBlocks(textBlocks: sampleTextBlocks, barcodeBlocks: sampleQRBlocks)
+        expect(!mixedOCR.isBarcodeOnly && mixedOCR.blocks.map(\.text) == ["正文第一行"], "mixed image keeps OCR text clean without appending QR payload")
+        let qrOnlyOCR = LocalOCR.composePrimaryBlocks(textBlocks: [], barcodeBlocks: sampleQRBlocks)
+        expect(qrOnlyOCR.isBarcodeOnly && qrOnlyOCR.blocks.map(\.text) == ["https://leeue14.github.io/SparkDot/"], "QR-only image falls back to barcode payload")
+        expect(LocalOCR.extractFirstWebURL(from: "访问 https://leeue14.github.io/SparkDot/ 下载")?.host == "leeue14.github.io", "extractFirstWebURL extracts valid https URL")
+        expect(LocalOCR.extractFirstWebURL(from: "javascript:alert(1)") == nil, "extractFirstWebURL ignores non-http schemes")
+
+        // 30. 免 API 403 限流更新兜底解析测试（302 跳转提取 Tag、构造下载与校验地址、Atom XML 日志提取）
+        expect(
+            UpdateChecker.extractTag(fromReleaseRedirectURL: URL(string: "https://github.com/leeue14/SparkDot/releases/tag/v1.3.7")) == "v1.3.7",
+            "extractTag parses tag from releases/latest redirect URL"
+        )
+        expect(
+            UpdateChecker.extractTag(fromReleaseRedirectURL: URL(string: "https://github.com/leeue14/SparkDot/releases")) == nil,
+            "extractTag returns nil for non-tag URL"
+        )
+        let fallbackInfo = UpdateChecker.buildFallbackReleaseInfo(tag: "v1.3.7", releaseNotes: "- 新增取色放大镜")
+        expect(fallbackInfo.version == "1.3.7", "fallback info strips leading v")
+        expect(fallbackInfo.zipFileName == "SparkDot-v1.3.7-universal.zip", "fallback zip filename matches convention")
+        expect(fallbackInfo.zipURL?.absoluteString == "https://github.com/leeue14/SparkDot/releases/download/v1.3.7/SparkDot-v1.3.7-universal.zip", "fallback zip URL points to github.com download")
+        expect(fallbackInfo.checksumsURL?.absoluteString == "https://github.com/leeue14/SparkDot/releases/download/v1.3.7/SHA256SUMS.txt", "fallback checksums URL points to SHA256SUMS.txt")
+
+        let mockAtom = """
+        <feed><entry>
+          <id>tag:github.com,2008:Repository/1/v1.3.7</id>
+          <link rel="alternate" href="https://github.com/leeue14/SparkDot/releases/tag/v1.3.7"/>
+          <content type="html">&lt;h2&gt;本次更新（v1.3.7）&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;&lt;strong&gt;像素取色&lt;/strong&gt;：支持 120Hz 放大镜&lt;/li&gt;&lt;/ul&gt;&lt;pre&gt;brew upgrade&lt;/pre&gt;</content>
+        </entry></feed>
+        """
+        let atomNotes = UpdateChecker.extractReleaseNotesFromAtom(mockAtom, tag: "v1.3.7")
+        let cleanAtomNotes = UpdateChecker.plainTextReleaseNotes(from: atomNotes, isEnglish: false)
+        expect(cleanAtomNotes.contains("· 像素取色：支持 120Hz 放大镜"), "atom notes parsed and cleaned to bullet text")
+        expect(!cleanAtomNotes.contains("brew upgrade") && !cleanAtomNotes.contains("<li>"), "atom notes strip pre blocks and HTML tags")
+
+        let mockPluginkit = """
+             com.kingsoft.wpsoffice.mac.WPSFinderMenu(12.1)\tUUID1\t2026-12-11\t/Applications/wpsoffice.app/Contents/PlugIns/WPSFinderMenu.appex
+        +    io.github.leeue14.SparkDot.FinderSync(1.3.7)\tUUID2\t2026-12-12\t/Applications/SparkDot.app/Contents/PlugIns/SparkDotFinderSync.appex
+        +    com.apple.CloudDocs.MobileDocumentsFileProvider\tUUID3\t2026-12-12\t/System/Library/CoreServices/Finder.app/Contents/PlugIns/iCloud.appex
+        +    com.tencent.inputmethod.wetype.FinderSync(3.0.3)\tUUID4\t2026-12-09\t/Library/Input Methods/WeType.app/Contents/PlugIns/WeTypeFinderSync.appex
+        +    com.example.RightClickTool.FinderSync(1.0)\tUUID5\t2026-12-09\t/Applications/RightClickTool.app/Contents/PlugIns/Ext.appex
+        """
+        let conflicts = FinderExtensionConflictDetector.parseConflictingExtensions(from: mockPluginkit)
+        expect(conflicts == ["WeType", "RightClickTool"], "conflict detector ignores disabled, SparkDot, and Apple built-in extensions")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }

@@ -15,10 +15,14 @@ struct ReleaseUpdateInfo {
 /// - 应用内直接下载 universal.zip（不带浏览器 quarantine 隔离标记），校验 SHA256SUMS.txt 与 codesign 后原地原子替换并重启
 enum UpdateChecker {
     static let latestReleaseAPI = URL(string: "https://api.github.com/repos/leeue14/SparkDot/releases/latest")!
+    static let latestReleaseWebURL = URL(string: "https://github.com/leeue14/SparkDot/releases/latest")!
+    static let releasesAtomURL = URL(string: "https://github.com/leeue14/SparkDot/releases.atom")!
+    static let mirrorStatsURL = URL(string: "https://leeue14.github.io/SparkDot/stats/downloads.json")!
     static let releasesPageURL = URL(string: "https://github.com/leeue14/SparkDot/releases")!
+    static let downloadBaseURLString = "https://github.com/leeue14/SparkDot/releases/download"
 
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.7"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.8"
     }
 
     /// 检测当前 SparkDot 是否由 Homebrew Cask 管理（避免应用内替换导致 Homebrew 记录版本号错位）
@@ -175,64 +179,223 @@ enum UpdateChecker {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// 从 GitHub `/releases/latest` 302 跳转后的最终 URL 中提取 Tag（如 `.../releases/tag/v1.3.7` -> `v1.3.7`）
+    static func extractTag(fromReleaseRedirectURL url: URL?) -> String? {
+        guard let url = url else { return nil }
+        let comps = url.pathComponents
+        guard let tagIdx = comps.firstIndex(of: "tag"), tagIdx + 1 < comps.count else {
+            return nil
+        }
+        let raw = comps[tagIdx + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.isEmpty ? nil : raw
+    }
+
+    /// 按固定发版命名规则构造某 Tag 对应的官方下载与校验地址（全部走 github.com，不经 api.github.com 限流）
+    static func buildFallbackReleaseInfo(tag: String, releaseNotes: String = "") -> ReleaseUpdateInfo {
+        let normalizedTag = tag.hasPrefix("v") || tag.hasPrefix("V") ? tag : "v\(tag)"
+        let cleanVer = String(normalizedTag.dropFirst())
+        let pageURL = URL(string: "https://github.com/leeue14/SparkDot/releases/tag/\(normalizedTag)") ?? releasesPageURL
+        let zipName = "\(AppConfig.appName)-\(normalizedTag)-universal.zip"
+        let dmgName = "\(AppConfig.appName)-\(normalizedTag)-universal.dmg"
+        let zipURL = URL(string: "\(downloadBaseURLString)/\(normalizedTag)/\(zipName)")
+        let dmgURL = URL(string: "\(downloadBaseURLString)/\(normalizedTag)/\(dmgName)")
+        let sumsURL = URL(string: "\(downloadBaseURLString)/\(normalizedTag)/SHA256SUMS.txt")
+        return ReleaseUpdateInfo(
+            version: cleanVer,
+            releaseNotes: releaseNotes,
+            pageURL: pageURL,
+            dmgURL: dmgURL,
+            zipURL: zipURL,
+            zipFileName: zipName,
+            checksumsURL: sumsURL
+        )
+    }
+
+    /// 从 GitHub `releases.atom` XML 中提取指定 Tag 对应的更新日志，并清洗为接近 Markdown 的文本供 `plainTextReleaseNotes` 消费
+    static func extractReleaseNotesFromAtom(_ xml: String, tag: String) -> String {
+        let normalizedTag = tag.hasPrefix("v") || tag.hasPrefix("V") ? tag : "v\(tag)"
+        let entryParts = xml.components(separatedBy: "<entry>")
+        for rawEntry in entryParts.dropFirst() {
+            guard let endIdx = rawEntry.range(of: "</entry>")?.lowerBound else { continue }
+            let entry = String(rawEntry[..<endIdx])
+            let matchesTag = entry.contains("/releases/tag/\(normalizedTag)\"")
+                || entry.contains("/\(normalizedTag)</id>")
+            guard matchesTag else { continue }
+
+            guard let contentStart = entry.range(of: "<content"),
+                  let gtRange = entry[contentStart.upperBound...].range(of: ">"),
+                  let contentEnd = entry[gtRange.upperBound...].range(of: "</content>") else {
+                return ""
+            }
+            let escapedHTML = String(entry[gtRange.upperBound..<contentEnd.lowerBound])
+            let html = decodeXMLEntities(escapedHTML)
+            return convertReleaseHTMLToMarkdownLikeText(html)
+        }
+        return ""
+    }
+
+    private static func decodeXMLEntities(_ text: String) -> String {
+        return text
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    private static func convertReleaseHTMLToMarkdownLikeText(_ html: String) -> String {
+        var s = html.replacingOccurrences(of: "\r\n", with: "\n")
+        // 先剔除 <pre>...</pre> 代码块，避免把 brew/shell 命令混入弹窗正文
+        if let preRegex = try? NSRegularExpression(pattern: #"<pre\b[^>]*>[\s\S]*?</pre>"#, options: [.caseInsensitive]) {
+            s = preRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "\n")
+        }
+        if let hrRegex = try? NSRegularExpression(pattern: #"<hr\b[^>]*/?>"#, options: [.caseInsensitive]) {
+            s = hrRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "\n---\n")
+        }
+        if let hRegex = try? NSRegularExpression(pattern: #"<h[1-6]\b[^>]*>"#, options: [.caseInsensitive]) {
+            s = hRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "\n## ")
+        }
+        if let liRegex = try? NSRegularExpression(pattern: #"<li\b[^>]*>"#, options: [.caseInsensitive]) {
+            s = liRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "\n- ")
+        }
+        if let blockEndRegex = try? NSRegularExpression(pattern: #"</(?:p|div|h[1-6]|li|ul|ol|blockquote|tr)>|<br\s*/?>"#, options: [.caseInsensitive]) {
+            s = blockEndRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "\n")
+        }
+        if let tagRegex = try? NSRegularExpression(pattern: #"<[^>]+>"#) {
+            s = tagRegex.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: "")
+        }
+        // 二次解码（Atom 中经常出现双重转义如 &amp;amp;）
+        s = decodeXMLEntities(s)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func checkForUpdates(completion: @escaping (Result<ReleaseUpdateInfo?, Error>) -> Void) {
-        var req = URLRequest(url: latestReleaseAPI, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        var req = URLRequest(url: latestReleaseAPI, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("SparkDot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
         URLSession.shared.dataTask(with: req) { data, response, error in
-            if let error = error {
-                DispatchQueue.main.async { completion(.failure(error)) }
-                return
-            }
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tagName = json["tag_name"] as? String else {
-                let err = NSError(domain: "SparkDot.Update", code: -1, userInfo: [NSLocalizedDescriptionKey: L("无法解析 GitHub Release 信息", "Failed to parse GitHub Release metadata")])
-                DispatchQueue.main.async { completion(.failure(err)) }
-                return
-            }
+            if error == nil,
+               let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let tagName = json["tag_name"] as? String {
+                let cleanVer = tagName.hasPrefix("v") || tagName.hasPrefix("V") ? String(tagName.dropFirst()) : tagName
+                guard isVersion(cleanVer, newerThan: currentVersion) else {
+                    DispatchQueue.main.async { completion(.success(nil)) }
+                    return
+                }
 
-            let cleanVer = tagName.hasPrefix("v") || tagName.hasPrefix("V") ? String(tagName.dropFirst()) : tagName
-            guard isVersion(cleanVer, newerThan: currentVersion) else {
-                DispatchQueue.main.async { completion(.success(nil)) }
-                return
-            }
+                let body = (json["body"] as? String) ?? ""
+                let htmlURL = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? releasesPageURL
+                var dmgURL: URL?
+                var zipURL: URL?
+                var zipFileName: String?
+                var checksumsURL: URL?
 
-            let body = (json["body"] as? String) ?? ""
-            let htmlURL = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? releasesPageURL
-            var dmgURL: URL?
-            var zipURL: URL?
-            var zipFileName: String?
-            var checksumsURL: URL?
-
-            if let assets = json["assets"] as? [[String: Any]] {
-                for asset in assets {
-                    guard let name = asset["name"] as? String,
-                          let dl = asset["browser_download_url"] as? String,
-                          let u = URL(string: dl) else { continue }
-                    if name.hasSuffix(".dmg"), dmgURL == nil {
-                        dmgURL = u
-                    } else if name.hasSuffix(".zip"), zipURL == nil {
-                        zipURL = u
-                        zipFileName = name
-                    } else if name == "SHA256SUMS.txt", checksumsURL == nil {
-                        checksumsURL = u
+                if let assets = json["assets"] as? [[String: Any]] {
+                    for asset in assets {
+                        guard let name = asset["name"] as? String,
+                              let dl = asset["browser_download_url"] as? String,
+                              let u = URL(string: dl) else { continue }
+                        if name.hasSuffix(".dmg"), dmgURL == nil {
+                            dmgURL = u
+                        } else if name.hasSuffix(".zip"), zipURL == nil {
+                            zipURL = u
+                            zipFileName = name
+                        } else if name == "SHA256SUMS.txt", checksumsURL == nil {
+                            checksumsURL = u
+                        }
                     }
                 }
+
+                let info = ReleaseUpdateInfo(
+                    version: cleanVer,
+                    releaseNotes: body,
+                    pageURL: htmlURL,
+                    dmgURL: dmgURL,
+                    zipURL: zipURL,
+                    zipFileName: zipFileName,
+                    checksumsURL: checksumsURL
+                )
+                DispatchQueue.main.async { completion(.success(info)) }
+                return
             }
 
-            let info = ReleaseUpdateInfo(
-                version: cleanVer,
-                releaseNotes: body,
-                pageURL: htmlURL,
-                dmgURL: dmgURL,
-                zipURL: zipURL,
-                zipFileName: zipFileName,
-                checksumsURL: checksumsURL
+            // 通道 1 遇 403 共享节点限流或异常时，自动切到不走 API 的网页跳转 + Atom 兜底
+            checkViaWebRedirectAndAtom(completion: completion)
+        }.resume()
+    }
+
+    private static func checkViaWebRedirectAndAtom(completion: @escaping (Result<ReleaseUpdateInfo?, Error>) -> Void) {
+        var req = URLRequest(url: latestReleaseWebURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.httpMethod = "HEAD"
+        req.setValue("SparkDot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.dataTask(with: req) { _, response, error in
+            if error == nil,
+               let http = response as? HTTPURLResponse, (200...399).contains(http.statusCode),
+               let tag = extractTag(fromReleaseRedirectURL: http.url) {
+                let cleanVer = tag.hasPrefix("v") || tag.hasPrefix("V") ? String(tag.dropFirst()) : tag
+                guard isVersion(cleanVer, newerThan: currentVersion) else {
+                    DispatchQueue.main.async { completion(.success(nil)) }
+                    return
+                }
+                fetchAtomNotes(forTag: tag) { notes in
+                    let info = buildFallbackReleaseInfo(tag: tag, releaseNotes: notes)
+                    DispatchQueue.main.async { completion(.success(info)) }
+                }
+                return
+            }
+
+            // 通道 2 仍不可达时，走官网 GitHub Pages CDN 静态快照兜底
+            checkViaMirrorStats(completion: completion)
+        }.resume()
+    }
+
+    private static func fetchAtomNotes(forTag tag: String, completion: @escaping (String) -> Void) {
+        var req = URLRequest(url: releasesAtomURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+        req.setValue("SparkDot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            guard error == nil,
+                  let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let data = data,
+                  let xml = String(data: data, encoding: .utf8) else {
+                completion("")
+                return
+            }
+            completion(extractReleaseNotesFromAtom(xml, tag: tag))
+        }.resume()
+    }
+
+    private static func checkViaMirrorStats(completion: @escaping (Result<ReleaseUpdateInfo?, Error>) -> Void) {
+        var req = URLRequest(url: mirrorStatsURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        req.setValue("SparkDot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            if error == nil,
+               let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let latestTag = json["latest_version"] as? String,
+               !latestTag.isEmpty {
+                let cleanVer = latestTag.hasPrefix("v") || latestTag.hasPrefix("V") ? String(latestTag.dropFirst()) : latestTag
+                guard isVersion(cleanVer, newerThan: currentVersion) else {
+                    DispatchQueue.main.async { completion(.success(nil)) }
+                    return
+                }
+                let info = buildFallbackReleaseInfo(tag: latestTag)
+                DispatchQueue.main.async { completion(.success(info)) }
+                return
+            }
+
+            let err = NSError(
+                domain: "SparkDot.Update",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: L("无法连接更新服务，请稍后重试", "Cannot reach update server")]
             )
-            DispatchQueue.main.async { completion(.success(info)) }
+            DispatchQueue.main.async { completion(.failure(err)) }
         }.resume()
     }
 
