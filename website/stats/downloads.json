@@ -1,18 +1,18 @@
 {
   "repo": "leeue14/SparkDot",
-  "updated_at": "2026-12-15T20:51:03+08:00",
-  "total": 89,
-  "dmg_total": 61,
-  "zip_total": 28,
+  "updated_at": "2026-12-16T15:43:45+08:00",
+  "total": 95,
+  "dmg_total": 63,
+  "zip_total": 32,
   "latest_version": "v1.3.8",
-  "latest_downloads": 35,
+  "latest_downloads": 38,
   "releases": [
     {
       "tag": "v1.3.8",
       "published_at": "2026-12-14T01:43:10Z",
-      "total": 35,
-      "dmg": 29,
-      "zip": 6
+      "total": 38,
+      "dmg": 31,
+      "zip": 7
     },
     {
       "tag": "v1.3.7",
@@ -38,23 +38,23 @@
     {
       "tag": "v1.3.4",
       "published_at": "2026-12-07T05:58:32Z",
-      "total": 3,
+      "total": 4,
       "dmg": 2,
-      "zip": 1
+      "zip": 2
     },
     {
       "tag": "v1.3.3",
       "published_at": "2026-12-07T05:15:20Z",
-      "total": 4,
+      "total": 5,
       "dmg": 3,
-      "zip": 1
+      "zip": 2
     },
     {
       "tag": "v1.3.2",
       "published_at": "2026-12-07T02:48:45Z",
-      "total": 5,
+      "total": 6,
       "dmg": 4,
-      "zip": 1
+      "zip": 2
     },
     {
       "tag": "v1.3.1",
@@ -134,6 +134,13 @@
       "delta": 21,
       "dmg": 61,
       "zip": 28
+    },
+    {
+      "date": "2026-12-16",
+      "total": 95,
+      "delta": 6,
+      "dmg": 63,
+      "zip": 32
     }
   ]
 }
