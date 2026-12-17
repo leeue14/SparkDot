@@ -9,7 +9,7 @@
 
 [简体中文](README.md) | **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.3.8-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.3.9-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#privacy--security)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.3.8](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
+[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.3.9](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
 
 </div>
 
@@ -49,7 +49,7 @@ macOS developers often end up running 3–4 separate menu bar utilities just to 
    - **Pack Code for AI**: Merges selected files or entire directories into syntax-highlighted Markdown with token estimates, automatically ignoring `.git` / `node_modules` / binaries and **protecting secrets** (`.env`, `.env.*`, `.pem`, `.key`, `id_rsa`, `credentials.json`).
    - **Copy Directory Tree** & **Copy `@path` References** for Cursor / Claude Code / Codex.
    - **Image OCR**: Right-click any image to extract Chinese & English text offline via Apple's native `Vision` framework with an editable preview (keeps your clipboard untouched by default; press Enter to copy, or export `.txt`/`.md`).
-3. **In-Place Freeze Screenshot (`⌥S`), Pin-to-Desktop & Instant Translation**
+3. **In-Place Freeze Screenshot (`⌃⌘A`), Pin-to-Desktop & Instant Translation**
    - Freezes all displays 1:1 with auto window hover selection, 8 resize handles, quick annotations (rectangle, ellipse, arrow, smooth pixel mosaic, `⌘Z` undo), and an ultra-compact toolbar right beneath the selection.
    - One-click **Pin to Desktop** (floating, zoomable, right-click for OCR/translate/save), offline **Vision OCR** (copy or full editor), and **zero-key Fast Translation** (with opaque background-matched in-place image overlay & native Apple offline `Translation` support on macOS 26+).
 4. **File Inspector, Hidden Files Toggle & Optional BYOK / Local CLI AI Engine**
@@ -71,9 +71,9 @@ macOS developers often end up running 3–4 separate menu bar utilities just to 
 
 | Action | Shortcut | Notes |
 | :--- | :--- | :--- |
-| Smart Freeze Screenshot (Annotate · Pin · OCR · Press `T` to Translate) | `⌥S` *(configurable)* | Enabled by default, no Accessibility needed |
+| Smart Freeze Screenshot (Annotate · Pin · OCR · Press `T` to Translate) | `⌃⌘A` *(record your own in Settings)* | Enabled by default |
 | Instant In-Place Overlay Translate (Drag & Release) | `⌃⌥T` | Enabled by default · blends translated text straight back onto the screen |
-| Direct Screenshot to OCR Window | `⌃⌥O` | Enabled by default |
+| Direct Capture OCR (copy-only by default, optional editor popup) | `⌃⌘S` (record your own in Settings) | Enabled by default |
 | 2-App Left/Right · Top/Bottom | `⌃⌥H` / `⌃⌥V` | Opt-in in Preferences → Window |
 | Smart Auto-Tile (2–4 Windows) · Undo | `⌃⌥A` / `⌃⌥Z` | Opt-in |
 | Halves · Maximize · Center | `⌃⌥← → ↑ ↓` · `⌃⌥↩︎` · `⌃⌥C` | Opt-in |
@@ -110,7 +110,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 ### Option 3: Prebuilt Universal Binary (Apple Silicon & Intel)
 
-1. Download `SparkDot-v1.3.8-universal.dmg` from [Releases](https://github.com/leeue14/SparkDot/releases/latest).
+1. Download `SparkDot-v1.3.9-universal.dmg` from [Releases](https://github.com/leeue14/SparkDot/releases/latest).
 2. Drag `SparkDot.app` into `/Applications`.
 3. Clear the browser quarantine flag before first launch (ad-hoc signed indie build):
    ```bash

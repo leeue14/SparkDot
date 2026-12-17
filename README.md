@@ -9,7 +9,7 @@
 
 **简体中文** | [English](README_EN.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.3.8-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.3.9-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#隐私与安全承诺)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.3.8)](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
+[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.3.9)](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
 
 </div>
 
@@ -41,7 +41,7 @@
 | :--- | :---: | :---: | :---: | :---: |
 | 访达右键复制路径 / 新建文件 / 终端快开 | ✅（多收费） | ❌ | ❌ | **✅ 免费使用 + 真实应用图标** |
 | 合并多文件代码发给 AI（自动屏蔽 `.env` 密钥） | ❌ | ❌ | ❌ | **✅ 原生支持 + Token 估算** |
-| `⌥S` 冻结截图标注 / 贴图 / 离线 OCR / 原图覆译 | ❌ | ❌ | ✅（常需联网/付费） | **✅ 原位 1:1 冻结 + 免 Key 覆译** |
+| `⌃⌘A` 冻结截图标注 / 贴图 / 离线 OCR / 原图覆译 | ❌ | ❌ | ✅（常需联网/付费） | **✅ 原位 1:1 冻结 + 免 Key 覆译** |
 | 多应用一键左右 / 上下 / 3~4 窗防重叠整理 | ❌ | ✅ | ❌ | **✅ 约束感知防重叠 + 一键撤销** |
 | 安装包体积 & 代码透明 | 30~100 MB | 15~30 MB | 20~60 MB | **仅 ~3 MB · 源码公开** |
 
@@ -54,7 +54,7 @@
 | **复制文件 / 文件夹路径** | 访达右键 → `复制路径` | 单选复制完整路径，多选按行复制，空白处复制当前目录 |
 | **在任意目录新建文件** | 访达右键 → `新建文件 ▸` | 原生弹窗自定义文件名（支持 `sub/a.md` 自动建目录）、快捷新建、自定义模板 |
 | **把刚复制的截图 / JSON 存下来** | `新建文件 ▸ 粘贴剪贴板为文件` | 自动识别内容存为 `.png` / `.json` / `.md` / `.txt` 并在访达高亮选中 |
-| **原位冻结截图 · 标注 · 贴图 · 翻译** | 按 **`⌥S`** / 空白处右键 `智能截图` | 双屏 1:1 冻结、自动选窗、矩形/圆形/箭头/粗粒马赛克标注、**原地钉住贴图**、离线提字、**免 Key 极速翻译 + 原图覆译** |
+| **原位冻结截图 · 标注 · 贴图 · 翻译** | 按 **`⌃⌘A`** / 空白处右键 `智能截图` | 双屏 1:1 冻结、自动选窗、矩形/圆形/箭头/粗粒马赛克标注、**原地钉住贴图**、离线提字、**免 Key 极速翻译 + 原图覆译** |
 | **查看文件夹总大小 / Top 占用 / 哈希** | 右键任意文件或目录 → `查看大小与详情` | 补齐访达缺口：异步统计文件夹总大小 + **Top 12 空间占用进度条**、图片分辨率、一键计算 **SHA-256 / MD5** |
 | **一键显示 / 隐藏系统点文件** | 桌面或访达空白处右键 → `显示隐藏文件` | 零权限即时切换 `.env` / `.git` 等隐藏文件显隐，菜单栏同步勾选态 |
 | **右键图片直接提字** | 右键图片 → `识别图片文字` | 本地离线 Vision OCR（支持中/英/日/韩），弹出编辑窗审阅（默认不覆写剪贴板，按回车一键复制，支持极速翻译与导出 `.txt`/`.md`） |
@@ -73,7 +73,7 @@
 </p>
 
 ### 1. 原位 1:1 冻结截图 · 桌面贴图 · 免 Key 极速翻译
-- **像微信截图一样顺手，但更懂开发者**：按下 `⌥S` 瞬间 1:1 冻结全屏（支持多显示器与悬停自动选窗），框选后选框稳稳停在原位，8 手柄微调、无倒计时压迫感。
+- **原位 1:1 冻结截图，顺手且更懂开发者**：按下 `⌃⌘A` 瞬间 1:1 冻结全屏（支持多显示器与悬停自动选窗），框选后选框稳稳停在原位，8 手柄微调、无倒计时压迫感。
 - **紧凑顺手工具条**：上图标下 2 字微标签 + 0ms 瞬显悬停气泡，集齐 **矩形 / 圆形 / 箭头 / 流畅马赛克打码 / 撤销 (`⌘Z`)** + **离线提字 / 编辑全文 / 免 Key 极速翻译（全不透明自适应底色原图覆译）/ AI 解释 / 原地钉住贴图 / 保存 PNG**，双击、回车或 `⌘C` 立刻无损复制图片。
 - **可交互桌面贴图**：点「钉住」直接在选框原位置生成置顶贴图，支持拖动、滚轮缩放、双击/Esc 关闭，**右键贴图仍可随时提字、翻译、解释或保存**。
 
@@ -95,7 +95,7 @@
 
 ### 4. 原生 macOS 窗口规范 · 中英文实时热切换 · 安全通信鉴权
 - 点击顶部菜单栏 **`✦ → 偏好设置…`** 或直接打开 App，全套窗口采用标准 macOS 标题栏与系统底色、首击即响应、`Esc`/`⌘W` 关闭、位置自动记忆，并内置 64 位随机令牌鉴权保护本地 `sparkdot://` 通信链路。
-- 5 个标签页可视化管理全部能力：**通用**（中英文热切换、扩展开启检测与一键直达系统设置、开机自启、提字剪贴板选项、GitHub Releases 更新检查）、**右键菜单**、**终端与应用**、**窗口整理**、**AI 引擎**。
+- 6 个标签页可视化管理全部能力：**通用**（中英文热切换、权限检测与一键直达系统设置、开机自启、GitHub Releases 更新检查）、**截图**（自己录制截图 / 提字 / 翻译快捷键，选择识别完文字后弹窗还是直接复制）、**右键菜单**、**终端与应用**、**窗口整理**、**AI 引擎**。
 
 ---
 
@@ -103,9 +103,9 @@
 
 | 分类 | 快捷键 | 功能说明 | 默认状态 |
 | :--- | :--- | :--- | :--- |
-| **截图与取字** | `⌥S`（可切换） | 原位 1:1 冻结截图（标注 / 贴图 / 提字 / 按 `T` 原位覆译 / AI 解释） | ✅ 默认开启 |
-| **原位划区翻译** | `⌃⌥T` | 拖选英文区域，松手即按原背景色把中文 1:1 无缝盖回网页原位置（`Space` 切原图） | ✅ 默认开启 |
-| **截图与取字** | `⌃⌥O` | 区域截图直接提字并弹出编辑窗 | ✅ 默认开启 |
+| **截图与取字** | `⌃⌘A`（可在设置里自己录） | 原位 1:1 冻结截图（标注 / 贴图 / 提字 / 按 `T` 原位覆译 / AI 解释） | ✅ 默认开启 |
+| **原位划区翻译** | `⌃⌥T`（可在设置里自己录） | 拖选英文区域，松手即按原背景色把中文 1:1 无缝盖回网页原位置（`Space` 切原图） | ✅ 默认开启 |
+| **截图与取字** | `⌃⌘S`（可在设置里自己录） | 区域截图松手直接离线提字并复制到剪贴板（不弹窗）；也可在设置里改成弹出编辑窗 | ✅ 默认开启 |
 | **多应用整理** | `⌃⌥H` / `⌃⌥V` | 双应用一键左右分屏 / 上下分屏 | 可选开启 |
 | **多应用整理** | `⌃⌥A` / `⌃⌥Z` | 多应用智能平铺 (2~4 窗) / 撤销上次整理 | 可选开启 |
 | **单窗口分屏** | `⌃⌥←` `→` `↑` `↓` | 左 / 右 / 上 / 下半屏 | 可选开启 |
@@ -144,7 +144,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 ### 方式三：直接下载通用安装包（`.dmg`）
 
-1. 前往 [**Releases 页面**](https://github.com/leeue14/SparkDot/releases/latest) 下载 `SparkDot-v1.3.8-universal.dmg`（Apple Silicon M1–M4 与 Intel Mac 通吃）。
+1. 前往 [**Releases 页面**](https://github.com/leeue14/SparkDot/releases/latest) 下载 `SparkDot-v1.3.9-universal.dmg`（Apple Silicon M1–M4 与 Intel Mac 通吃）。
 2. 双击打开 `.dmg`，将 `SparkDot.app` 拖入 `Applications` 文件夹。
 3. 由于个人免费软件未购买付费 Apple 开发者公证，首次启动前在终端执行一行命令清除浏览器下载隔离标记：
    ```bash

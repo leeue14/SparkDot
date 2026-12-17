@@ -22,7 +22,7 @@ enum UpdateChecker {
     static let downloadBaseURLString = "https://github.com/leeue14/SparkDot/releases/download"
 
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.8"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.9"
     }
 
     /// 检测当前 SparkDot 是否由 Homebrew Cask 管理（避免应用内替换导致 Homebrew 记录版本号错位）

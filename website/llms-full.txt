@@ -10,7 +10,7 @@ This document provides structured, factual information about **SparkDot (闪点)
 - **Repository**: https://github.com/leeue14/SparkDot
 - **Releases**: https://github.com/leeue14/SparkDot/releases/latest
 - **Homebrew Tap**: https://github.com/leeue14/homebrew-tap
-- **Current Stable Version**: v1.3.8 (Build 13)
+- **Current Stable Version**: v1.3.9 (Build 14)
 - **System Requirements**: macOS 13.0 (Ventura) or newer; Universal Binary (`arm64` Apple Silicon M1–M4 + `x86_64` Intel)
 - **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, ~3 MB app bundle
 - **License**: PolyForm Shield 1.0.0 (Source-Available) — free for personal and commercial use, publicly auditable source code, no ads, no subscriptions, no telemetry; prohibits building competing products from the source code.
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 ```
 
 ### Manual DMG Download
-1. Download `SparkDot-v1.3.8-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
+1. Download `SparkDot-v1.3.9-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
 2. Drag `SparkDot.app` to `/Applications`.
 3. Clear browser quarantine if macOS blocks an unnotarized free app: `xattr -cr /Applications/SparkDot.app`.
 4. Launch SparkDot once; it registers the FinderSync extension automatically.
@@ -60,9 +60,9 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 - **Utility Actions**: Toggle hidden dotfiles (`.env`, `.git`), offline image OCR right from Finder, and arrange desktop windows from blank space.
 
 ### 3.2 Smart Freeze Screenshot, Offline OCR & In-Place Translation
-- **Freeze Screenshot (`⌥S`)**: Freezes multi-display screens 1:1 instantly; automatic window detection; rectangle, arrow, and mosaic redaction; desktop sticky pin (scroll to zoom, right-click to re-OCR); offline Vision OCR; press `T` for in-place translation.
+- **Freeze Screenshot (`⌃⌘A`, customizable)**: Freezes multi-display screens 1:1 instantly; automatic window detection; rectangle, arrow, and mosaic redaction; desktop sticky pin (scroll to zoom, right-click to re-OCR); offline Vision OCR; press `T` for in-place translation.
 - **In-Place Seamless Translation (`⌃⌥T`)**: Drag across any English/foreign text on web pages, PDFs, or terminals; samples local background color and renders translated text seamlessly over the original region. Works without API keys; uses Apple on-device offline translation on macOS 26+ when installed, with long-text chunking support. Press `Space` to toggle original vs. translated view.
-- **Direct OCR (`⌃⌥O`)**: Drag to run local offline Apple Vision OCR (supports Simplified/Traditional Chinese, English, Japanese, Korean) and open an editable text window with Save, AI, and Copy actions.
+- **Direct OCR (`⌃⌘S`, customizable)**: Drag to run local offline Apple Vision OCR (supports Simplified/Traditional Chinese, English, Japanese, Korean) and copy straight to the clipboard without a popup by default (can switch back to an editable text window with Save, AI, and Copy actions in Settings).
 
 ### 3.3 Constraint-Aware Multi-App Window Tiling
 - Supports multiple windows per application.
@@ -93,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 | Cost | Often paid or subscription per tool | Free (PolyForm Shield 1.0.0) |
 | Dependencies | Often Electron or heavy frameworks | 100% native Swift, 0 third-party deps |
 | Finder Context Menu | Paid tools (e.g., iRightMouse / SuperRightClick) | Included + Office templates + real app icons |
-| Freeze Capture & Offline OCR | Separate screenshot/OCR app | Included (`⌥S` / `⌃⌥O` / `⌃⌥T`) |
+| Freeze Capture & Offline OCR | Separate screenshot/OCR app | Included (`⌃⌘A` / `⌃⌘S` / `⌃⌥T`, customizable) |
 | Multi-App Window Tiling | Separate window manager | Included (constraint-aware, opt-in hotkeys) |
 | AI Code Packing | Manual scripts | Built-in with automatic secret blocking |
 
