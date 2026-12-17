@@ -106,12 +106,18 @@ extension CaptureFreezeCanvasView {
         self.undoButton = undoBtn
 
         // 2. 文字工具组（提字、全文、翻译、解释 — 全部统一单色）
+        // 提字快捷键藏得深，在悬停提示里顺带告诉用户下次可以一步到位
+        let ocrBadge = WeChatStyleCaptureController.shared.ocrShortcutBadge
+        let ocrTip = ocrBadge.isEmpty
+            ? L("在本机识别图中文字并复制", "Extract & Copy Text Locally")
+            : L("在本机识别图中文字并复制 · 下次可直接按 \(ocrBadge) 框选提字",
+                "Extract & Copy Text Locally · Next time just press \(ocrBadge)")
         let ocrBtn = ToolbarIconButton(
             symbol: "text.viewfinder",
             caption: L("提字", "Text"),
             tint: ivoryWhite,
             hoverTint: .white,
-            tip: L("在本机识别图中文字并复制", "Extract & Copy Text Locally"),
+            tip: ocrTip,
             onHover: showTip
         ) { [weak self] in self?.finish(with: .extractOCR) }
 

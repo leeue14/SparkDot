@@ -415,6 +415,75 @@ struct TestRunner {
         ocrAutoPrefs.autoCopyOCRResult = true
         let decodedOCRAuto = try! JSONDecoder().decode(UserPreferences.self, from: try! JSONEncoder().encode(ocrAutoPrefs))
         expect(decodedOCRAuto.effectiveAutoCopyOCRResult, "autoCopyOCRResult round-trip true")
+        // 自定义快捷键：老设置兼容、录制保存、关闭、规则校验
+        let ctrlCmdA = HotkeyCombo(keyCode: 0, modifiers: HotkeyCombo.control | HotkeyCombo.command)
+        let ctrlCmdS = HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.control | HotkeyCombo.command)
+        let optS = HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.option)
+        let optD = HotkeyCombo(keyCode: 2, modifiers: HotkeyCombo.option)
+        expect(emptyDecodedPrefs.effectiveHotkey(.capture) == ctrlCmdA, "default capture is ⌃⌘A")
+        expect(emptyDecodedPrefs.effectiveHotkey(.ocr) == ctrlCmdS, "default OCR is ⌃⌘S")
+        expect(emptyDecodedPrefs.effectiveOCRCopyOnly, "ocrCopyOnly defaults to true")
+        let legacyOptS = try! JSONDecoder().decode(UserPreferences.self, from: "{\"customApps\":[],\"captureShortcut\":\"optionS\"}".data(using: .utf8)!)
+        expect(legacyOptS.effectiveHotkey(.capture)?.displayString == "⌥S", "legacy ⌥S preset carried over")
+        let legacyOff = try! JSONDecoder().decode(UserPreferences.self, from: "{\"customApps\":[],\"captureShortcut\":\"disabled\"}".data(using: .utf8)!)
+        expect(legacyOff.effectiveHotkey(.capture) == nil, "legacy disabled capture stays off")
+        expect(legacyOff.effectiveHotkey(.ocr) == nil, "legacy disabled also keeps OCR off, like the old version")
+        expect(legacyOff.effectiveHotkey(.translate) == nil, "legacy disabled also keeps translate off")
+        var legacyOffEdit = legacyOff
+        legacyOffEdit.setHotkey(optD, for: .capture)
+        expect(legacyOffEdit.effectiveHotkey(.capture) == optD, "legacy off then record capture works")
+        expect(legacyOffEdit.effectiveHotkey(.ocr) == nil, "recording capture does not re-enable OCR")
+        legacyOffEdit.resetHotkey(.ocr)
+        expect(legacyOffEdit.effectiveHotkey(.ocr) == ctrlCmdS, "reset OCR after legacy off restores ⌃⌘S")
+        expect(legacyOffEdit.effectiveHotkey(.translate) == nil, "resetting OCR leaves translate off")
+        var legacyOffResetCap = legacyOff
+        legacyOffResetCap.resetHotkey(.capture)
+        expect(legacyOffResetCap.effectiveHotkey(.capture) == ctrlCmdA, "reset capture after legacy off gives ⌃⌘A")
+        expect(legacyOffResetCap.effectiveHotkey(.ocr) == nil, "reset capture does not re-enable OCR")
+        var legacyOptSEdit = legacyOptS
+        legacyOptSEdit.setHotkey(optD, for: .ocr)
+        expect(legacyOptSEdit.effectiveHotkey(.capture)?.displayString == "⌥S", "editing OCR keeps legacy ⌥S capture")
+        var hkPrefs = UserPreferences()
+        hkPrefs.setHotkey(optD, for: .ocr)
+        hkPrefs.setHotkey(nil, for: .translate)
+        hkPrefs.ocrCopyOnly = false
+        let hkDecoded = try! JSONDecoder().decode(UserPreferences.self, from: try! JSONEncoder().encode(hkPrefs))
+        expect(hkDecoded.effectiveHotkey(.ocr) == optD, "custom OCR hotkey round-trip ⌥D")
+        expect(hkDecoded.effectiveHotkey(.translate) == nil, "turned-off translate hotkey round-trip")
+        expect(hkDecoded.effectiveHotkeys.count == 2, "effectiveHotkeys skips turned-off ones")
+        expect(!hkDecoded.effectiveOCRCopyOnly, "ocrCopyOnly round-trip false")
+        var resetPrefs = hkDecoded
+        resetPrefs.resetHotkey(.ocr)
+        expect(resetPrefs.effectiveHotkey(.ocr) == ctrlCmdS, "reset OCR hotkey back to ⌃⌘S")
+        var resetCapture = legacyOptS
+        resetCapture.resetHotkey(.capture)
+        expect(resetCapture.effectiveHotkey(.capture) == ctrlCmdA, "reset capture clears legacy preset to ⌃⌘A")
+        expect(ctrlCmdS.displayString == "⌃⌘S", "display ⌃⌘S")
+        expect(HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.command | HotkeyCombo.shift | HotkeyCombo.option | HotkeyCombo.control).displayString == "⌃⌥⇧⌘S", "modifier order ⌃⌥⇧⌘")
+        expect(HotkeyCombo(keyCode: 96, modifiers: 0).displayString == "F5", "display F5")
+        expect(optD.menuKeyEquivalent == "d", "menu key equivalent lowercase letter")
+        let others: [HotkeyAction: HotkeyCombo] = [.capture: ctrlCmdA, .translate: HotkeyAction.translate.defaultCombo]
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 2, modifiers: 0), for: .ocr, others: others) == .needsModifier, "plain letter rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 2, modifiers: HotkeyCombo.shift), for: .ocr, others: others) == .needsModifier, "shift+letter rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 96, modifiers: 0), for: .ocr, others: others) == nil, "bare F5 allowed")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 8, modifiers: HotkeyCombo.command), for: .ocr, others: others) == .systemReserved, "⌘C rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 21, modifiers: HotkeyCombo.shift | HotkeyCombo.command), for: .ocr, others: others) == .systemReserved, "⇧⌘4 rejected")
+        expect(HotkeyRules.validate(HotkeyRules.settingsCombo, for: .ocr, others: others) == .usedBySettingsShortcut, "⌃⌥, rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 8, modifiers: HotkeyCombo.control | HotkeyCombo.option), for: .ocr, others: others) == .usedByWindowHotkeys, "⌃⌥C window hotkey rejected")
+        expect(HotkeyRules.validate(ctrlCmdA, for: .ocr, others: others) == .usedByOtherAction(.capture), "duplicate of capture rejected")
+        expect(HotkeyRules.validate(optS, for: .ocr, others: others) == nil, "⌥S accepted for OCR")
+        expect(HotkeyRules.validate(optD, for: .ocr, others: others) == nil, "⌥D accepted")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 51, modifiers: HotkeyCombo.option), for: .ocr, others: others) == .textEditing, "⌥⌫ rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 123, modifiers: HotkeyCombo.option), for: .ocr, others: others) == .textEditing, "⌥← rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 124, modifiers: HotkeyCombo.option | HotkeyCombo.shift), for: .ocr, others: others) == .textEditing, "⇧⌥→ rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 126, modifiers: HotkeyCombo.option), for: .ocr, others: others) == .textEditing, "⌥↑ rejected")
+        expect(HotkeyRules.validate(HotkeyCombo(keyCode: 123, modifiers: HotkeyCombo.option | HotkeyCombo.command), for: .ocr, others: others) == nil, "⌥⌘← still allowed")
+        expect(HotkeyRules.validate(ctrlCmdS, for: .ocr, others: others) == nil, "default ⌃⌘S accepted")
+        for action in HotkeyAction.allCases {
+            var rest = Dictionary(uniqueKeysWithValues: HotkeyAction.allCases.map { ($0, $0.defaultCombo) })
+            rest[action] = nil
+            expect(HotkeyRules.validate(action.defaultCombo, for: action, others: rest) == nil, "default \(action.rawValue) passes its own rules")
+        }
 
         // 19. 老用户平滑迁移测试（MenuSpark → SparkDot）：偏好、模板、隐藏状态、0600 密钥与 LaunchAgent，且保留旧目录
         let migRoot = FileManager.default.temporaryDirectory

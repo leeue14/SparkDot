@@ -76,6 +76,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             }
         }
 
+        // 快捷键显示按当前键盘布局翻译键名
+        KeyboardLayoutKeyNames.install()
+
         // 绑定全局截图与设置热键回调（不依赖辅助功能权限）
         WindowManager.shared.onCaptureShortcut = { [weak self] in
             self?.captureToClipboardAction()
@@ -92,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         WindowManager.shared.registerAlwaysOnGlobalShortcuts()
 
         let prefs = ExternalToolManager.loadPreferences()
-        WindowManager.shared.applyCaptureShortcut(prefs.effectiveCaptureShortcut)
+        WindowManager.shared.applyCaptureHotkeys(prefs.effectiveHotkeys)
         if prefs.windowHotkeysEnabled == true {
             WindowManager.shared.setHotkeysEnabled(true)
         }
@@ -104,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             }
         }
 
-        // 后台静默预热 ScreenCaptureKit 显示器缓存（仅在已授录屏权限时执行，让 ⌥S / ⌃⌥T / ⌃⌥O 达到 ~40ms 瞬开）
+        // 后台静默预热 ScreenCaptureKit 显示器缓存（仅在已授录屏权限时执行，让截图 / 翻译 / 提字快捷键达到 ~40ms 瞬开）
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
             WeChatStyleCaptureController.shared.prewarmIfAuthorized()
         }

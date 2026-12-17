@@ -100,6 +100,11 @@ extension CaptureFreezeCanvasView {
                 "✦ 拖选需要翻译的区域 · 松手即原位覆译 · Esc 或右键取消",
                 "✦ Drag to select text area · Release for instant in-place translation · Esc to cancel"
             )
+        case .instantOCR where WeChatStyleCaptureController.shared.instantOCRCopyOnly:
+            hint = L(
+                "✦ 拖选需要提字的区域 · 松手即识别并复制 · Esc 或右键取消",
+                "✦ Drag to select text area · Release to extract & copy · Esc to cancel"
+            )
         case .instantOCR:
             hint = L(
                 "✦ 拖选需要提字的区域 · 松手即离线识别 · Esc 或右键取消",

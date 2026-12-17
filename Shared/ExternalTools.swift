@@ -547,6 +547,7 @@ enum FinderHiddenFilesHelper {
     }
 }
 
+/// 老版本的截图快捷键选项（只用来读老用户的设置，新设置存在 customHotkeys 里）
 enum CaptureShortcutPreset: String, Codable, CaseIterable {
     case optionS = "optionS"
     case ctrlCmdA = "ctrlCmdA"
@@ -554,23 +555,13 @@ enum CaptureShortcutPreset: String, Codable, CaseIterable {
     case shiftCmd2 = "shiftCmd2"
     case disabled = "disabled"
 
-    var displayTitle: String {
+    var combo: HotkeyCombo? {
         switch self {
-        case .optionS:     return L("⌥S（Option + S）", "⌥S (Option + S)")
-        case .ctrlCmdA:    return L("⌃⌘A（Control + Command + A）", "⌃⌘A (Control + Command + A)")
-        case .ctrlOptionS: return L("⌃⌥S（Control + Option + S）", "⌃⌥S (Control + Option + S)")
-        case .shiftCmd2:   return L("⇧⌘2（Shift + Command + 2）", "⇧⌘2 (Shift + Command + 2)")
-        case .disabled:    return L("关闭截图快捷键", "Disable Shortcut")
-        }
-    }
-
-    var shortBadge: String {
-        switch self {
-        case .optionS:     return "⌥S"
-        case .ctrlCmdA:    return "⌃⌘A"
-        case .ctrlOptionS: return "⌃⌥S"
-        case .shiftCmd2:   return "⇧⌘2"
-        case .disabled:    return ""
+        case .optionS:     return HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.option)
+        case .ctrlCmdA:    return HotkeyCombo(keyCode: 0, modifiers: HotkeyCombo.control | HotkeyCombo.command)
+        case .ctrlOptionS: return HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.control | HotkeyCombo.option)
+        case .shiftCmd2:   return HotkeyCombo(keyCode: 19, modifiers: HotkeyCombo.shift | HotkeyCombo.command)
+        case .disabled:    return nil
         }
     }
 }
@@ -764,6 +755,10 @@ struct UserPreferences: Codable, Equatable {
     var aiConfig: AIConfig?
     var appLanguage: AppLanguage?
     var autoCopyOCRResult: Bool?
+    /// 用户自己录的截图 / 提字 / 翻译快捷键，键是 HotkeyAction.rawValue（没有记录就用默认值）
+    var customHotkeys: [String: HotkeyBinding]?
+    /// 快捷键 / 菜单框选提字后只复制文字、不弹编辑窗（nil 表示默认开启，直接复制不弹窗）
+    var ocrCopyOnly: Bool?
     /// 右键「在此处打开」勾选的软件 ID 列表（nil 表示默认只勾 1 个终端 + 1 个编辑器，最多 5 个）
     var enabledOpenWithToolIDs: [String]?
     /// 「新建文件」是否显示 Pages / Numbers / Keynote（默认关闭，设置中可开）
@@ -784,6 +779,8 @@ struct UserPreferences: Codable, Equatable {
         aiConfig: AIConfig? = nil,
         appLanguage: AppLanguage? = nil,
         autoCopyOCRResult: Bool? = false,
+        customHotkeys: [String: HotkeyBinding]? = nil,
+        ocrCopyOnly: Bool? = nil,
         enabledOpenWithToolIDs: [String]? = nil,
         showIWorkTemplates: Bool? = false,
         favoriteFolders: [FavoriteFolderEntry]? = nil
@@ -800,6 +797,8 @@ struct UserPreferences: Codable, Equatable {
         self.aiConfig = aiConfig
         self.appLanguage = appLanguage
         self.autoCopyOCRResult = autoCopyOCRResult
+        self.customHotkeys = customHotkeys
+        self.ocrCopyOnly = ocrCopyOnly
         self.enabledOpenWithToolIDs = enabledOpenWithToolIDs
         self.showIWorkTemplates = showIWorkTemplates
         self.favoriteFolders = favoriteFolders
@@ -815,7 +814,7 @@ struct UserPreferences: Codable, Equatable {
     }
 
     var effectiveCaptureShortcut: CaptureShortcutPreset {
-        captureShortcut ?? .optionS
+        captureShortcut ?? .ctrlCmdA
     }
 
     var effectiveAutoCheckUpdates: Bool {
@@ -832,6 +831,53 @@ struct UserPreferences: Codable, Equatable {
 
     var effectiveAutoCopyOCRResult: Bool {
         autoCopyOCRResult ?? false
+    }
+
+    /// 某个功能当前生效的快捷键；nil 表示被关闭
+    func effectiveHotkey(_ action: HotkeyAction) -> HotkeyCombo? {
+        if let binding = customHotkeys?[action.rawValue] { return binding.combo }
+        // 老用户在旧版下拉框里选过的截图快捷键继续有效
+        if action == .capture { return effectiveCaptureShortcut.combo }
+        // 旧版选“关闭”会把提字、翻译一起关掉，升级后不能偷偷重新占用 ⌃⌘S / ⌃⌥T
+        if captureShortcut == .disabled { return nil }
+        return action.defaultCombo
+    }
+
+    /// 第一次在新设置页改快捷键时，把旧版下拉框的选择原样写进 customHotkeys，之后只看新格式
+    private mutating func migrateLegacyCaptureShortcut() {
+        guard captureShortcut != nil else { return }
+        var all = customHotkeys ?? [:]
+        for action in HotkeyAction.allCases where all[action.rawValue] == nil {
+            all[action.rawValue] = HotkeyBinding(combo: effectiveHotkey(action))
+        }
+        customHotkeys = all
+        captureShortcut = nil
+    }
+
+    /// 所有开着的快捷键
+    var effectiveHotkeys: [HotkeyAction: HotkeyCombo] {
+        var result: [HotkeyAction: HotkeyCombo] = [:]
+        for action in HotkeyAction.allCases {
+            if let combo = effectiveHotkey(action) { result[action] = combo }
+        }
+        return result
+    }
+
+    mutating func setHotkey(_ combo: HotkeyCombo?, for action: HotkeyAction) {
+        migrateLegacyCaptureShortcut()
+        var all = customHotkeys ?? [:]
+        all[action.rawValue] = HotkeyBinding(combo: combo)
+        customHotkeys = all
+    }
+
+    mutating func resetHotkey(_ action: HotkeyAction) {
+        migrateLegacyCaptureShortcut()
+        customHotkeys?[action.rawValue] = nil
+        if action == .capture { captureShortcut = nil }
+    }
+
+    var effectiveOCRCopyOnly: Bool {
+        ocrCopyOnly ?? true
     }
 
     var effectiveShowIWorkTemplates: Bool {

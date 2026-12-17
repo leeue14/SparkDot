@@ -32,6 +32,7 @@ swiftc \
     "$ROOT_DIR/Shared/Localization.swift" \
     "$ROOT_DIR/Shared/Style.swift" \
     "$ROOT_DIR/Shared/AIContextPacker.swift" \
+    "$ROOT_DIR/Shared/Hotkeys.swift" \
     "$ROOT_DIR/Shared/ExternalTools.swift" \
     "$ROOT_DIR/Shared/WindowLayoutEngine.swift" \
     "$ROOT_DIR/App/MSWindowController.swift" \

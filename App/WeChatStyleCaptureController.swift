@@ -169,6 +169,10 @@ final class WeChatStyleCaptureController: NSObject {
     var pinnedPanels: [WeChatPinnedPanel] = []
     var callbacks: Callbacks?
     var currentStartMode: StartMode = .standard
+    /// 本次是提字模式且用户开了“松手直接复制”：识别完只复制并提示，不弹编辑窗
+    private(set) var instantOCRCopyOnly = false
+    /// 当前提字快捷键（工具条“提字”按钮的悬停提示里用，关闭时为空）
+    private(set) var ocrShortcutBadge = ""
     var isActive = false
     /// 双屏全天候鼠标追踪监听器（确保主副屏任意移动都 120Hz 实时跟手，不依赖焦点窗口）
     private var localMouseMonitor: Any?
@@ -197,6 +201,9 @@ final class WeChatStyleCaptureController: NSObject {
             self.isActive = true
             self.currentStartMode = mode
             self.callbacks = callbacks
+            let prefs = ExternalToolManager.loadPreferences()
+            self.instantOCRCopyOnly = mode == .instantOCR && prefs.effectiveOCRCopyOnly
+            self.ocrShortcutBadge = prefs.effectiveHotkey(.ocr)?.displayString ?? ""
             // 第 0 ms 立刻切换十字准星，消除视觉等待感
             NSCursor.crosshair.set()
             self.captureAllScreensAndPresent()
@@ -1336,7 +1343,7 @@ final class CaptureFreezeCanvasView: NSView {
                     return
                 }
                 if startMode == .instantOCR {
-                    finish(with: .expandOCR)
+                    finish(with: WeChatStyleCaptureController.shared.instantOCRCopyOnly ? .extractOCR : .expandOCR)
                     return
                 }
                 positionToolbar()
@@ -1349,7 +1356,7 @@ final class CaptureFreezeCanvasView: NSView {
                     return
                 }
                 if startMode == .instantOCR {
-                    finish(with: .expandOCR)
+                    finish(with: WeChatStyleCaptureController.shared.instantOCRCopyOnly ? .extractOCR : .expandOCR)
                     return
                 }
                 positionToolbar()

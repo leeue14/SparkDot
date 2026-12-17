@@ -44,6 +44,7 @@ APP_SOURCES=(
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/Style.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
+    "$ROOT_DIR/Shared/Hotkeys.swift"
     "$ROOT_DIR/Shared/ExternalTools.swift"
     "$ROOT_DIR/Shared/WindowLayoutEngine.swift"
     "$ROOT_DIR/App/MSWindowController.swift"
@@ -61,6 +62,7 @@ APP_SOURCES=(
     "$ROOT_DIR/App/ClipboardFileSaver.swift"
     "$ROOT_DIR/App/TerminalLauncher.swift"
     "$ROOT_DIR/App/WindowManager.swift"
+    "$ROOT_DIR/App/HotkeyRecorderView.swift"
     "$ROOT_DIR/App/UpdateChecker.swift"
     "$ROOT_DIR/App/AISecretStore.swift"
     "$ROOT_DIR/App/AIClient.swift"
@@ -80,6 +82,7 @@ EXT_SOURCES=(
     "$ROOT_DIR/Shared/Constants.swift"
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
+    "$ROOT_DIR/Shared/Hotkeys.swift"
     "$ROOT_DIR/Shared/ExternalTools.swift"
     "$ROOT_DIR/FinderSyncExt/FinderSync.swift"
 )

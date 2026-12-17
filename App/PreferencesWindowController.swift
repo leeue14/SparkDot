@@ -18,6 +18,8 @@ protocol PreferencesWindowDelegate: AnyObject {
 
 enum PreferencesTab: Int, CaseIterable {
     case general = 0
+    /// 新加的标签，编号接在最后，老代码里 openPreferences(tab: 1/4) 不受影响
+    case capture = 5
     case contextMenu = 1
     case tools = 2
     case windows = 3
@@ -26,6 +28,7 @@ enum PreferencesTab: Int, CaseIterable {
     var toolbarIdentifier: NSToolbarItem.Identifier {
         switch self {
         case .general: return NSToolbarItem.Identifier("sparkdot.pref.general")
+        case .capture: return NSToolbarItem.Identifier("sparkdot.pref.capture")
         case .contextMenu: return NSToolbarItem.Identifier("sparkdot.pref.contextMenu")
         case .tools: return NSToolbarItem.Identifier("sparkdot.pref.tools")
         case .windows: return NSToolbarItem.Identifier("sparkdot.pref.windows")
@@ -36,6 +39,7 @@ enum PreferencesTab: Int, CaseIterable {
     var symbolName: String {
         switch self {
         case .general: return "gearshape"
+        case .capture: return "camera.viewfinder"
         case .contextMenu: return "cursorarrow"
         case .tools: return "terminal"
         case .windows: return "rectangle.grid.2x2"
@@ -46,6 +50,7 @@ enum PreferencesTab: Int, CaseIterable {
     var title: String {
         switch self {
         case .general: return L("通用", "General")
+        case .capture: return L("截图", "Screenshot")
         case .contextMenu: return L("右键菜单", "Context Menu")
         case .tools: return L("终端与应用", "Tools & Apps")
         case .windows: return L("窗口整理", "Windows")
@@ -55,6 +60,32 @@ enum PreferencesTab: Int, CaseIterable {
 
     static func from(identifier: NSToolbarItem.Identifier) -> PreferencesTab? {
         allCases.first { $0.toolbarIdentifier == identifier }
+    }
+}
+
+/// 截图识别文字以后做什么（对应偏好里的 ocrCopyOnly + autoCopyOCRResult 两个开关）
+enum OCRAfterAction: CaseIterable {
+    case showEditor
+    case showAndCopy
+    case copyOnly
+
+    var title: String {
+        switch self {
+        case .showEditor:  return L("弹出编辑窗", "Show Editor")
+        case .showAndCopy: return L("弹出编辑窗并复制", "Show Editor & Copy")
+        case .copyOnly:    return L("直接复制，不弹窗", "Copy Only")
+        }
+    }
+
+    var footnote: String {
+        switch self {
+        case .showEditor:
+            return L("可以先改错字再复制。文字都在本机识别，不上传。", "Fix typos before copying. Recognized on this Mac, never uploaded.")
+        case .showAndCopy:
+            return L("文字已经在剪贴板里，编辑窗留着方便核对。在本机识别，不上传。", "Text is copied; the editor stays open for checking. Recognized on this Mac.")
+        case .copyOnly:
+            return L("框选后松手文字就进剪贴板，适合连续摘抄。访达里右键图片识别时仍会弹窗。", "Release and the text is on your clipboard. Finder right-click still shows the editor.")
+        }
     }
 }
 
@@ -76,8 +107,20 @@ final class PreferencesViewModel: ObservableObject {
     @Published var launchAtLogin: Bool = false
     @Published var autoCheckUpdates: Bool = true
     @Published var autoCopyOCR: Bool = true
-    @Published var captureShortcut: CaptureShortcutPreset = .optionS
-    @Published var captureShortcutStatus: WindowManager.CaptureShortcutStatus = .registered
+    /// 截图 / 提字 / 翻译当前生效的快捷键（没有的表示关闭）
+    @Published var hotkeys: [HotkeyAction: HotkeyCombo] = [:]
+    @Published var hotkeyStatuses: [HotkeyAction: WindowManager.CaptureShortcutStatus] = [:]
+    @Published var ocrCopyOnly: Bool = true
+    /// 权限都正常时默认收成一行，点“详情”才展开
+    @Published var showPermissionDetails: Bool = false
+
+    var permissionsAllGood: Bool { finderExtensionEnabled && accessibilityEnabled }
+
+    /// 两个提字开关合成一个三选一，界面上只露这一个
+    var ocrAfterAction: OCRAfterAction {
+        if ocrCopyOnly { return .copyOnly }
+        return autoCopyOCR ? .showAndCopy : .showEditor
+    }
 
     // Context Menu
     @Published var menuVisibility: MenuVisibility = .allEnabled
@@ -228,15 +271,14 @@ final class PreferencesViewModel: ObservableObject {
         if autoCheckUpdates != nextAutoUpd { autoCheckUpdates = nextAutoUpd }
         let nextAutoCopy = prefs.effectiveAutoCopyOCRResult
         if autoCopyOCR != nextAutoCopy { autoCopyOCR = nextAutoCopy }
-        let nextCap = prefs.effectiveCaptureShortcut
-        if captureShortcut != nextCap { captureShortcut = nextCap }
-        // 若用户刚在系统设置中开启了辅助功能，且当前选了 ⌃⌘A 或曾有冲突，自动重新接管
-        if nextAx && (nextCap == .ctrlCmdA || WindowManager.shared.captureShortcutStatus == .conflictNeedsAccessibility) &&
-            WindowManager.shared.captureShortcutStatus != .interceptedViaAccessibility {
-            WindowManager.shared.applyCaptureShortcut(nextCap)
-        }
-        let nextCapStatus = WindowManager.shared.captureShortcutStatus
-        if captureShortcutStatus != nextCapStatus { captureShortcutStatus = nextCapStatus }
+        let nextCaptureHotkeys = prefs.effectiveHotkeys
+        if hotkeys != nextCaptureHotkeys { hotkeys = nextCaptureHotkeys }
+        // 用户刚在系统设置里开了辅助功能：被占用的快捷键、或者选了微信同款 ⌃⌘A 的，重新抢一次
+        WindowManager.shared.retakeHotkeysIfAccessibilityGranted()
+        let nextStatuses = currentHotkeyStatuses()
+        if hotkeyStatuses != nextStatuses { hotkeyStatuses = nextStatuses }
+        let nextCopyOnly = prefs.effectiveOCRCopyOnly
+        if ocrCopyOnly != nextCopyOnly { ocrCopyOnly = nextCopyOnly }
 
         let nextVis = prefs.effectiveMenuVisibility
         if menuVisibility != nextVis { menuVisibility = nextVis }
@@ -344,31 +386,99 @@ final class PreferencesViewModel: ObservableObject {
         ExternalToolManager.savePreferences(prefs)
     }
 
-    func setCaptureShortcut(_ preset: CaptureShortcutPreset) {
+    func setOCRAfterAction(_ action: OCRAfterAction) {
         guard !isReloading else { return }
-        captureShortcut = preset
         var prefs = ExternalToolManager.loadPreferences()
-        prefs.captureShortcut = preset
+        switch action {
+        case .showEditor:  prefs.ocrCopyOnly = false; prefs.autoCopyOCRResult = false
+        case .showAndCopy: prefs.ocrCopyOnly = false; prefs.autoCopyOCRResult = true
+        case .copyOnly:    prefs.ocrCopyOnly = true;  prefs.autoCopyOCRResult = true
+        }
         ExternalToolManager.savePreferences(prefs)
-        WindowManager.shared.applyCaptureShortcut(preset)
-        captureShortcutStatus = WindowManager.shared.captureShortcutStatus
+        ocrCopyOnly = prefs.effectiveOCRCopyOnly
+        autoCopyOCR = prefs.effectiveAutoCopyOCRResult
+    }
+
+    func setShowPermissionDetails(_ show: Bool) {
+        showPermissionDetails = show
+        onLayoutChange?()
+    }
+
+    private func currentHotkeyStatuses() -> [HotkeyAction: WindowManager.CaptureShortcutStatus] {
+        var result: [HotkeyAction: WindowManager.CaptureShortcutStatus] = [:]
+        for action in HotkeyAction.allCases { result[action] = WindowManager.shared.status(for: action) }
+        return result
+    }
+
+    /// 录到一个新组合（nil 表示用户按了删除键，关掉这个快捷键）
+    func setHotkey(_ combo: HotkeyCombo?, for action: HotkeyAction) {
+        guard !isReloading else { return }
+        var prefs = ExternalToolManager.loadPreferences()
+        if let combo = combo {
+            var others = prefs.effectiveHotkeys
+            others[action] = nil
+            if let problem = HotkeyRules.validate(combo, for: action, others: others) {
+                ToastHUD.shared.show(
+                    message: L("\(combo.displayString) 用不了", "\(combo.displayString) can't be used"),
+                    subtitle: problem.message,
+                    symbol: "keyboard",
+                    tint: .systemOrange,
+                    duration: 2.4
+                )
+                return
+            }
+            if prefs.effectiveHotkey(action) == combo { return }
+        }
+        prefs.setHotkey(combo, for: action)
+        saveAndApplyHotkeys(prefs, changed: action)
+    }
+
+    func resetHotkey(_ action: HotkeyAction) {
+        guard !isReloading else { return }
+        var prefs = ExternalToolManager.loadPreferences()
+        var others = prefs.effectiveHotkeys
+        others[action] = nil
+        if let problem = HotkeyRules.validate(action.defaultCombo, for: action, others: others) {
+            // 默认键已经被另一个功能占了（比如把提字设成了 ⌥S），先提示，不硬改
+            ToastHUD.shared.show(
+                message: L("恢复不了默认的 \(action.defaultCombo.displayString)", "Can't restore \(action.defaultCombo.displayString)"),
+                subtitle: problem.message,
+                symbol: "keyboard",
+                tint: .systemOrange,
+                duration: 2.4
+            )
+            return
+        }
+        prefs.resetHotkey(action)
+        saveAndApplyHotkeys(prefs, changed: action)
+    }
+
+    private func saveAndApplyHotkeys(_ prefs: UserPreferences, changed action: HotkeyAction) {
+        ExternalToolManager.savePreferences(prefs)
+        let combos = prefs.effectiveHotkeys
+        hotkeys = combos
+        WindowManager.shared.applyCaptureHotkeys(combos)
+        hotkeyStatuses = currentHotkeyStatuses()
         onLayoutChange?()
         notifySettingsChangedAsync()
+
+        let status = WindowManager.shared.status(for: action)
+        let key = combos[action]?.displayString ?? ""
         let toastMsg: String
-        switch WindowManager.shared.captureShortcutStatus {
+        switch status {
         case .disabled:
-            toastMsg = L("已关闭截图快捷键", "Screenshot shortcut disabled")
+            toastMsg = L("已关闭“\(action.title)”快捷键", "\(action.title) shortcut turned off")
         case .interceptedViaAccessibility:
-            toastMsg = L("已优先接管 \(preset.shortBadge)", "Prioritized \(preset.shortBadge) globally")
+            toastMsg = L("“\(action.title)”已设为 \(key)，并优先于其他软件响应", "\(action.title) set to \(key), taking priority over other apps")
         case .conflictNeedsAccessibility:
-            toastMsg = L("\(preset.shortBadge) 正被其他应用占用，开启辅助功能即可优先接管", "\(preset.shortBadge) is in use; enable Accessibility to take priority")
+            toastMsg = L("\(key) 被其他软件占用了，换一个，或开启辅助功能让闪点优先", "\(key) is used by another app. Pick another or enable Accessibility")
         case .registered:
-            toastMsg = L("智能截图快捷键已设为 \(preset.shortBadge)", "Screenshot shortcut set to \(preset.shortBadge)")
+            toastMsg = L("“\(action.title)”已设为 \(key)", "\(action.title) set to \(key)")
         }
         ToastHUD.shared.show(
             message: toastMsg,
-            symbol: "camera.viewfinder",
-            tint: WindowManager.shared.captureShortcutStatus == .conflictNeedsAccessibility ? .systemOrange : .systemBlue
+            symbol: "keyboard",
+            tint: status == .conflictNeedsAccessibility ? .systemOrange : .systemBlue
         )
     }
 
@@ -752,13 +862,44 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
+    /// 快捷键下方要不要多一行状态说明（被占用、正在靠辅助功能抢先响应，或常用组合未开辅助功能时的引导）
+    func hotkeyStatusNote(for action: HotkeyAction) -> (text: String, isWarning: Bool, showSettingsButton: Bool)? {
+        guard let combo = hotkeys[action] else { return nil }
+        switch hotkeyStatuses[action] ?? .disabled {
+        case .conflictNeedsAccessibility:
+            return (L("\(combo.displayString) 被其他软件占用，开启辅助功能可让闪点优先响应，或换一个组合",
+                      "\(combo.displayString) is used by another app. Enable Accessibility to take priority, or pick another."), true, !accessibilityEnabled)
+        case .interceptedViaAccessibility:
+            // 只在第一条启用拦截的行显示一次绿点说明，避免三行重复刷屏
+            let firstIntercepted = HotkeyAction.allCases.first { hotkeyStatuses[$0] == .interceptedViaAccessibility }
+            guard action == firstIntercepted else { return nil }
+            return (L("已通过辅助功能优先响应，不会被其他软件抢占",
+                      "Prioritized via Accessibility so other apps won't steal these shortcuts"), false, false)
+        case .registered:
+            let mayOverlapOtherApps = combo == HotkeyAction.capture.defaultCombo || combo == HotkeyAction.ocr.defaultCombo
+            guard mayOverlapOtherApps else { return nil }
+            if !accessibilityEnabled {
+                return (L("\(combo.displayString) 已生效，如与其他软件冲突，开启辅助功能可优先响应",
+                          "\(combo.displayString) is active. Enable Accessibility to take priority if another app uses it."), false, true)
+            }
+            return (L("\(combo.displayString) 已退回普通注册，如被其他软件占用，请在辅助功能里重新开关闪点",
+                      "\(combo.displayString) fell back to standard registration. Re-toggle SparkDot in Accessibility if another app captures it."), true, true)
+        case .disabled:
+            return nil
+        }
+    }
+
     /// 供窗口随页平滑调整高度的目标内容高度
     func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
         switch tab {
         case .general:
-            let hasShortcutBanner = captureShortcut == .ctrlCmdA || captureShortcutStatus == .conflictNeedsAccessibility
-            let hasConflictBanner = !conflictingFinderExtensions.isEmpty
-            return 600 + (hasShortcutBanner ? 44 : 0) + (hasConflictBanner ? 46 : 0)
+            let expanded = !permissionsAllGood || showPermissionDetails
+            let hasConflictBanner = expanded && !conflictingFinderExtensions.isEmpty
+            let collapseRow = permissionsAllGood && showPermissionDetails
+            return 470 + (expanded ? 62 : 0) + (hasConflictBanner ? 30 : 0) + (collapseRow ? 28 : 0)
+        case .capture:
+            let hotkeyBanners = HotkeyAction.allCases.filter { hotkeyStatusNote(for: $0) != nil }.count
+            return 350 + CGFloat(hotkeyBanners * 24)
         case .contextMenu:
             let favRows = min(max(favoriteFolders.count, 1), 5)
             return CGFloat(740 + favRows * 38)
@@ -886,12 +1027,21 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate, N
         guard let win = window else { return }
         let targetContentHeight = viewModel.preferredContentHeight(for: viewModel.selectedTab)
         let targetContentRect = NSRect(x: 0, y: 0, width: windowWidth, height: targetContentHeight)
-        let targetFrameSize = win.frameRect(forContentRect: targetContentRect).size
+        var targetFrameSize = win.frameRect(forContentRect: targetContentRect).size
+        // 小屏笔记本上放不下就别超出屏幕，多出来的内容在页面里滚动
+        let visible = (win.screen ?? NSScreen.main)?.visibleFrame
+        if let visible = visible {
+            targetFrameSize.height = min(targetFrameSize.height, visible.height - 12)
+        }
 
         var frame = win.frame
         let deltaH = targetFrameSize.height - frame.size.height
         frame.origin.y -= deltaH
         frame.size = targetFrameSize
+        if let visible = visible {
+            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
+            if frame.minY < visible.minY { frame.origin.y = visible.minY }
+        }
 
         win.minSize = NSSize(width: windowWidth, height: min(targetFrameSize.height, 420))
         win.maxSize = NSSize(width: windowWidth, height: max(targetFrameSize.height, 700))
@@ -939,6 +1089,8 @@ private struct PreferencesRootView: View {
             switch vm.selectedTab {
             case .general:
                 GeneralSettingsTab(vm: vm)
+            case .capture:
+                CaptureSettingsTab(vm: vm)
             case .contextMenu:
                 ContextMenuSettingsTab(vm: vm)
             case .tools:
@@ -976,58 +1128,89 @@ private struct GeneralSettingsTab: View {
     var body: some View {
         Form {
             Section(L("权限与扩展", "Permissions & Extension")) {
-                HStack(spacing: 8) {
-                    StatusDot(color: vm.finderExtensionEnabled ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("访达右键扩展", "Finder Context Menu Extension"))
-                            .foregroundStyle(.primary)
-                        Text(vm.finderExtensionEnabled
-                             ? L("已启用，在访达右键菜单中可用", "Enabled in Finder right-click menu")
-                             : L("未启用，点击右侧按钮开启", "Disabled; click to enable"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if !vm.finderExtensionEnabled {
-                        Button(L("启用", "Enable")) {
-                            vm.enableFinderExtension()
+                if vm.permissionsAllGood && !vm.showPermissionDetails {
+                    // 都开好了就收成一行，有问题才展开，页面不用一直摆着三行绿灯
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 17))
+                            .foregroundStyle(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("权限都已开启", "All Permissions Granted"))
+                                .foregroundStyle(.primary)
+                            Text(vm.conflictingFinderExtensions.isEmpty
+                                 ? L("访达右键扩展、辅助功能", "Finder extension and Accessibility")
+                                 : L("另有其他访达扩展在运行，右键里看不到闪点时点“详情”", "Other Finder extensions are active. Open Details if SparkDot is missing."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L("详情", "Details")) {
+                            vm.setShowPermissionDetails(true)
                         }
                     }
-                    Button(L("打开系统设置", "Open Settings")) {
-                        vm.delegate?.preferencesOpenExtensionsSettings()
-                    }
-                }
-
-                if !vm.conflictingFinderExtensions.isEmpty {
-                    let names = vm.conflictingFinderExtensions.prefix(3).joined(separator: L("、", ", "))
+                } else {
                     HStack(spacing: 8) {
-                        StatusDot(color: .orange)
-                        Text(L("检测到其他已启用的访达扩展（\(names)），若右键未显示闪点可前往关闭冲突项",
-                               "Other Finder extensions enabled (\(names)). Disable conflicting ones if SparkDot does not appear."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        StatusDot(color: vm.finderExtensionEnabled ? .green : .orange)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("访达右键扩展", "Finder Context Menu Extension"))
+                                .foregroundStyle(.primary)
+                            Text(vm.finderExtensionEnabled
+                                 ? L("已启用，在访达右键菜单中可用", "Enabled in Finder right-click menu")
+                                 : L("未启用，点击右侧按钮开启", "Disabled; click to enable"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         Spacer()
-                        Button(L("去检查", "Review")) {
+                        if !vm.finderExtensionEnabled {
+                            Button(L("启用", "Enable")) {
+                                vm.enableFinderExtension()
+                            }
+                        }
+                        Button(L("打开系统设置", "Open Settings")) {
                             vm.delegate?.preferencesOpenExtensionsSettings()
                         }
-                        .controlSize(.small)
                     }
-                }
 
-                HStack(spacing: 8) {
-                    StatusDot(color: vm.accessibilityEnabled ? .green : .secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("辅助功能（窗口整理）", "Accessibility (Window Arranging)"))
-                            .foregroundStyle(.primary)
-                        Text(vm.accessibilityEnabled
-                             ? L("已授权", "Granted")
-                             : L("未授权，使用窗口分屏前需要开启", "Not granted; required for window arranging"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    if !vm.conflictingFinderExtensions.isEmpty {
+                        let names = vm.conflictingFinderExtensions.prefix(3).joined(separator: L("、", ", "))
+                        HStack(spacing: 8) {
+                            StatusDot(color: .orange)
+                            Text(L("检测到其他已启用的访达扩展（\(names)），若右键未显示闪点可前往关闭冲突项",
+                                   "Other Finder extensions enabled (\(names)). Disable conflicting ones if SparkDot does not appear."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button(L("去检查", "Review")) {
+                                vm.delegate?.preferencesOpenExtensionsSettings()
+                            }
+                            .controlSize(.small)
+                        }
                     }
-                    Spacer()
-                    Button(L("打开系统设置", "Open Settings")) {
-                        vm.openAccessibilitySettings()
+
+                    HStack(spacing: 8) {
+                        StatusDot(color: vm.accessibilityEnabled ? .green : .secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("辅助功能（窗口整理）", "Accessibility (Window Arranging)"))
+                                .foregroundStyle(.primary)
+                            Text(vm.accessibilityEnabled
+                                 ? L("已授权", "Granted")
+                                 : L("未授权，使用窗口分屏前需要开启", "Not granted; required for window arranging"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L("打开系统设置", "Open Settings")) {
+                            vm.openAccessibilitySettings()
+                        }
+                    }
+                    if vm.permissionsAllGood {
+                        HStack {
+                            Spacer()
+                            Button(L("收起", "Collapse")) {
+                                vm.setShowPermissionDetails(false)
+                            }
+                            .controlSize(.small)
+                        }
                     }
                 }
             }
@@ -1048,56 +1231,6 @@ private struct GeneralSettingsTab: View {
                 ))
                 .toggleStyle(.switch)
 
-                Picker(L("智能截图快捷键", "Screenshot Shortcut"), selection: Binding(
-                    get: { vm.captureShortcut },
-                    set: { val in DispatchQueue.main.async { vm.setCaptureShortcut(val) } }
-                )) {
-                    ForEach(CaptureShortcutPreset.allCases, id: \.self) { preset in
-                        Text(preset.displayTitle).tag(preset)
-                    }
-                }
-
-                if vm.captureShortcut == .ctrlCmdA || vm.captureShortcutStatus == .conflictNeedsAccessibility {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(vm.captureShortcutStatus == .conflictNeedsAccessibility ? Color.orange : Color.green)
-                            .frame(width: 7, height: 7)
-                        if vm.captureShortcutStatus == .interceptedViaAccessibility {
-                            Text(L("已通过辅助功能优先响应 ⌃⌘A", "Prioritizing ⌃⌘A via Accessibility"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if vm.captureShortcutStatus == .conflictNeedsAccessibility {
-                            Text(L("\(vm.captureShortcut.shortBadge) 正被其他应用占用，开启辅助功能可直接优先接管，或在对应应用中关闭该快捷键", "\(vm.captureShortcut.shortBadge) is in use by another app. Enable Accessibility to take priority, or disable it there."))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text(L("⌃⌘A 已生效；如与其他应用快捷键冲突，开启辅助功能可自动优先接管", "⌃⌘A is active. Enable Accessibility to automatically take priority if another app uses it."))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if vm.captureShortcutStatus != .interceptedViaAccessibility && !vm.accessibilityEnabled {
-                            Button(L("打开系统设置", "Open System Settings")) {
-                                vm.openAccessibilitySettings()
-                            }
-                            .controlSize(.small)
-                        }
-                    }
-                }
-
-                Toggle(isOn: Binding(
-                    get: { vm.autoCopyOCR },
-                    set: { vm.setAutoCopyOCR($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("识别图片文字后自动复制", "Auto-copy Extracted Text"))
-                            .foregroundStyle(.primary)
-                        Text(L("在本机识别，不上传", "Recognized on this Mac, never uploaded"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(.switch)
             }
 
             Section(L("模板与更新", "Templates & Updates")) {
@@ -1138,6 +1271,47 @@ private struct GeneralSettingsTab: View {
                         vm.delegate?.preferencesShowAbout()
                     }
                 }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Tab · 截图
+
+private struct CaptureSettingsTab: View {
+    @ObservedObject var vm: PreferencesViewModel
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(HotkeyAction.allCases, id: \.self) { action in
+                    HotkeySettingRow(vm: vm, action: action)
+                }
+            } header: {
+                Text(L("快捷键", "Shortcuts"))
+            } footer: {
+                Text(L("点一下按键框，直接按想要的组合就录上了。按 Esc 取消，按删除键关闭这个快捷键。",
+                       "Click a box and press the new combination. Esc cancels, Delete turns the shortcut off."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Picker(L("识别完文字后", "After Recognizing Text"), selection: Binding(
+                    get: { vm.ocrAfterAction },
+                    set: { val in DispatchQueue.main.async { vm.setOCRAfterAction(val) } }
+                )) {
+                    ForEach(OCRAfterAction.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } header: {
+                Text(L("识别图片文字", "Text Recognition"))
+            } footer: {
+                Text(vm.ocrAfterAction.footnote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -1506,6 +1680,49 @@ private struct ToolsSettingsTab: View {
 
 // MARK: Tab 4 · 窗口整理
 
+/// 一行快捷键设置：名称 + 按键框 + 恢复默认，下面按需显示“被占用”之类的状态
+private struct HotkeySettingRow: View {
+    @ObservedObject var vm: PreferencesViewModel
+    let action: HotkeyAction
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text(action.title)
+                    .foregroundStyle(.primary)
+                Spacer()
+                HotkeyRecorderField(combo: vm.hotkeys[action]) { combo in
+                    DispatchQueue.main.async { vm.setHotkey(combo, for: action) }
+                }
+                .frame(width: 132, height: 24)
+                Button(L("恢复默认", "Reset")) {
+                    vm.resetHotkey(action)
+                }
+                .controlSize(.small)
+                .disabled(vm.hotkeys[action] == action.defaultCombo)
+                .help(L("恢复成 \(action.defaultCombo.displayString)", "Reset to \(action.defaultCombo.displayString)"))
+            }
+            if let note = vm.hotkeyStatusNote(for: action) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(note.isWarning ? Color.orange : Color.green)
+                        .frame(width: 7, height: 7)
+                    Text(note.text)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if note.showSettingsButton {
+                        Button(L("打开系统设置", "Open System Settings")) {
+                            vm.openAccessibilitySettings()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private struct WindowsSettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
 
@@ -1558,7 +1775,8 @@ private struct WindowsSettingsTab: View {
                 shortcutRow(L("铺满 / 居中 / 跨屏", "Fill / Center / Next"), "⌃⌥↩︎  ⌃⌥C  ⌃⌥N")
                 shortcutRow(L("三分 / 四分屏", "Thirds / Quarters"), "⌃⌥[  ⌃⌥]  ⌃⌥1~4")
                 shortcutRow(L("双应用分屏 / 智能整理 / 撤销", "Multi / Tile / Undo"), "⌃⌥H  ⌃⌥V  ⌃⌥A  ⌃⌥Z")
-                shortcutRow(L("原位翻译 / 识别图片文字 / 打开设置", "Translate / Extract / Settings"), "⌃⌥T  ⌃⌥O  ⌃⌥,")
+                shortcutRow(L("原位翻译 / 识别图片文字 / 打开设置", "Translate / Extract / Settings"),
+                            "\(vm.hotkeys[.translate]?.displayString ?? "—")  \(vm.hotkeys[.ocr]?.displayString ?? "—")  ⌃⌥,")
             }
         }
         .formStyle(.grouped)

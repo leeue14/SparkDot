@@ -104,8 +104,6 @@ extension AppDelegate {
 
         captureOCRMenuItem.target = self
         captureOCRMenuItem.image = menuSymbol("text.viewfinder")
-        captureOCRMenuItem.keyEquivalent = "o"
-        captureOCRMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(captureOCRMenuItem)
 
         windowRootItem.image = menuSymbol("rectangle.split.2x1")
@@ -195,29 +193,11 @@ extension AppDelegate {
     }
 
     func refreshCaptureTitles() {
+        let prefs = ExternalToolManager.loadPreferences()
         smartCaptureMenuItem.title = L("智能截图", "Smart Screenshot")
-        let preset = ExternalToolManager.loadPreferences().effectiveCaptureShortcut
-        switch preset {
-        case .optionS:
-            smartCaptureMenuItem.keyEquivalent = "s"
-            smartCaptureMenuItem.keyEquivalentModifierMask = [.option]
-        case .ctrlCmdA:
-            smartCaptureMenuItem.keyEquivalent = "a"
-            smartCaptureMenuItem.keyEquivalentModifierMask = [.control, .command]
-        case .ctrlOptionS:
-            smartCaptureMenuItem.keyEquivalent = "s"
-            smartCaptureMenuItem.keyEquivalentModifierMask = [.control, .option]
-        case .shiftCmd2:
-            smartCaptureMenuItem.keyEquivalent = "2"
-            smartCaptureMenuItem.keyEquivalentModifierMask = [.shift, .command]
-        case .disabled:
-            smartCaptureMenuItem.keyEquivalent = ""
-            smartCaptureMenuItem.keyEquivalentModifierMask = []
-        }
-
+        applyMenuKey(prefs.effectiveHotkey(.capture), to: smartCaptureMenuItem)
         captureOCRMenuItem.title = L("识别图片文字", "Extract Text from Image")
-        captureOCRMenuItem.keyEquivalent = "o"
-        captureOCRMenuItem.keyEquivalentModifierMask = [.control, .option]
+        applyMenuKey(prefs.effectiveHotkey(.ocr), to: captureOCRMenuItem)
 
         if AIRenameUndoManager.shared.hasUndoableBatch {
             let cnt = AIRenameUndoManager.shared.lastBatchCount
@@ -308,6 +288,17 @@ extension AppDelegate {
                 }
             )
         )
+    }
+
+    /// 菜单项右侧显示用户当前设的快捷键（只是显示，真正响应的是全局热键）
+    private func applyMenuKey(_ combo: HotkeyCombo?, to item: NSMenuItem) {
+        guard let combo = combo, !combo.menuKeyEquivalent.isEmpty else {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
+            return
+        }
+        item.keyEquivalent = combo.menuKeyEquivalent
+        item.keyEquivalentModifierMask = combo.cocoaModifiers
     }
 
     @objc func captureToClipboardAction() {
