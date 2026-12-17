@@ -8,15 +8,18 @@ const i18n = {
     "page.title": "闪点 · SparkDot — 免费纯原生 macOS 访达右键、50ms 冻结截图 OCR、原位翻译与窗口分屏工具",
     "brand.name": "闪点 · SparkDot",
     "nav.stage": "在线体验",
+    "nav.promo": "宣传片",
     "nav.features": "核心能力",
     "nav.principles": "安全原则",
     "nav.shortcuts": "快捷键",
+    "nav.changelog": "更新日志",
     "nav.faq": "常见问题",
     "nav.download": "免费下载",
-    "hero.badge": "v1.3.8 · 常用文件夹 · 干净 ZIP · 120Hz 放大镜取色 · 纯原生 Swift",
+    "hero.badge": "v1.3.9 · 快捷键可以自己录了",
     "hero.title": "让 macOS 顺手到<br />像系统本来就这样",
-    "hero.lead": "把访达右键增强、<strong>50ms 冻结截图与像素取色</strong>、免 Key 原位覆译与多窗防重叠分屏，浓缩进一个 <strong>~3 MB 零依赖原生伴侣</strong>。",
-    "hero.download": "免费下载 v1.3.8",
+    "hero.lead": "访达右键、截图、提字、翻译和分屏，装在一个 <strong>约 3 MB 的原生小工具</strong>里。",
+    "hero.download": "免费下载 v1.3.9",
+    "hero.watchPromo": "看 38 秒宣传片",
     "hero.copy": "复制",
     "hero.copied": "✓ 已复制",
     "hero.meta": "<span>macOS 13.0+</span><span>Apple Silicon &amp; Intel</span><span>零广告 · 零遥测</span><span>源码公开免费用</span>",
@@ -25,6 +28,7 @@ const i18n = {
     "sim.tabFinder": "访达右键",
     "sim.tabWindow": "智能分屏",
     "sim.asideTitle": "像网页本来就是中文一样自然",
+    "sim.asideKicker": "原位翻译 · ⌃⌥T",
     "sim.asideDesc": "自动采样原图底色与字号排版，直接在原位置替换文字；免 API Key 开箱即用，macOS 26+ 支持静默离线翻译。",
     "sim.asideB1": "自动背景取色融合，告别黑底贴纸",
     "sim.asideB2": "空格键随时对照原文 / 译文",
@@ -50,15 +54,23 @@ const i18n = {
     "sim.lay3": "3 窗防重叠",
     "sim.lay2": "左右分屏",
     "sim.layReset": "还原",
-    "feat.eyebrow": "Core Capabilities",
+    "promo.eyebrow": "宣传片 · 38 秒",
+    "promo.title": "38 秒看懂闪点能替你省多少事",
+    "promo.sub": "访达右键、原位覆译、截图报错问 AI，一条短片看全真实使用节奏。",
+    "promo.badge": "00:38 · 1080p HD · 有声演示",
+    "feat.eyebrow": "功能",
     "feat.title": "每一项细节，都按系统级原生打磨",
-    "feat.sub": "摒弃臃肿的跨平台套壳与多工具割裂，全套高频桌面效率直接融入 macOS 原生体验。",
+    "feat.sub": "没有跨平台外壳，界面和手感都跟 macOS 一致。",
     "f1.title": "访达右键全套补强",
-    "f1.desc": "新建嵌套文件与 Word/Excel/PPT、剪贴板一键存文件、复制路径、显隐点文件，真实图标快开 Ghostty / Cursor / Antigravity。",
+    "f1.desc": "常用文件夹一键直达与移动、打包干净 ZIP（剔除 .DS_Store）、新建嵌套文件与 Office 文档、离线识字扫二维码，真实图标快开终端与 IDE。",
     "f2.title": "~50ms 瞬时冻结截图 · 标注与离线提字",
-    "f2.desc": "预热 ScreenCaptureKit 毫秒级冻结双屏，支持原生中文输入法文字标注、①②③ 步骤序号、6 色浮条、粗粒马赛克、原地钉图与零落盘内存直传 Vision OCR。",
+    "f2.desc": "按下快捷键约 50 毫秒就冻结屏幕，几块屏一起截。可以打中文标注、加 ①②③ 序号、打马赛克、钉在桌面，也能离线认出图里的文字。",
+    "f1.kicker": "访达右键",
+    "f2.kicker": "截图 · ⌃⌘A",
     "f3.title": "文件夹 Top 12 占用 &amp; 哈希校验",
-    "f3.desc": "告别访达列表的 “--”：异步统计文件夹真实大小并绘制 Top 12 占比条，单文件直出图片分辨率与流式 SHA-256 / MD5。",
+    "f3.desc": "访达里文件夹大小只显示“--”，闪点会算出真实大小，画出最占空间的 12 项。单个文件能直接看图片分辨率和 SHA-256 / MD5。",
+    "f3.kicker": "大小与校验",
+    "f6.kicker": "AI 与分屏",
     "f6.title": "可选双模式 AI 引擎 · 智能防重叠分屏",
     "f6.desc": "AI 默认关闭不打扰；开启后可复用本机已登录的 agy / claude / codex CLI（免配 Key）或自带任意兼容 API，解锁截图深度解释、文档速览与批量智能重命名。",
     "mock.capStep1": "自动吸附窗口边界，拖拽即选",
@@ -66,13 +78,13 @@ const i18n = {
     "mock.capNote": "此处直接定位到根因 → 按 ⌘C 复制",
     "mock.capTools": "矩形 · 箭头 · 文字 · ① 序号 · 马赛克 · 钉图 · 提字 · 覆译",
     "mock.fm1": "复制完整路径",
-    "mock.fm2": "新建文件 (Markdown / Office / JSON)",
-    "mock.fm3": "在此处打开 (Ghostty / Cursor)",
-    "mock.fm4": "识别图片文字 (离线 Apple Vision)",
-    "mock.fm5": "切换显示 / 隐藏点文件 (.env / .git)",
+    "mock.fm2": "常用文件夹 (直达 / 移动 / 复制)",
+    "mock.fm3": "新建文件 (Markdown / Office / JSON)",
+    "mock.fm4": "在此处打开 (Ghostty / Cursor)",
+    "mock.fm5": "打包干净 ZIP / 离线识字扫二维码",
     "mock.ai1": "直接复用本机 agy / claude / codex 登录态，截图报错一键定位根因并支持多轮追问。",
     "mock.ai2": "自动探测应用最小宽高约束，2~4 窗平铺永不截断重叠，⌃⌥Z 一键瞬间还原。",
-    "cmp.kicker": "ONE NATIVE APP · ZERO BLOAT",
+    "cmp.kicker": "一个就够",
     "cmp.title": "一个 ~3 MB 原生伴侣，替掉菜单栏四五个常驻工具",
     "cmp.desc": "待机近零 CPU、无后台广告与弹窗订阅，随时一条 <code>brew uninstall --zap</code> 干干净净退场。",
     "cmp.t1": "访达右键工具",
@@ -84,11 +96,12 @@ const i18n = {
     "m.sizeLabel": "通用二进制体积",
     "m.speedLabel": "截图唤起耗时",
     "m.depLabel": "第三方依赖与遥测",
-    "m.testLabel": "单测全量护航",
+    "m.freeValue": "免费",
+    "m.freeLabel": "不用订阅",
     "m.downloadsLabel": "累计下载",
-    "prin.eyebrow": "Privacy First",
-    "prin.title": "本地优先、零遥测，密钥永远留在本地硬盘",
-    "prin.sub": "所有核心能力完全离线运行；即便给 AI 打包代码或启用可选 AI 引擎，也有硬性安全边界护航。",
+    "prin.eyebrow": "隐私",
+    "prin.title": "文字和密钥都留在你的 Mac 上",
+    "prin.sub": "核心功能都在本机离线运行。给 AI 打包代码时，密钥和私钥文件会被自动挡在外面。",
     "code.comment": "// 合并选中目录并复制给 AI（自动过滤二进制与密钥）",
     "code.b1": "- .env.local                  [自动拦截敏感密钥]",
     "code.b2": "- secrets/service_key.pem     [自动拦截私钥文件]",
@@ -101,9 +114,9 @@ const i18n = {
     "p3.desc": "窗口整理快捷键默认关闭，不与 Raycast / Rectangle 冲突；AI 引擎默认关闭，需要时才开启。",
     "p4.title": "纯原生、随时可退",
     "p4.desc": "不改系统底层文件，不装内核扩展；一条 brew uninstall --zap 即可彻底干净卸载。",
-    "key.eyebrow": "Keyboard Shortcuts",
-    "key.title": "记住三个键，日常提效翻倍",
-    "key.sub": "截图与原位翻译默认即开即用（无需辅助功能权限）；也支持一键切换 ⌃⌘A 优先接管截图。",
+    "key.eyebrow": "快捷键",
+    "key.title": "三个快捷键，都能换成你顺手的",
+    "key.sub": "截图、提字和翻译装好就能用，不需要辅助功能权限。在设置的“截图”页可以录成任意组合。",
     "key.col1": "场景",
     "key.col2": "快捷键",
     "key.col3": "说明",
@@ -115,12 +128,28 @@ const i18n = {
     "k2.cat": "原位划区翻译",
     "k2.desc": "拖选英文区域，松手瞬间按原底色把中文无缝盖回网页原位",
     "k3.cat": "截图直接提字",
-    "k3.desc": "框选直接内存直传 Apple Vision 离线识别文字并弹出编辑窗",
+    "k3.desc": "框选松手离线识别并直接复制，也可在设置里改成弹出编辑窗",
     "k4.cat": "多应用智能整理",
     "k4.desc": "双窗左右 / 双窗上下 / 2~4 窗防重叠智能平铺 / 一键撤销",
     "k5.cat": "单窗口经典分屏",
     "k5.desc": "半屏 / 铺满当前屏 / 舒适居中 / 2:1 分屏 / 移至下屏",
-    "faq.eyebrow": "FAQ",
+    "chg.eyebrow": "更新日志",
+    "chg.title": "持续打磨，响应真实反馈",
+    "chg.sub": "近期三个版本的重点更新，每一项都来自真实使用场景与社区建议。",
+    "chg.latest": "最新",
+    "chg.v139Title": "截图快捷键可以自己录，提字可以直接复制",
+    "chg.v139L1": "回应社区 Issue #2，截图、识别图片文字、原位翻译三个快捷键都能在设置里自己录，被其他软件占用时会提示。",
+    "chg.v139L2": "提字默认快捷键改为更顺手的 ⌃⌘S，识别后默认直接复制不弹窗，框选松手文字就进剪贴板（也可在设置里切回弹窗）。",
+    "chg.v139L3": "设置窗口按用途分出“截图”页，“通用”页缩短一半，权限都正常时只占一行。",
+    "chg.v138Title": "常用文件夹、干净 ZIP、离线扫二维码与防限流更新",
+    "chg.v138L1": "回应社区 Issue #1，访达右键与顶栏新增「常用文件夹」直达、收藏与快速移动/复制，失效目录三处同步置灰。",
+    "chg.v138L2": "选中文件「更多」新增剪切粘贴移动与「打包干净 ZIP」（自动剔除 .DS_Store 与 __MACOSX），一级菜单保持 7 项清爽结构。",
+    "chg.v138L3": "截图与右键识字新增离线二维码识别与链接直达；应用内更新新增三层免 GitHub API 限流兜底。",
+    "chg.v137Title": "截图 120Hz 像素放大镜取色与官网焕新",
+    "chg.v137L1": "截图内置独立局部渲染 6× 近邻像素放大镜，双屏顺滑跟手，按 Shift 切换 HEX/RGB，按 ⌘C 一键复制色值。",
+    "chg.v137L2": "官网全面重构为浅色与暗色双主题纯矢量页面，首屏加入可交互像素取色与原位覆译体验舞台。",
+    "chg.allReleases": "查看全部历史版本",
+    "faq.eyebrow": "常见问题",
     "faq.title": "上手前你可能想确认的事",
     "q1.q": "SparkDot 是免费的吗？协议是什么？",
     "q1.a": "是的，采用 PolyForm Shield 1.0.0 源码公开协议：个人和公司都可以完全免费使用，零广告、零会员订阅、零联网激活，只是不得用来开发竞品。你既可以用 Homebrew / Releases 安装，也可以拉取源码自行审阅和本地编译。",
@@ -131,10 +160,10 @@ const i18n = {
     "q4.q": "原位覆译需要配置 API Key 吗？",
     "q4.a": "不需要！原位覆译和快捷翻译都是免 Key、免模型开箱即用的（macOS 26+ 若已装系统离线翻译包还会静默走本地毫秒级离线翻译）。只有你想使用「AI 深度解释 / 文档速览 / 批量智能重命名」时才按需配置自己的 API Key 或本机 CLI。",
     "q5.q": "我已经装了 Raycast 或 Rectangle，快捷键会冲突吗？",
-    "q5.a": "不会。窗口整理的全局快捷键默认是关闭的，你可以只用它的访达右键与 ⌥S / ⌃⌥T 截图覆译功能，或者在偏好设置中按需开启窗口快捷键。",
+    "q5.a": "不会。窗口整理的全局快捷键默认是关闭的，你可以只用它的访达右键与 ⌃⌘A / ⌃⌘S / ⌃⌥T 截图提字覆译功能，或者在偏好设置中按需开启窗口快捷键。",
     "cta.title": "让你的 Mac 顺手一倍，现在只需 10 秒",
     "cta.sub": "仅 ~3 MB 的纯原生 Swift 效率伴侣，零广告零遥测，一行 Homebrew 安装即自动启动。",
-    "cta.download": "立即下载 v1.3.8",
+    "cta.download": "立即下载 v1.3.9",
     "cta.copyBrew": "复制 Homebrew 命令",
     "cta.copiedBrew": "✓ 已复制 Homebrew 命令",
     "footer.desc": "作者：程序员Lee（10 年在职程序员，专注实用 AI 与 macOS 效率工具 · 抖音号 65996391706）。",
@@ -152,15 +181,18 @@ const i18n = {
     "page.title": "SparkDot — Free Native macOS Finder Right-Click, 50ms Freeze Capture OCR, In-Place Translate & Window Tiling",
     "brand.name": "SparkDot",
     "nav.stage": "Live Demo",
+    "nav.promo": "Film",
     "nav.features": "Capabilities",
     "nav.principles": "Privacy",
     "nav.shortcuts": "Shortcuts",
+    "nav.changelog": "Changelog",
     "nav.faq": "FAQ",
     "nav.download": "Download",
-    "hero.badge": "v1.3.8 · Favorite Folders · Clean ZIP · 120Hz Loupe · Native Swift",
+    "hero.badge": "v1.3.9 · Record your own shortcuts",
     "hero.title": "macOS Utilities That Feel<br />Built Into the System",
-    "hero.lead": "Finder right-click tools, <strong>50ms freeze capture &amp; pixel picker</strong>, zero-key in-place translation, and smart window tiling—all inside a <strong>~3 MB zero-dependency native app</strong>.",
-    "hero.download": "Download v1.3.8",
+    "hero.lead": "Finder right-click tools, screenshots, OCR, translation and window tiling in one <strong>3 MB native app</strong>.",
+    "hero.download": "Download v1.3.9",
+    "hero.watchPromo": "Watch 38s Film",
     "hero.copy": "Copy",
     "hero.copied": "✓ Copied",
     "hero.meta": "<span>macOS 13.0+</span><span>Apple Silicon &amp; Intel</span><span>Zero Ads · Zero Telemetry</span><span>Source-Available &amp; Free</span>",
@@ -169,6 +201,7 @@ const i18n = {
     "sim.tabFinder": "Finder Menu",
     "sim.tabWindow": "Window Tiling",
     "sim.asideTitle": "Seamless as native page text",
+    "sim.asideKicker": "In-place translate · ⌃⌥T",
     "sim.asideDesc": "Samples the local background color and typography to replace text right in place. Zero API keys required, with silent offline translation on macOS 26+.",
     "sim.asideB1": "Background-matched overlay, no dark sticky bars",
     "sim.asideB2": "Press Space anytime to compare original vs translated",
@@ -194,15 +227,23 @@ const i18n = {
     "sim.lay3": "3-Win Anti-Overlap",
     "sim.lay2": "Left / Right",
     "sim.layReset": "Reset",
-    "feat.eyebrow": "Core Capabilities",
+    "promo.eyebrow": "Film · 38 s",
+    "promo.title": "See SparkDot in action in 38 seconds",
+    "promo.sub": "Finder right-click, in-place overlay translation, and instant screenshot AI—watch the real workflow end to end.",
+    "promo.badge": "00:38 · 1080p HD · With Audio",
+    "feat.eyebrow": "Features",
     "feat.title": "Crafted down to every native macOS detail",
-    "feat.sub": "No Electron bloat or scattered menu bar apps—every high-frequency workflow feels built right into macOS.",
+    "feat.sub": "No cross-platform wrapper. It looks and feels like part of macOS.",
     "f1.title": "Finder Right-Click Essentials",
-    "f1.desc": "Create nested files & Office docs, save clipboard directly as files, copy paths, toggle dotfiles, and open Ghostty / Cursor / Antigravity with real app icons.",
+    "f1.desc": "Favorite Folders for instant jump/move/copy, Clean ZIP (strips .DS_Store), nested & Office file creation, offline OCR & QR recognition, and real-icon dev app launchers.",
     "f2.title": "~50ms Freeze Capture · Annotations &amp; OCR",
-    "f2.desc": "Pre-warmed ScreenCaptureKit instant multi-display freeze with inline IME text, ①②③ step badges, 6-color palette, mosaic redaction, desktop pin, and in-memory Vision OCR.",
+    "f2.desc": "Freezes every display in about 50 ms. Type notes in any input method, add numbered steps or mosaic, pin shots to the desktop, or pull text out offline.",
+    "f1.kicker": "Finder right-click",
+    "f2.kicker": "Capture · ⌃⌘A",
     "f3.title": "Folder Top 12 Space &amp; Checksums",
-    "f3.desc": "Replace Finder's '--' placeholders with async folder totals, Top 12 space bars, image dimensions, and streaming SHA-256 / MD5 checksums.",
+    "f3.desc": "Finder shows “--” for folder sizes. SparkDot works out the real total and charts the 12 biggest items. Single files show image size and SHA-256 / MD5.",
+    "f3.kicker": "Size & checksums",
+    "f6.kicker": "AI & tiling",
     "f6.title": "Optional Dual-Mode AI · Smart Tiling",
     "f6.desc": "Off by default. Reuse local logged-in agy / claude / codex CLIs (zero API key) or BYOK for screenshot explanations, doc summaries, and batch smart rename.",
     "mock.capStep1": "Auto-snaps window bounds on drag",
@@ -210,13 +251,13 @@ const i18n = {
     "mock.capNote": "Root cause pinned here → press ⌘C to copy",
     "mock.capTools": "Rect · Arrow · Text · ① Step · Mosaic · Pin · OCR · Translate",
     "mock.fm1": "Copy Full Path",
-    "mock.fm2": "New File (Markdown / Office / JSON)",
-    "mock.fm3": "Open Here (Ghostty / Cursor)",
-    "mock.fm4": "Extract Image Text (Offline Vision)",
-    "mock.fm5": "Toggle Hidden Dotfiles (.env / .git)",
+    "mock.fm2": "Favorite Folders (Jump / Move / Copy)",
+    "mock.fm3": "New File (Markdown / Office / JSON)",
+    "mock.fm4": "Open Here (Ghostty / Cursor)",
+    "mock.fm5": "Clean ZIP / Offline OCR & QR",
     "mock.ai1": "Reuse local agy / claude / codex sessions directly to explain error screenshots with multi-turn chat.",
     "mock.ai2": "Detects minimum window dimensions to tile 2–4 apps cleanly without overlap; undo with ⌃⌥Z.",
-    "cmp.kicker": "ONE NATIVE APP · ZERO BLOAT",
+    "cmp.kicker": "One app is enough",
     "cmp.title": "One ~3 MB native companion replaces 4–5 menu bar apps",
     "cmp.desc": "Near-zero idle CPU, no ads or subscriptions, cleanly removable anytime via <code>brew uninstall --zap</code>.",
     "cmp.t1": "Finder Right-Click Add-on",
@@ -228,11 +269,12 @@ const i18n = {
     "m.sizeLabel": "Universal Binary",
     "m.speedLabel": "Capture Launch",
     "m.depLabel": "Deps &amp; Telemetry",
-    "m.testLabel": "Unit Tests Passing",
+    "m.freeValue": "Free",
+    "m.freeLabel": "No subscription",
     "m.downloadsLabel": "Total Downloads",
-    "prin.eyebrow": "Privacy First",
-    "prin.title": "Local-first, zero telemetry, secrets stay on your disk",
-    "prin.sub": "Core utilities work 100% offline. Even when packing code for AI, strict guardrails keep credentials safe.",
+    "prin.eyebrow": "Privacy",
+    "prin.title": "Your text and keys stay on your Mac",
+    "prin.sub": "Core features run offline. When you pack code for AI, secrets and private key files are left out automatically.",
     "code.comment": "// Pack selected folder for AI (auto-filters binaries & secrets)",
     "code.b1": "- .env.local                  [Blocked secret file]",
     "code.b2": "- secrets/service_key.pem     [Blocked private key]",
@@ -245,9 +287,9 @@ const i18n = {
     "p3.desc": "Window hotkeys are opt-in by default so Raycast and Rectangle users never hit conflicts; AI stays off until enabled.",
     "p4.title": "Clean &amp; Reversible",
     "p4.desc": "No system file hacks, no kernel extensions. Uninstall cleanly anytime with a single brew uninstall --zap.",
-    "key.eyebrow": "Keyboard Shortcuts",
-    "key.title": "Three shortcuts to supercharge your day",
-    "key.sub": "Capture and in-place translation work out of the box; optional ⌃⌘A takeover available in Preferences.",
+    "key.eyebrow": "Shortcuts",
+    "key.title": "Three shortcuts, all yours to change",
+    "key.sub": "Capture, OCR and translate work right after install with no Accessibility permission. Record any combo you like in the Screenshot tab of Settings.",
     "key.col1": "Category",
     "key.col2": "Shortcut",
     "key.col3": "Description",
@@ -259,11 +301,27 @@ const i18n = {
     "k2.cat": "In-Place Translate",
     "k2.desc": "Drag over foreign text and release—translated text blends right back on screen",
     "k3.cat": "Direct Capture OCR",
-    "k3.desc": "Select area for zero-disk in-memory offline Apple Vision OCR & editor panel",
+    "k3.desc": "Select an area to read and copy text offline on release, or switch to an editor popup in Settings",
     "k4.cat": "Multi-App Tiling",
     "k4.desc": "2-App Left/Right · Top/Bottom · Smart 2–4 Window Tile · Undo",
     "k5.cat": "Single Window Halves",
     "k5.desc": "Halves · Maximize · Center · 2/3 & 1/3 · Next Display",
+    "chg.eyebrow": "What's New",
+    "chg.title": "Shipped fast from real user feedback",
+    "chg.sub": "Highlights from the latest three releases, shaped directly by everyday workflows and community issues.",
+    "chg.latest": "Latest",
+    "chg.v139Title": "Record your own capture shortcuts, copy OCR text without a popup",
+    "chg.v139L1": "From community Issue #2. The capture, OCR and in-place translate shortcuts can now be recorded in Settings, with a warning if another app already uses them.",
+    "chg.v139L2": "Default OCR shortcut is now ⌃⌘S with Copy Only enabled by default—release the mouse and the text is on your clipboard (switch back to the editor popup anytime in Settings).",
+    "chg.v139L3": "Settings has a new Screenshot tab. General is half as tall, and permissions take one line when all are granted.",
+    "chg.v138Title": "Favorite Folders, Clean ZIP, Offline QR & Rate-Limit-Proof Updater",
+    "chg.v138L1": "Added Favorite Folders (from Issue #1) across Finder right-click, menu bar, and Settings for instant jump/move/copy with missing-folder indicators.",
+    "chg.v138L2": "Added Cut & Move Here and Clean ZIP (strips .DS_Store & __MACOSX) under the selected-file More menu while keeping the top menu to 7 clean items.",
+    "chg.v138L3": "Added offline Apple Vision QR recognition with one-click link opening, plus a 3-tier fallback updater immune to GitHub API 403 rate limits.",
+    "chg.v137Title": "120Hz Pixel Loupe Color Picker & Redesigned Website",
+    "chg.v137L1": "Built a dedicated 6× nearest-neighbor pixel magnifier into capture with dual-display tracking, Shift HEX/RGB toggle, and ⌘C copy.",
+    "chg.v137L2": "Rebuilt the official site with crisp light/dark themes and an interactive stage for overlay translation and HiDPI color picking.",
+    "chg.allReleases": "View All Releases",
     "faq.eyebrow": "FAQ",
     "faq.title": "Frequently asked questions",
     "q1.q": "Is SparkDot free? What license does it use?",
@@ -278,7 +336,7 @@ const i18n = {
     "q5.a": "Not at all. Global window hotkeys are disabled by default so SparkDot coexists peacefully with your existing window manager.",
     "cta.title": "Make your Mac twice as effortless in 10 seconds",
     "cta.sub": "~3 MB native Swift productivity companion. Zero ads, zero telemetry, installs and launches in one Homebrew command.",
-    "cta.download": "Download v1.3.8",
+    "cta.download": "Download v1.3.9",
     "cta.copyBrew": "Copy Homebrew Command",
     "cta.copiedBrew": "✓ Homebrew Command Copied",
     "footer.desc": "Created by Coder Lee (10-year software engineer sharing practical AI & macOS tools · Douyin ID 65996391706).",
@@ -303,7 +361,23 @@ let currentLang = (() => {
   return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
 })();
 
-let currentTheme = localStorage.getItem("sparkdot_theme_v2") || "light";
+const systemDarkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function readSavedTheme() {
+  try {
+    const t = localStorage.getItem("sparkdot_theme_v3");
+    return t === "light" || t === "dark" ? t : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function systemTheme() {
+  return systemDarkQuery && systemDarkQuery.matches ? "dark" : "light";
+}
+
+// 没手动选过就跟随系统；手动切换后才记住选择
+let currentTheme = readSavedTheme() || systemTheme();
 let currentCli = "brew";
 let simTranslated = false;
 let simShowOrig = false;
@@ -345,10 +419,12 @@ function showSimToast(text) {
   }, 1150);
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, remember = false) {
   currentTheme = theme;
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("sparkdot_theme_v2", theme);
+  if (remember) {
+    try { localStorage.setItem("sparkdot_theme_v3", theme); } catch (e) {}
+  }
   const iconEl = document.getElementById("themeIcon");
   if (iconEl) {
     iconEl.innerHTML = theme === "dark" ? ICON_SUN : ICON_MOON;
@@ -428,8 +504,19 @@ async function copyText(text) {
 
 // Theme & Language toggles
 document.getElementById("themeToggle").addEventListener("click", () => {
-  applyTheme(currentTheme === "dark" ? "light" : "dark");
+  applyTheme(currentTheme === "dark" ? "light" : "dark", true);
 });
+
+if (systemDarkQuery) {
+  const onSystemThemeChange = () => {
+    if (!readSavedTheme()) applyTheme(systemTheme());
+  };
+  if (systemDarkQuery.addEventListener) {
+    systemDarkQuery.addEventListener("change", onSystemThemeChange);
+  } else if (systemDarkQuery.addListener) {
+    systemDarkQuery.addListener(onSystemThemeChange);
+  }
+}
 
 document.getElementById("langToggle").addEventListener("click", () => {
   applyLang(currentLang === "zh" ? "en" : "zh");
@@ -833,6 +920,45 @@ document.querySelectorAll("[data-layout]").forEach((btn) => {
     btn.classList.remove("ghost");
   });
 });
+
+// Promo Film Lazy-Load Player
+(function initPromoPlayer() {
+  const shell = document.getElementById("promoShell");
+  const video = document.getElementById("promoVideo");
+  const overlay = document.getElementById("promoPosterOverlay");
+  const heroWatchBtn = document.getElementById("heroWatchPromoBtn");
+  if (!shell || !video || !overlay) return;
+
+  function startPlayback() {
+    if (!video.getAttribute("src") && video.dataset.src) {
+      video.setAttribute("src", video.dataset.src);
+      video.load();
+    }
+    shell.classList.add("playing");
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        // 若浏览器拦截自动播放，保留原生控件供用户直接点击播放
+      });
+    }
+  }
+
+  overlay.addEventListener("click", startPlayback);
+
+  video.addEventListener("ended", () => {
+    shell.classList.remove("playing");
+  });
+
+  if (heroWatchBtn) {
+    heroWatchBtn.addEventListener("click", () => {
+      const section = document.getElementById("promo");
+      if (section) {
+        section.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      setTimeout(startPlayback, 360);
+    });
+  }
+})();
 
 // FAQ Accordion
 document.querySelectorAll(".faq-q").forEach((btn) => {
