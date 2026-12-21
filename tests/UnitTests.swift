@@ -652,11 +652,25 @@ struct TestRunner {
         expect(FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 个文件" || FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0) == "3 files", "zero folder count omitted")
         expect(!FileInspectorWindowController.formatCountSummary(files: 3, dirs: 0).contains("0"), "summary contains no 0 item")
 
-        // 26. Office / iWork 空白模板配置与开关默认值测试
+        // 26. Office / iWork 空白模板配置、新旧 Bundle ID 兼容与开关默认值测试
         expect(OfficeTemplateKind.officeCases == [.docx, .xlsx, .pptx], "office template cases are docx, xlsx, pptx")
         expect(OfficeTemplateKind.iWorkCases == [.pages, .numbers, .key], "iWork template cases are pages, numbers, key")
         expect(UserPreferences.empty.effectiveShowIWorkTemplates == false, "iWork templates default to off")
         expect(OfficeTemplateKind.docx.templateFileName == "Blank.docx" && OfficeTemplateKind.pptx.templateFileName == "Blank.pptx", "template filenames match")
+        expect(OfficeTemplateKind.numbers.iWorkBundleIDs == ["com.apple.Numbers", "com.apple.iWork.Numbers"], "Numbers checks new Creator Studio ID then legacy ID")
+        expect(OfficeTemplateKind.pages.iWorkBundleIDs == ["com.apple.Pages", "com.apple.iWork.Pages"], "Pages checks new then legacy ID")
+        expect(OfficeTemplateKind.key.iWorkBundleIDs == ["com.apple.Keynote", "com.apple.iWork.Keynote"], "Keynote checks new then legacy ID")
+        expect(OfficeTemplateKind.docx.iWorkBundleIDs.isEmpty, "Office templates have no iWork bundle IDs")
+        let newIWork = OfficeTemplateKind.numbers.resolveInstalledIWorkApp { bid in
+            bid == "com.apple.Numbers" ? URL(fileURLWithPath: "/Applications/Numbers Creator Studio.app") : nil
+        }
+        expect(newIWork?.bundleID == "com.apple.Numbers", "Creator Studio v16 Numbers resolved")
+        let legacyIWork = OfficeTemplateKind.pages.resolveInstalledIWorkApp { bid in
+            bid == "com.apple.iWork.Pages" ? URL(fileURLWithPath: "/Applications/Pages.app") : nil
+        }
+        expect(legacyIWork?.bundleID == "com.apple.iWork.Pages", "Legacy iWork Pages fallback resolved")
+        let missingIWork = OfficeTemplateKind.key.resolveInstalledIWorkApp { _ in nil }
+        expect(missingIWork == nil, "Uninstalled Keynote resolves to nil")
 
         // 27. 常用文件夹（Favorite Folders）数据管理、排序、去重与安全移动/复制测试
         expect(MenuVisibility.allEnabled.showFavoriteFolders == true, "showFavoriteFolders defaults to true")

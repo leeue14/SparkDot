@@ -1438,7 +1438,7 @@ private struct ContextMenuSettingsTab: View {
             Section(L("新建文件模板", "New File Templates")) {
                 menuToggle(
                     title: L("显示 Pages / Numbers / Keynote", "Show Pages / Numbers / Keynote"),
-                    subtitle: L("默认只显示 Word、Excel、PPT；开启后一并显示苹果三件套", "Only Word, Excel, PPT are shown by default"),
+                    subtitle: L("默认只显示 Word、Excel、PPT；开启后自动显示本机已安装的苹果三件套", "Only Word, Excel, PPT are shown by default; hides uninstalled iWork apps"),
                     isOn: Binding(
                         get: { vm.showIWorkTemplates },
                         set: { vm.setShowIWorkTemplates($0) }

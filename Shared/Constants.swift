@@ -351,13 +351,30 @@ enum OfficeTemplateKind: String, CaseIterable {
         }
     }
 
-    var iWorkBundleID: String? {
+    /// 兼容新版 iWork v16（Creator Studio：`com.apple.*`）与传统版（`com.apple.iWork.*`）
+    var iWorkBundleIDs: [String] {
         switch self {
-        case .pages:   return "com.apple.iWork.Pages"
-        case .numbers: return "com.apple.iWork.Numbers"
-        case .key:     return "com.apple.iWork.Keynote"
-        case .docx, .xlsx, .pptx: return nil
+        case .pages:   return ["com.apple.Pages", "com.apple.iWork.Pages"]
+        case .numbers: return ["com.apple.Numbers", "com.apple.iWork.Numbers"]
+        case .key:     return ["com.apple.Keynote", "com.apple.iWork.Keynote"]
+        case .docx, .xlsx, .pptx: return []
         }
+    }
+
+    var iWorkBundleID: String? {
+        iWorkBundleIDs.first
+    }
+
+    /// 依次检查新旧 Bundle ID，返回本机实际命中的首个 Bundle ID 及应用路径
+    func resolveInstalledIWorkApp(
+        lookup: (String) -> URL?
+    ) -> (bundleID: String, appURL: URL)? {
+        for bid in iWorkBundleIDs {
+            if let url = lookup(bid) {
+                return (bid, url)
+            }
+        }
+        return nil
     }
 }
 

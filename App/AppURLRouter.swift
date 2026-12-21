@@ -553,7 +553,7 @@ extension AppDelegate {
         }
 
         // 2. iWork（Pages / Numbers / Keynote）在未内置二进制模板时，直接调用本机官方 App 生成 100% 原生空白文档并缓存复用
-        guard kind.isIWork, let appName = kind.iWorkAppName, let bundleID = kind.iWorkBundleID else {
+        guard kind.isIWork, let appName = kind.iWorkAppName, !kind.iWorkBundleIDs.isEmpty else {
             showErrorAlert(
                 title: L("缺少模板文件", "Missing Template"),
                 detail: L("未找到内置模板 \(kind.templateFileName)，请重新安装闪点。", "Bundled template \(kind.templateFileName) is missing.")
@@ -561,12 +561,27 @@ extension AppDelegate {
             return
         }
 
-        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil else {
-            showErrorAlert(
-                title: L("未安装 \(appName)", "\(appName) Not Installed"),
-                detail: L("请先从 App Store 免费安装 \(appName)，再使用「新建\(kind.title)」。你也可以直接使用 Word / Excel / PPT。",
-                          "Install \(appName) from the App Store first, or create Word / Excel / PowerPoint documents instead.")
-            )
+        guard let resolved = kind.resolveInstalledIWorkApp(lookup: {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        }) else {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                let alert = NSAlert()
+                alert.alertStyle = .informational
+                alert.messageText = L("未安装 \(appName)", "\(appName) Not Installed")
+                alert.informativeText = L(
+                    "请先从 App Store 免费安装 \(appName)，再使用「新建\(kind.title)」。你也可以直接使用 Word / Excel / PPT。",
+                    "Install \(appName) from the App Store first, or create Word / Excel / PowerPoint documents instead."
+                )
+                alert.addButton(withTitle: L("前往 App Store", "Open App Store"))
+                alert.addButton(withTitle: L("取消", "Cancel"))
+                if alert.runModal() == .alertFirstButtonReturn {
+                    let encoded = appName.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? appName
+                    if let url = URL(string: "macappstore://search.itunes.apple.com/WebObjects/MZSearch.woa/wa/search?media=software&term=\(encoded)") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
             return
         }
 
@@ -578,12 +593,14 @@ extension AppDelegate {
             duration: 1.8
         )
 
+        let resolvedBundleID = resolved.bundleID
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let escapedPath = targetURL.path
                 .replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
+            // 用实际命中的 Bundle ID 唤起，兼容新版 Creator Studio（com.apple.*）与传统版（com.apple.iWork.*）
             let script = """
-            tell application "\(appName)"
+            tell application id "\(resolvedBundleID)"
                 set newDoc to make new document
                 save newDoc in POSIX file "\(escapedPath)"
                 close newDoc saving no

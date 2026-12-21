@@ -342,7 +342,16 @@ final class FinderSync: FIFinderSync {
                 subMenu.addItem(item)
             }
             if userPrefs.effectiveShowIWorkTemplates {
+                let cachedTemplateDir = AppConfig.appSupportDirectoryURL
+                    .appendingPathComponent("OfficeTemplatesCache", isDirectory: true)
                 for kind in OfficeTemplateKind.iWorkCases {
+                    let hasCached = FileManager.default.fileExists(
+                        atPath: cachedTemplateDir.appendingPathComponent(kind.templateFileName).path
+                    )
+                    let isInstalled = kind.resolveInstalledIWorkApp(lookup: {
+                        NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+                    }) != nil
+                    guard hasCached || isInstalled else { continue }
                     let item = NSMenuItem(title: kind.title, action: #selector(handleOfficeCreate(_:)), keyEquivalent: "")
                     item.target = self
                     item.tag = registerPayload(MenuPayload(targetDirectory: dir, officeKind: kind))
