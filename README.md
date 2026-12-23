@@ -200,7 +200,7 @@ cd SparkDot
 
 ## 作者与支持
 
-- **作者**：**程序员Lee**（10 年在职程序员，带普通人把 AI 用起来 · GitHub: [@leeue14](https://github.com/leeue14) · 抖音号：`65996391706`）
+- **作者**：**程序员Lee**（10 年在职程序员，带普通人把 AI 用起来 · GitHub: [@leeue14](https://github.com/leeue14) · 抖音号：`65996391706` · 爱发电：[https://ifdian.net/a/leeue](https://ifdian.net/a/leeue)）
 - **闪点 · SparkDot** 源码公开，个人和公司都可以免费使用。如果它每天都在帮你省时间，欢迎给项目点一个 **Star ⭐**、关注抖音 **「程序员Lee」** 获取更多效率工具与 AI 实战分享，或微信扫码请作者喝杯咖啡 ☕：
 
 <table align="center">
