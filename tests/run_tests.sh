@@ -27,24 +27,34 @@ swiftc \
     -framework SwiftUI \
     -framework Security \
     -framework Vision \
+    -framework PDFKit \
     -Xlinker -weak_framework -Xlinker Translation \
+    -Xlinker -weak_framework -Xlinker ScreenCaptureKit \
     "$ROOT_DIR/Shared/Constants.swift" \
+    "$ROOT_DIR/Shared/ProGate.swift" \
     "$ROOT_DIR/Shared/Localization.swift" \
     "$ROOT_DIR/Shared/Style.swift" \
     "$ROOT_DIR/Shared/AIContextPacker.swift" \
     "$ROOT_DIR/Shared/Hotkeys.swift" \
     "$ROOT_DIR/Shared/ExternalTools.swift" \
+    "$ROOT_DIR/Shared/MenuBarOrganizerConfig.swift" \
     "$ROOT_DIR/Shared/WindowLayoutEngine.swift" \
     "$ROOT_DIR/App/MSWindowController.swift" \
     "$ROOT_DIR/App/ToastHUD.swift" \
+    "$ROOT_DIR/App/ClipboardHistory.swift" \
+    "$ROOT_DIR/App/MenuBarScanner.swift" \
     "$ROOT_DIR/App/ClipboardFileSaver.swift" \
     "$ROOT_DIR/App/UpdateChecker.swift" \
     "$ROOT_DIR/App/FastTranslator.swift" \
     "$ROOT_DIR/App/LocalOCR.swift" \
+    "$ROOT_DIR/App/DocumentExtractor.swift" \
+    "$ROOT_DIR/App/CaptureGuideOverlay.swift" \
+    "$ROOT_DIR/App/ScreenshotManager.swift" \
     "$ROOT_DIR/App/AISecretStore.swift" \
     "$ROOT_DIR/App/AIClient.swift" \
     "$ROOT_DIR/App/AIResultWindowController.swift" \
     "$ROOT_DIR/App/FileInspectorWindowController.swift" \
+    "$ROOT_DIR"/App/ProPreview/*.swift \
     "$ROOT_DIR/tests/UnitTests.swift" \
     -o "$TMP_BIN"
 "$TMP_BIN"

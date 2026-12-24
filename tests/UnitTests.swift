@@ -1,4 +1,4 @@
-import Foundation
+import Cocoa
 
 @main
 struct TestRunner {
@@ -20,6 +20,20 @@ struct TestRunner {
             .appendingPathComponent("sparkdot_unit_tests_\(UUID().uuidString)", isDirectory: true)
         try! fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempDir) }
+
+        let languageURL = tempDir.appendingPathComponent("language.json")
+        let languageReader = LanguagePreference(url: languageURL)
+        expect(languageReader.read() == .system, "missing language settings")
+        try! Data(#"{"appLanguage":"en"}"#.utf8).write(to: languageURL, options: .atomic)
+        expect(languageReader.read() == .en && languageReader.read() == .en, "read and reuse language")
+        try! Data(#"{"appLanguage":"zh-Hans"}"#.utf8).write(to: languageURL, options: .atomic)
+        expect(languageReader.read() == .zhHans, "language follows external atomic write")
+        try! Data("broken".utf8).write(to: languageURL)
+        expect(languageReader.read() == .system, "invalid language settings")
+        try! Data(#"{"appLanguage":"en"}"#.utf8).write(to: languageURL)
+        expect(languageReader.read() == .en, "language recovers after invalid settings")
+        try! fm.removeItem(at: languageURL)
+        expect(languageReader.read() == .system, "deleted language settings")
 
         let existingFile = tempDir.appendingPathComponent("exists.txt")
         try! "hello".write(to: existingFile, atomically: true, encoding: .utf8)
@@ -191,6 +205,21 @@ struct TestRunner {
         )
         expect(axExt == CGRect(x: 1920, y: -335, width: 2560, height: 1415), "secondary monitor Cocoa->AX conversion")
 
+        // 从不同显示器的菜单栏打开关于页。屏幕内的已有位置应原样保留。
+        let settingsFrame = CGRect(x: 100, y: 140, width: 886, height: 682)
+        let laptop = CGRect(x: 0, y: 24, width: 1512, height: 920)
+        expect(PreferencesPlacement.frame(settingsFrame, in: laptop) == settingsFrame, "preserve settings location")
+        expect(PreferencesPlacement.frame(settingsFrame, in: .zero) == settingsFrame, "ignore a disappearing screen")
+        for display in [CGRect(x: -223, y: 982, width: 1920, height: 1050),
+                        CGRect(x: -1920, y: -221, width: 1920, height: 1000),
+                        CGRect(x: 1512, y: 0, width: 1280, height: 700),
+                        CGRect(x: -240, y: -768, width: 1024, height: 645)] {
+            let moved = PreferencesPlacement.frame(settingsFrame, in: display)
+            expect(display.contains(moved), "About is on the requested screen")
+            expect(abs(moved.midX - display.midX) < 1 && abs(moved.midY - display.midY) < 1, "center on the new screen")
+            expect(PreferencesPlacement.frame(moved, in: display) == moved, "do not drift after repeated opens")
+            expect(laptop.contains(PreferencesPlacement.frame(moved, in: laptop)), "return to laptop screen")
+        }
         let leftF = WindowLayoutEngine.frame(for: .leftHalf, in: axMain, gap: 0)
         let rightF = WindowLayoutEngine.frame(for: .rightHalf, in: axMain, gap: 0)
         expect(leftF == CGRect(x: 0, y: 25, width: 960, height: 1000), "left half frame")
@@ -232,6 +261,27 @@ struct TestRunner {
 
         // 模拟右窗（访达）最小宽度 880px 超过 1512px 屏幕半屏时，右窗贴右、左窗自动让出剩余宽度不重叠
         let macScreen = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        for bounds in [macScreen, CGRect(x: -223, y: -1056, width: 1920, height: 1056)] {
+            for count in [3, 4] {
+                let slots = WindowLayoutEngine.multiWindowFrames(for: .arrangeAutoTile, count: count, in: bounds, gap: 8)
+                let shuffled = Array(slots.reversed())
+                expect(WindowLayoutEngine.tileOrder(shuffled).map { shuffled[$0] } == slots, "tile order independent of z order")
+                expect(WindowLayoutEngine.tileOrder(slots) == Array(slots.indices), "repeat arrange keeps all corners")
+                for i in slots.indices {
+                    var actual = slots
+                    actual[i].size.width += 156
+                    let result = WindowLayoutEngine.adjustedTiles(actual: actual, in: bounds, gap: 8)
+                    expect(result[i].width == actual[i].width, "respect actual width in each column")
+                    expect(result[0].maxX + 8 == result[1].minX && result[1].minX == result.last!.minX, "move whole right column")
+                    expect(!WindowLayoutEngine.hasOverlap(result) && result.allSatisfy { bounds.contains($0) }, "negotiated tiles fit screen")
+                    expect(WindowLayoutEngine.tileOrder(result) == Array(result.indices), "unequal column widths remain stable")
+                }
+            }
+        }
+        expect(WindowLayoutEngine.hasOverlap([leftF, leftF]), "refuse unresolved overlap")
+        expect(!WindowLayoutEngine.matches(nil, leftF), "closed window is not restored")
+        expect(!WindowLayoutEngine.matches(rightF, leftF), "unmoved window is not restored")
+        expect(WindowLayoutEngine.matches(leftF.offsetBy(dx: 0.5, dy: 0), leftF), "allow rounding on retina displays")
         let negotiated = WindowLayoutEngine.negotiateLeftRightFrames(
             leftActualWidth: 744,
             rightActualWidth: 880,
@@ -351,8 +401,18 @@ struct TestRunner {
         let mockGTX = #"[[["你好世界\n","Hello world\n",null,null,10],["第二行","Second line",null,null,10]]]"#.data(using: .utf8)!
         let parsedGTX = FastTranslator.parseGoogleGTXResponse(mockGTX)
         expect(parsedGTX == "你好世界\n第二行", "parseGoogleGTXResponse concatenates segments")
-        let aligned = FastTranslator.alignTranslatedLines("你好世界\n第二行", expectedCount: 2, fallbackOriginals: ["A", "B"])
+        let aligned = FastTranslator.alignTranslatedLines("你好世界\n第二行", originals: ["A", "B"])
         expect(aligned == ["你好世界", "第二行"], "alignTranslatedLines maps 1:1")
+        expect(FastTranslator.alignTranslatedLines("只返回一条", originals: ["A", "B"]) == nil, "incomplete batch is not a translation")
+        expect(FastTranslator.alignTranslatedLines("甲\n乙", originals: ["A", "", "B"]) == ["甲", "", "乙"], "empty blocks preserve layout")
+        expect(FastTranslator.alignTranslatedLines("甲\n乙", originals: ["A"]) == ["甲\n乙"], "keep all lines in one block")
+        expect(FastTranslator.alignTranslatedLines("  ", originals: ["A"]) == nil, "empty response")
+        let okBackup = Data(#"{"responseStatus":200,"responseData":{"translatedText":"你好"}}"#.utf8)
+        let badBackup = Data(#"{"responseStatus":"429","responseData":{"translatedText":"LIMIT REACHED"}}"#.utf8)
+        expect(FastTranslator.parseBackupTranslation(okBackup, httpStatus: 200) == "你好", "backup translation")
+        expect(FastTranslator.parseBackupTranslation(okBackup, httpStatus: 503) == nil, "HTTP error cannot be copied")
+        expect(FastTranslator.parseBackupTranslation(badBackup, httpStatus: 200) == nil, "quota error is not a translation")
+
 
         // 16. 国际化 AppLanguage 编解码兼容 + AI 多轮追问请求构造测试
         let emptyDecodedPrefs = try! JSONDecoder().decode(UserPreferences.self, from: "{\"customApps\":[]}".data(using: .utf8)!)
@@ -443,6 +503,83 @@ struct TestRunner {
         var legacyOptSEdit = legacyOptS
         legacyOptSEdit.setHotkey(optD, for: .ocr)
         expect(legacyOptSEdit.effectiveHotkey(.capture)?.displayString == "⌥S", "editing OCR keeps legacy ⌥S capture")
+        // 用独立剪贴板跑回归，不读取或覆盖系统剪贴板。
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); defaults.removePersistentDomain(forName: suite) }
+        let history = ClipboardHistory(board: board, defaults: defaults)
+        func pushHistory(_ text: String, secret: Bool = false) {
+            board.clearContents()
+            board.setString(text, forType: .string)
+            if secret { board.setString("1", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) }
+            history.poll()
+        }
+        pushHistory("before")
+        history.enable(true)
+        history.poll()
+        expect(history.items.isEmpty, "do not import the previous clipboard")
+        for i in 0..<26 { pushHistory("示例 \(i)") }
+        expect(history.items.count == 20 && history.items.last == "示例 6", "history retains last 20")
+        pushHistory("示例 17")
+        expect(history.items.first == "示例 17" && history.matches(" 17 ") == ["示例 17"], "deduplicate and trim search")
+        pushHistory("secret", secret: true)
+        pushHistory("SPK1.sample")
+        pushHistory(String(repeating: "a", count: 131073))
+        expect(history.items.first == "示例 17", "exclude protected and oversized text")
+        pushHistory("SparkDot")
+        expect(history.matches("spark") == ["SparkDot"], "case-insensitive search")
+        expect(history.copy("示例 10") && board.string(forType: .string) == "示例 10", "copy to isolated pasteboard")
+        history.remove("示例 10")
+        expect(history.matches("示例 10").isEmpty, "remove from history")
+        board.clearContents()
+        board.setString("pending", forType: .string)
+        history.clear()
+        history.poll()
+        expect(history.items.isEmpty, "clear skips the change still waiting for the next poll")
+        expect(board.string(forType: .string) == "pending", "clearing history leaves pasteboard intact")
+        pushHistory("pending")
+        expect(history.items == ["pending"], "a new copy of the same text is recorded")
+        var collected: [String] = []
+        history.collect { collected.append($0) }
+        board.clearContents()
+        board.setString("also collecting", forType: .string)
+        history.clear()
+        history.poll()
+        expect(history.items.isEmpty && collected == ["also collecting"], "history clear does not drop or repeat a collection")
+        history.collect(nil)
+        history.enable(false)
+        expect(history.items.isEmpty, "clear on disable")
+
+        var clipboardPrefs = UserPreferences()
+        expect(clipboardPrefs.effectiveHotkey(.capture) == ctrlCmdA, "fresh install and decoded defaults match")
+        expect(clipboardPrefs.effectiveHotkey(.clipboard) == nil, "clipboard picker is opt-in")
+        clipboardPrefs.setHotkey(HotkeyAction.clipboard.defaultCombo, for: .clipboard)
+        expect(clipboardPrefs.effectiveHotkey(.clipboard)?.keyCode == 9, "clipboard hotkey can be assigned")
+        expect(HotkeyRules.validate(ctrlCmdA, for: .clipboard, others: clipboardPrefs.effectiveHotkeys) != nil, "picker rejects capture conflict")
+        clipboardPrefs.setHotkey(nil, for: .clipboard)
+        expect(clipboardPrefs.effectiveHotkey(.clipboard) == nil, "clipboard shortcut can be removed")
+
+        var menu = try! JSONDecoder().decode(MenuVisibility.self, from: Data(#"{"showOCR":false}"#.utf8))
+        expect(!menu.showSmartCapture && !menu.showOCR, "preserve legacy disabled OCR and screenshot")
+        menu.showOCR = true
+        expect(!menu.showSmartCapture, "image OCR toggle is independent")
+        expect(!menu.visible(.selection, image: false, ai: true, tools: true).contains(.ocr), "no OCR on normal files")
+        expect(menu.visible(.selection, image: true, ai: true, tools: true).contains(.ocr), "show OCR on images")
+        expect(menu.visible(.background, image: false, ai: false, tools: false) == [.path, .create, .favorites],
+               "no unavailable AI, tools, capture in preview")
+        for group in FinderGroup.allCases {
+            let original = group.commands
+            expect(menu.ordered(group) == original, "default order \(group)")
+            menu.reorder(group, visible: Array(original.reversed()))
+            let decoded = try! JSONDecoder().decode(MenuVisibility.self, from: JSONEncoder().encode(menu))
+            expect(decoded.ordered(group) == Array(original.reversed()), "saved Finder order \(group)")
+            menu.reorder(group, visible: original)
+        }
+        menu.reorder(.selection, visible: [.open, .path])
+        expect(menu.ordered(.selection) == [.open, .create, .ocr, .copy, .path, .favorites, .ai], "hidden items retain their positions")
+        menu.finderOrder = ["selection": ["ai", "ai", "windows", "unknown"]]
+        expect(menu.ordered(.selection) == [.ai, .path, .create, .ocr, .copy, .open, .favorites], "ignore duplicate and invalid commands")
         var hkPrefs = UserPreferences()
         hkPrefs.setHotkey(optD, for: .ocr)
         hkPrefs.setHotkey(nil, for: .translate)
@@ -743,7 +880,39 @@ struct TestRunner {
         expect(CleanZipHelper.preferredArchiveBaseName(for: [favSubDir]) == "sub", "clean zip single dir keeps dir name")
         let zipArgs = CleanZipHelper.zipArguments(outputZipPath: "/tmp/out.zip", relativeNames: ["-dash.txt", "a[1].txt", "dir"])
         expect(zipArgs.contains("./-dash.txt") && zipArgs.contains("./a[1].txt") && zipArgs.contains("./dir"), "clean zip prefixes relative paths with ./ to guard leading dash and brackets")
-        expect(zipArgs.contains(".DS_Store") && zipArgs.contains("*/__MACOSX") && zipArgs.contains("*/__MACOSX/*"), "clean zip excludes .DS_Store and __MACOSX")
+        expect(zipArgs.contains(".DS_Store") && zipArgs.contains("__MACOSX"), "clean zip excludes .DS_Store and __MACOSX")
+        do {
+            let source = tempDir.appendingPathComponent("zip-test", isDirectory: true)
+            let file = source.appendingPathComponent("@中文 [1].txt")
+            let ignored = source.appendingPathComponent("__MACOSX/skip.txt")
+            let archive = source.appendingPathComponent("out.zip")
+            let payload = Data("hello".utf8)
+            try FileCreationHelper.createFile(at: file, content: payload)
+            try FileCreationHelper.createFile(at: ignored, content: payload)
+            try FileCreationHelper.createFile(at: source.appendingPathComponent(".DS_Store"), content: payload)
+            try CleanZipHelper.createArchive(in: source, relativeNames: [file.lastPathComponent, ".DS_Store", "__MACOSX"], output: archive)
+            let bytes = try Data(contentsOf: archive)
+            // ZIP 条目头及目录项中的第 11 位都应明确标出 UTF-8。
+            for signature in [Data([0x50,0x4b,3,4]), Data([0x50,0x4b,1,2])] {
+                let offset = signature.last == 4 ? 7 : 9
+                if let i = bytes.range(of: signature)?.lowerBound, i+offset < bytes.count {
+                    expect(bytes[i+offset] & 8 != 0, "ZIP Unicode name flag")
+                } else { expect(false, "missing ZIP header") }
+            }
+            expect(bytes.range(of: Data(file.lastPathComponent.utf8)) != nil, "ZIP literal @ and bracket names")
+            expect(bytes.range(of: Data("skip.txt".utf8)) == nil && bytes.range(of: Data(".DS_Store".utf8)) == nil, "ZIP skips Finder metadata")
+            do {
+                try CleanZipHelper.createArchive(in: source, relativeNames: [file.lastPathComponent], output: archive)
+                expect(false, "archive must not overwrite")
+            } catch { expect((try? Data(contentsOf: archive)) == bytes, "existing archive preserved") }
+            let partial = source.appendingPathComponent("partial.zip")
+            do {
+                try CleanZipHelper.createArchive(in: source, relativeNames: [file.lastPathComponent, "missing"], output: partial)
+                expect(false, "missing file must fail")
+            } catch { expect(!fm.fileExists(atPath: partial.path), "failed archive never published") }
+            let entries = try fm.contentsOfDirectory(atPath: source.path)
+            expect(!entries.contains { $0.hasPrefix(".sparkdot-") }, "ZIP staging removed on both paths")
+        } catch { expect(false, "real ZIP failed \(error)") }
 
         // 28b. 跨目录打包 ZIP 规划测试（直接子目录放行、嵌套去重、共同父目录为主目录或高两层以上拒绝硬打）
         let fakeHome = "/Users/tester"
@@ -826,7 +995,307 @@ struct TestRunner {
         let conflicts = FinderExtensionConflictDetector.parseConflictingExtensions(from: mockPluginkit)
         expect(conflicts == ["WeType", "RightClickTool"], "conflict detector ignores disabled, SparkDot, and Apple built-in extensions")
 
+        // 31. 刘海屏第二排毛玻璃胶囊收纳逻辑测试（配置兼容、过滤、分区、排序、彻底隐藏、胶囊安全区定位与冲突检测）
+        let legacyPrefsJSON = Data("{\"customApps\":[],\"windowGap\":10}".utf8)
+        let decodedLegacy = try! JSONDecoder().decode(UserPreferences.self, from: legacyPrefsJSON)
+        expect(!decodedLegacy.effectiveMenuBarOrganizer.enabled, "legacy preferences default menuBarOrganizer to disabled")
+        expect(!decodedLegacy.effectiveMenuBarOrganizer.hoverToExpand, "new organizer opens on click")
+        let oldBar = try! JSONDecoder().decode(MenuBarOrganizerConfig.self, from: Data(#"{"enabled":true,"hoverToExpand":true}"#.utf8))
+        expect(oldBar.hoverToExpand && oldBar.rowMode == .automatic, "preserve explicit old hover setting")
+        var doubleBar = oldBar
+        doubleBar.rowMode = .double
+        let restoredBar = try! JSONDecoder().decode(MenuBarOrganizerConfig.self, from: JSONEncoder().encode(doubleBar))
+        expect(restoredBar == doubleBar, "row mode persists")
+        let secondary = CapsuleClick(itemID: "a", rightButton: true, controlDown: false)
+        let primary = CapsuleClick(itemID: "a", rightButton: false, controlDown: false)
+        let controlClick = CapsuleClick(itemID: "a", rightButton: false, controlDown: true)
+        expect(secondary.resolve(itemID: "a", rightButton: true, inside: true, dragged: false) == true, "right click requests application menu")
+        expect(primary.resolve(itemID: "a", rightButton: false, inside: true, dragged: false) == false, "primary click unchanged")
+        expect(controlClick.resolve(itemID: "a", rightButton: false, inside: true, dragged: false) == true, "control at mouse down requests menu")
+        expect(secondary.resolve(itemID: "a", rightButton: true, inside: false, dragged: false) == nil, "release outside cancels")
+        expect(secondary.resolve(itemID: "b", rightButton: true, inside: true, dragged: false) == nil, "slot changed during scan")
+        expect(secondary.resolve(itemID: "a", rightButton: false, inside: true, dragged: false) == nil, "ignore mismatched button")
+        expect(controlClick.resolve(itemID: "a", rightButton: false, inside: true, dragged: true) == nil, "control drag is not a click")
+        for (count, expected) in [(0,1),(1,1),(13,13),(16,16),(17,16),(24,16),(32,16),(33,16)] {
+            expect(MenuBarRowMode.automatic.columns(count: count, availableWidth: 1512) == expected, "stable columns \(count)")
+        }
+        expect(MenuBarRowMode.double.columns(count: 13, availableWidth: 1400) == 7, "two rows for 13")
+        expect(MenuBarRowMode.single.columns(count: 19, availableWidth: 1400) == 19, "single fits")
+        expect(MenuBarRowMode.single.columns(count: 19, availableWidth: 480) == 10, "wrap on narrow display")
+        let sorted = MenuBarOrganizerLogic.reordered(["a","b","c"], moving: "c", to: 0, stored: ["a","offline","b"])
+        expect(sorted == ["c","offline","a","b"], "drag keeps absent items")
+        let hiddenOrder = MenuBarOrganizerLogic.reordered(["h1", "h2"], moving: "h2", to: 0,
+            stored: ["a", "h1", "offline", "b", "h2"])
+        expect(hiddenOrder == ["a", "h2", "offline", "b", "h1"], "sorting hidden items keeps visible and offline slots")
+        expect(MenuBarOrganizerLogic.reordered(["a","b"], moving: "b", to: 4, stored: sorted) == sorted, "out of bounds drag")
+        expect(decodedLegacy.effectiveMenuBarOrganizer.effectiveAutoHideDelay == .normal, "default auto-hide delay is normal (2s)")
+
+        expect(MenuBarOrganizerLogic.shouldExclude(bundleID: AppConfig.appBundleID, size: CGSize(width: 24, height: 24)), "excludes SparkDot itself")
+        expect(MenuBarOrganizerLogic.shouldExclude(bundleID: "com.apple.controlcenter", size: CGSize(width: 24, height: 24)), "excludes ControlCenter")
+        expect(MenuBarOrganizerLogic.shouldExclude(bundleID: "com.example.demo", size: CGSize(width: 0, height: 0)), "excludes zero-size ghost item")
+        expect(MenuBarOrganizerLogic.shouldExclude(bundleID: "com.example.hider", size: CGSize(width: 5000, height: 24)), "excludes ultra-wide spacer bar")
+        expect(!MenuBarOrganizerLogic.shouldExclude(bundleID: "com.tencent.qq", size: CGSize(width: 23, height: 24)), "includes normal third-party status item")
+
+        expect(MenuBarOrganizerLogic.classifySection(itemMinX: -4113, dividerMinX: 920) == .capsule, "offscreen left item classified as capsule")
+        expect(MenuBarOrganizerLogic.classifySection(itemMinX: 973, dividerMinX: 920) == .mainBar, "right-side item classified as mainBar")
+        // 重启后 QQ 和 Clash Verge 曾落在箭头和隐藏占位条之间。两块屏幕都要以占位条为准。
+        expect(MenuBarOrganizerLogic.spacerPosition(nextTo: 599, saved: 674) == 623, "repair stale 75pt preference")
+        expect(MenuBarOrganizerLogic.spacerPosition(nextTo: 599, saved: 622) == 622, "keep attached spacer")
+        expect(MenuBarOrganizerLogic.spacerPosition(nextTo: 599, saved: 555) > 599, "do not hide toggle")
+        let edge = CGRect(x: 1697, y: 2032, width: 27, height: 30)
+        let anchor = CGRect(x: 1350, y: 2032, width: 27, height: 30)
+        let initial = CGRect(x: 1697, y: 2032, width: 5, height: 30)
+        let adjacent = CGRect(x: 1345, y: 2032, width: 5, height: 30)
+        expect(!MenuBarOrganizerLogic.canExtendSpacer(toggle: edge, spacer: initial), "two placeholders at display edge")
+        expect(!MenuBarOrganizerLogic.canExtendSpacer(toggle: anchor, spacer: initial), "only toggle has arrived")
+        expect(!MenuBarOrganizerLogic.canExtendSpacer(toggle: anchor, spacer: adjacent.offsetBy(dx: 0, dy: -62)), "do not extend across rows")
+        expect(MenuBarOrganizerLogic.canExtendSpacer(toggle: anchor, spacer: adjacent), "safe to hide after placement")
+        let transient = CGRect(x: 1697, y: 2032, width: 5005, height: 30)
+        expect(MenuBarOrganizerLogic.spacerGap(toggle: edge, spacer: transient, hiddenWidth: 5000) == nil, "never repair offscreen placeholders")
+        for (x, y) in [(921.5, 4.5), (1104.5, -1077.0), (1104.5, -1139.0)] {
+            let toggle = CGRect(x: x, y: y, width: 24, height: 24)
+            let spacer = CGRect(x: x - 5053, y: y, width: 5002, height: 24)
+            expect(MenuBarOrganizerLogic.spacerGap(toggle: toggle, spacer: spacer, hiddenWidth: 5000) == 51, "two exposed items in gap")
+            expect(MenuBarOrganizerLogic.spacerGap(toggle: toggle, spacer: spacer.offsetBy(dx: 51, dy: 0), hiddenWidth: 5000) == 0, "repaired spacer touches toggle")
+            expect(MenuBarOrganizerLogic.spacerGap(toggle: toggle, spacer: spacer.offsetBy(dx: 0, dy: -62), hiddenWidth: 5000) == nil, "ignore transient different rows")
+            let cutoff = MenuBarOrganizerLogic.sectionBoundary(toggleX: toggle.minX, spacer: spacer, hiddenWidth: 5000)
+            for left in [x - 51, x - 29.5, x + 24] {
+                expect(MenuBarOrganizerLogic.classifySection(itemMinX: left, dividerMinX: cutoff) == .mainBar, "never duplicate exposed item")
+            }
+            expect(MenuBarOrganizerLogic.classifySection(itemMinX: spacer.minX - 24, dividerMinX: cutoff) == .capsule, "still list hidden neighbors")
+            let waiting = MenuBarOrganizerLogic.sectionBoundary(toggleX: toggle.minX, spacer: nil, hiddenWidth: 5000)
+            expect(MenuBarOrganizerLogic.classifySection(itemMinX: x - 51, dividerMinX: waiting) == .mainBar, "no duplication while status window loads")
+            let revealed = CGRect(x: x - 56, y: y, width: 5, height: 24)
+            let expanded = MenuBarOrganizerLogic.sectionBoundary(toggleX: toggle.minX, spacer: revealed, hiddenWidth: 0)
+            expect(MenuBarOrganizerLogic.classifySection(itemMinX: x - 80, dividerMinX: expanded) == .capsule, "temporary reveal retains membership")
+            expect(MenuBarOrganizerLogic.classifySection(itemMinX: x - 51, dividerMinX: expanded) == .mainBar, "revealed spacer still defines boundary")
+            expect(MenuBarOrganizerLogic.spacerGap(toggle: toggle, spacer: revealed, hiddenWidth: 5000) == nil, "do not repair while menu is open")
+        }
+
+        let mockBarItems: [MenuBarAppItem] = [
+            MenuBarAppItem(id: "com.tencent.xinWeChat", pid: 10, bundleID: "com.tencent.xinWeChat", appName: "微信", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: 973, y: 4, width: 29, height: 24), section: .mainBar, hasAXPress: true),
+            MenuBarAppItem(id: "com.tencent.qq", pid: 11, bundleID: "com.tencent.qq", appName: "QQ", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: -4113, y: 4, width: 23, height: 24), section: .capsule, hasAXPress: true),
+            MenuBarAppItem(id: "com.electron.dockerdesktop", pid: 12, bundleID: "com.electron.dockerdesktop", appName: "Docker Desktop", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: -4291, y: 4, width: 36, height: 24), section: .capsule, hasAXPress: true),
+            MenuBarAppItem(id: "com.baidu.netdisk", pid: 13, bundleID: "com.baidu.netdisk", appName: "百度网盘", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: -4257, y: 4, width: 27, height: 24), section: .capsule, hasAXPress: true)
+        ]
+        let upperDisplay = CGRect(x: -223, y: -1080, width: 1920, height: 1080)
+        expect(MenuBarOrganizerLogic.isOnMenuBar(CGRect(x: 1100, y: -1077, width: 24, height: 24), screen: upperDisplay), "active external menu bar")
+        expect(!MenuBarOrganizerLogic.isOnMenuBar(CGRect(x: 1100, y: -1139, width: 24, height: 24), screen: upperDisplay), "hidden external bar is not actionable")
+        expect(!MenuBarOrganizerLogic.isOnMenuBar(CGRect(x: 950, y: 4, width: 24, height: 24), screen: upperDisplay), "reject a different display")
+        let track = MenuBarOrganizerLogic.menuBarTrack(screen: upperDisplay, rightInsetX: nil)
+        let livePoint = CGPoint(x: 1088, y: -1065)
+        expect(!MenuBarOrganizerLogic.stableMenuPoint(livePoint, previous: nil, track: track), "no drag on first sample")
+        expect(MenuBarOrganizerLogic.stableMenuPoint(livePoint, previous: CGPoint(x: 1088.5, y: -1064.5), track: track), "subpixel changes settle")
+        expect(!MenuBarOrganizerLogic.stableMenuPoint(livePoint, previous: CGPoint(x: 1088, y: -1127), track: track), "hidden to visible needs confirmation")
+        expect(!MenuBarOrganizerLogic.stableMenuPoint(livePoint, previous: CGPoint(x: 987, y: 16), track: track), "ignore samples on another display")
+        let notchTrack = MenuBarOrganizerLogic.menuBarTrack(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), rightInsetX: 852)
+        expect(!notchTrack.contains(CGPoint(x: 836, y: 16)), "notch excluded")
+        expect(notchTrack.contains(CGPoint(x: 855, y: 16)), "safe edge beside notch")
+        expect(!notchTrack.contains(livePoint), "external row not part of laptop track")
+        let dual = [CGRect(x:0,y:0,width:1512,height:982), CGRect(x:-223,y:-1080,width:1920,height:1080)]
+        let toggleFrame = CGRect(x:944,y:4,width:24,height:24)
+        let upperCursor = CGPoint(x:100,y:-300)
+        expect(MenuBarOrganizerLogic.displayIndex(for:toggleFrame,screens:dual,pointer:upperCursor) == 0, "divider beats wider monitor")
+        expect(MenuBarOrganizerLogic.displayIndex(for:toggleFrame.offsetBy(dx:0,dy:-1080),screens:dual,pointer:.zero) == 1, "external divider")
+        expect(MenuBarOrganizerLogic.displayIndex(for:.zero,screens:dual,pointer:upperCursor) == 1, "hidden bar uses cursor display")
+        expect(MenuBarOrganizerLogic.dropIndex(["c","a","b"],moving:"c",anchor:"b",after:false) == 1, "insert before anchor after cross-group rescan")
+        expect(MenuBarOrganizerLogic.dropIndex(["a","b","c"],moving:"a",anchor:"b",after:true) == 1, "insert after anchor")
+        expect(MenuBarOrganizerLogic.reordered(["a","c","b"],moving:"c",to:1,stored:["a","offline","b"]) == ["a","offline","c","b"], "commit even if system happened to place icon correctly")
+        var tracker = MenuBarOrganizerLogic.DividerTracker()
+        let shown = CGRect(x: 1126, y: -1077, width: 27, height: 24)
+        let hiddenStrip = CGRect(x: -4087, y: 4, width: 5002, height: 24)
+        let span = MenuBarOrganizerLogic.revealRange(items: mockBarItems, spacer: hiddenStrip, dividerX: 918)
+        expect(span == 699...918, "cover the revealed items through the divider, not pinned apps")
+        expect(MenuBarOrganizerLogic.revealRange(items: [mockBarItems[0]], spacer: hiddenStrip, dividerX: 918) == nil, "no hidden items")
+        expect(MenuBarOrganizerLogic.revealRange(items: mockBarItems, spacer: .zero, dividerX: 918) == nil, "missing spacer must not expose the row")
+        expect(MenuBarOrganizerLogic.canClick(frame: shown, previous: shown, track: track), "stable target on active display")
+        expect(!MenuBarOrganizerLogic.canClick(frame: shown, previous: shown.offsetBy(dx: 2, dy: 0), track: track), "moving icon is unsafe")
+        expect(!MenuBarOrganizerLogic.canClick(frame: shown, previous: shown, track: notchTrack), "wrong display is unsafe")
+        expect(!MenuBarOrganizerLogic.canClick(frame: hiddenStrip, previous: hiddenStrip, track: track), "spacer is never an icon")
+        expect(MenuBarOrganizerLogic.canRestorePointer(current: livePoint, target: livePoint, idle: 0.1), "idle cursor at synthesized point")
+        expect(!MenuBarOrganizerLogic.canRestorePointer(current: livePoint, target: livePoint, idle: 0.005), "no warp during real motion")
+        expect(!MenuBarOrganizerLogic.canRestorePointer(current: .zero, target: livePoint, idle: 3), "user moved away")
+        var lifetime = MenuBarOrganizerLogic.MenuLifetime()
+        expect((0..<160).allSatisfy { _ in !lifetime.shouldClose(visible: true) }, "no hard expiry during a long menu")
+        expect(!lifetime.shouldClose(visible: false), "tolerate a transient submenu gap")
+        expect(!lifetime.shouldClose(visible: true), "submenu continues original session")
+        expect(!lifetime.shouldClose(visible: false) && lifetime.shouldClose(visible: false), "close after dismissal")
+        testStatusMenu()
+        testHardeningAndProGate(tempDir: tempDir)
+        testIndicatorAndDisplayChange(items: mockBarItems)
+        expect(!tracker.observe(shown, screen: upperDisplay), "first boundary is not stable")
+        expect(!tracker.observe(shown.offsetBy(dx: 3, dy: 0), screen: upperDisplay), "moving boundary not ready")
+        expect(!tracker.observe(.zero, screen: upperDisplay), "no fabricated boundary if window disappears")
+        expect(!tracker.observe(shown, screen: upperDisplay), "new boundary after display change")
+        expect(!tracker.observe(shown.offsetBy(dx: 0, dy: -62), screen: upperDisplay), "bar hides during activation")
+        expect(!tracker.observe(shown, screen: upperDisplay), "reveal needs a new confirmation")
+        expect(tracker.observe(shown, screen: upperDisplay), "stable after disclosure")
+        let wechat = mockBarItems[0].id
+        let qq = mockBarItems[1].id
+        expect(!MenuBarOrganizerLogic.matchesPlacement(mockBarItems, id: qq, section: .mainBar, adjacentTo: nil, after: false), "wrong side is not success")
+        expect(!MenuBarOrganizerLogic.matchesPlacement([], id: qq, section: .capsule, adjacentTo: nil, after: false), "missing icon is not success")
+        expect(MenuBarOrganizerLogic.matchesPlacement(mockBarItems, id: qq, section: .capsule, adjacentTo: nil, after: false), "observed section agrees")
+        let beside = mockBarItems + [MenuBarAppItem(id: "next", pid: 22, bundleID: "next", appName: "next", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: 1050, y: 4, width: 26, height: 24), section: .mainBar, hasAXPress: true)]
+        expect(MenuBarOrganizerLogic.matchesPlacement(beside, id: wechat, section: .mainBar, adjacentTo: "next", after: false), "check actual order")
+        expect(!MenuBarOrganizerLogic.matchesPlacement(beside, id: wechat, section: .mainBar, adjacentTo: "next", after: true), "reject reversed order")
+        expect(MenuBarOrganizerLogic.otherSectionsUnchanged(mockBarItems,beside,moving:qq), "extra app allowed")
+        expect(!MenuBarOrganizerLogic.otherSectionsUnchanged(beside,mockBarItems,moving:qq), "partially refreshed bar rejected")
+        expect(MenuBarOrganizerLogic.otherSectionsUnchanged(beside,mockBarItems,moving:"next"), "ignore only the moved icon")
+        var barCfg = MenuBarOrganizerConfig(
+            enabled: true,
+            hoverToExpand: true,
+            autoHideDelaySeconds: 2.0,
+            customOrderKeys: ["com.electron.dockerdesktop", "com.tencent.qq"],
+            alwaysHiddenKeys: ["com.baidu.netdisk"]
+        )
+        let visibleCaps = MenuBarOrganizerLogic.visibleCapsuleItems(from: mockBarItems, config: barCfg)
+        expect(visibleCaps.map(\.id) == ["com.electron.dockerdesktop", "com.tencent.qq"], "visibleCapsuleItems excludes mainBar + alwaysHidden and applies customOrder")
+        let allSettingsCaps = MenuBarOrganizerLogic.allCapsuleItemsForSettings(from: mockBarItems, customOrderKeys: barCfg.customOrderKeys)
+        expect(allSettingsCaps.count == 3, "settings list keeps alwaysHidden item visible for toggling back")
+        let movedOK = MenuBarOrganizerLogic.moveItem(id: "com.tencent.qq", offset: -1, currentItems: allSettingsCaps, customOrderKeys: &barCfg.customOrderKeys)
+        expect(movedOK && barCfg.customOrderKeys.first == "com.tencent.qq", "moveItem reorders capsule item earlier")
+
+        // 刘海屏胶囊安全区定位测试（1512x982 主屏，safeTop=32，靠右触发时不溢出右边界且紧贴菜单栏下方）
+        expect(MenuBarOrganizerLogic.tuckTargetX(dividerMinX: 916, visibleMinX: 852, sourceWidth: 26) == 908, "tuck near the divider on a crowded MacBook")
+        expect(MenuBarOrganizerLogic.tuckTargetX(dividerMinX: 1099, visibleMinX: -223, sourceWidth: 26) == 1071, "retain wide display drop target")
+        expect(MenuBarOrganizerLogic.tuckTargetX(dividerMinX: 864, visibleMinX: 852) == 855, "tuck beside notch")
+        expect(MenuBarOrganizerLogic.tuckTargetX(dividerMinX: 864, visibleMinX: 861) == nil, "no safe drop beside notch")
+        expect(MenuBarOrganizerLogic.tuckTargetX(dividerMinX: 940, visibleMinX: 852) == 912, "normal tuck distance")
+        let capFrame = MenuBarOrganizerLogic.computeCapsuleFrame(
+            capsuleSize: NSSize(width: 400, height: 68),
+            anchorRectInCocoa: NSRect(x: 1380, y: 950, width: 22, height: 32),
+            screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982),
+            screenVisibleFrame: NSRect(x: 0, y: 0, width: 1512, height: 949),
+            safeTopInset: 32
+        )
+        expect(capFrame.maxX <= 1502 && capFrame.minX >= 10, "capsule stays inside horizontal screen margins")
+        expect(capFrame.maxY <= 949 - 6 + 1, "capsule sits cleanly below notch/menu bar safe area")
+
+        // 以逻辑点模拟不同缩放比例、竖屏、外接屏方位及侧边程序坞。
+        let displays: [(String, CGRect, CGFloat, CGFloat)] = [
+            ("compact", CGRect(x: 0, y: 0, width: 1024, height: 640), 0, 0),
+            ("notch", CGRect(x: 0, y: 0, width: 1728, height: 1117), 38, 0),
+            ("portrait-left", CGRect(x: -900, y: -120, width: 900, height: 1600), 0, 58),
+            ("above", CGRect(x: -223, y: 982, width: 1920, height: 1080), 0, 0),
+            ("right", CGRect(x: 1512, y: 0, width: 2560, height: 1440), 0, 72),
+            ("narrow", CGRect(x: 0, y: -720, width: 600, height: 720), 0, 46)
+        ]
+        for (name, screen, inset, dock) in displays {
+            let top = max(25, inset)
+            let visible = CGRect(x: screen.minX + dock, y: screen.minY, width: screen.width - dock,
+                                 height: screen.height - top)
+            for mode in MenuBarRowMode.allCases {
+                for count in [1, 14, 17, 38, 60] {
+                    let columns = mode.columns(count: count, availableWidth: visible.width)
+                    let rows = (count + columns - 1) / columns
+                    let size = CGSize(width: max(128, columns * 40 + 60), height: rows * 40 + 12)
+                    let fits = [visible.minX, visible.midX, visible.maxX - 24].allSatisfy { x in
+                        let anchor = CGRect(x: x, y: visible.maxY, width: 24, height: top)
+                        let panel = MenuBarOrganizerLogic.computeCapsuleFrame(capsuleSize: size,
+                            anchorRectInCocoa: anchor, screenFrame: screen,
+                            screenVisibleFrame: visible, safeTopInset: inset)
+                        return visible.contains(panel) && panel.maxY <= visible.maxY - 5
+                    }
+                    expect(fits, "\(name) \(mode) keeps \(count) icons and settings on screen")
+                }
+            }
+        }
+
+        expect(MenuBarOrganizerLogic.detectConflictingSpacerWidth(windows: [("OtherHider", 25, 5005)]), "detects conflicting wide spacer")
+        expect(!MenuBarOrganizerLogic.detectConflictingSpacerWidth(windows: [(AppConfig.appName, 25, 5000), ("WeChat", 25, 28)]), "ignores own spacer and normal icons")
+
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
+    }
+    static func testIndicatorAndDisplayChange(items: [MenuBarAppItem]) {
+        func status(_ value: String, app: String = "QQ", id: String = "com.tencent.qq") -> StatusIndicator? {
+            StatusIndicator.parse(bundleID: id, appName: app, values: [value])
+        }
+        expect(status("1") == .unread("1"), "QQ exposes count as plain text")
+        expect(status(" QQ（2） ") == .unread("2"), "app-prefixed count")
+        expect(status("0") == nil && status("QQ") == nil, "read clears status")
+        expect(status("135") == .unread("99+") && status("99+") == .unread("99+"), "cap display width")
+        expect(status("7", app: "微信", id: "com.tencent.xinWeChat") == .unread("7"), "wechat badge")
+        expect(status("飞书 13", app: "飞书", id: "com.bytedance.macos.feishu") == .unread("13"), "feishu badge")
+        expect(status("3 条未读消息", id: "example.test") == .unread("3"), "explicit count on a third-party app")
+        expect(status("有新消息") == .unread(nil), "do not invent a number")
+        expect(status("4 unread messages", id: "example.test") == .unread("4"), "English unread metadata")
+        expect(status("85", id: "example.test") == nil && status("3.4 MB/s") == nil && status("85%") == nil, "no metrics as unread")
+        expect(status("connected") == .connected && status("未连接") == .disconnected, "connection is a separate state")
+        expect(status("同步中") == .syncing && status("paused") == .paused, "sync states")
+        expect(!StatusIndicator.connected.isUnread && StatusIndicator.unread(nil).isUnread, "only chat badges light the arrow")
+        expect(StatusIndicator.parse(bundleID: "com.tencent.qq", appName: "QQ", values: ["0 条未读", "已断开"]) == .disconnected, "zero unread count does not swallow subsequent disconnected state")
+        expect(StatusIndicator.parse(bundleID: "com.tencent.qq", appName: "QQ", values: ["同步中", "0 条未读"]) == .syncing, "zero unread count preserves previously parsed syncing state")
+        var sample = items
+        sample[0].indicator = .unread("2")
+        sample[1].indicator = .unread("1")
+        var config = MenuBarOrganizerConfig.default
+        config.alwaysHiddenKeys = [sample[1].id]
+        let filtered = MenuBarOrganizerLogic.visibleCapsuleItems(from: sample, config: config)
+        expect(!filtered.contains { $0.indicator?.isUnread == true }, "pinned and permanently hidden don't light the arrow")
+        let main = CGRect(x: 850, y: 0, width: 660, height: 48)
+        let upper = CGRect(x: -221, y: -1080, width: 1916, height: 48)
+        let mainItem = CGRect(x: -4158, y: 4.5, width: 35, height: 24)
+        let upperItem = mainItem.offsetBy(dx: 183.5, dy: -1081.5)
+        for (live, stale, track) in [(mainItem,upperItem,main),(upperItem,mainItem,upper)] {
+            expect(MenuBarOrganizerLogic.canReveal(live: live, spacerWidth: 5002, track: track), "current display can expose icon")
+            expect(!MenuBarOrganizerLogic.canReveal(live: stale, spacerWidth: 5002, track: track), "stale display coordinates must be discarded")
+        }
+        let spacer = CGRect(x: -4096, y: 0, width: 5002, height: 24)
+        expect(MenuBarOrganizerLogic.revealRange(items: items, spacer: spacer, dividerX: 1093, offsetX: 183.5) == 882.5...1093, "cover migrates even before the scan finishes")
+    }
+
+    static func testStatusMenu() {
+        typealias Command = MenuBarScanner.MenuCommand
+        let stub = AXUIElementCreateApplication(getpid())
+        let separator = Command(node: stub, title: "", enabled: false, checked: false, children: nil)
+        let selected = Command(node: stub, title: "选中", enabled: true, checked: true, children: nil)
+        let disabled = Command(node: stub, title: "停用", enabled: false, checked: false, children: nil)
+        let parent = Command(node: stub, title: "子菜单", enabled: true, checked: false, children: [selected, disabled])
+        let empty = Command(node: stub, title: "空", enabled: true, checked: false, children: [separator])
+        let menu = Command.makeMenu([separator, parent, separator, separator, empty, separator])
+        expect(menu.items.count == 3 && menu.items[1].isSeparatorItem, "trim menu separators")
+        let sub = menu.items.first?.submenu
+        expect(sub?.items.count == 2 && sub?.items.first?.state == .on, "nested menus keep selection")
+        expect(sub?.items.first?.target === selected, "action points to original command")
+        expect(sub?.items.last?.isEnabled == false, "disabled menu commands stay disabled")
+        expect(menu.items.last?.isEnabled == false, "empty submenus cannot run commands")
+    }
+
+    static func testHardeningAndProGate(tempDir: URL) {
+        // 1. DocumentExtractor 中文 UTF-8 按字节腰斩截断绝不再误解为 UTF-16 乱码
+        let zhDoc = tempDir.appendingPathComponent("zh_truncation.md")
+        let zhContent = "A" + String(repeating: "中文测试内容", count: 900)
+        try! zhContent.write(to: zhDoc, atomically: true, encoding: .utf8)
+        let preview = DocumentExtractor.extractShortPreviewSync(for: zhDoc, maxChars: 1200)
+        expect(preview.hasPrefix("A中文测试内容"), "UTF-8 truncated Chinese doc decodes cleanly without UTF-16 mojibake")
+        // 含 NUL 字节的未知二进制文件跳过不乱码
+        let binSlice = Data([0x89, 0x50, 0x4E, 0x47, 0x00, 0x01, 0x02, 0x03])
+        expect(DocumentExtractor.decodeTextSafely(binSlice) == nil, "binary data with NUL byte rejected")
+        // UTF-16 BOM 文本正常解码
+        let utf16Data = "Hello中文".data(using: .utf16)!
+        expect(DocumentExtractor.decodeTextSafely(utf16Data) == "Hello中文", "UTF-16 with BOM decodes cleanly")
+
+        // 2. FastTranslator MyMemory 源语言识别（中/英/日）
+        expect(FastTranslator.detectMyMemorySourceCode(for: "今天天气真不错，适合写代码。", targetCode: "en") == "zh-CN", "MyMemory detects Chinese")
+        expect(FastTranslator.detectMyMemorySourceCode(for: "The quick brown fox jumps over the lazy dog.", targetCode: "zh-CN") == "en", "MyMemory detects English")
+        expect(FastTranslator.detectMyMemorySourceCode(for: "今日はとても良い天気です。", targetCode: "zh-CN") == "ja", "MyMemory detects Japanese")
+
+        // 3. FileInspector 哈希计算安全支持取消且使用不抛异常的读取接口
+        let hashFile = tempDir.appendingPathComponent("hash_sample.txt")
+        try! Data("SparkDot".utf8).write(to: hashFile)
+        expect(FileInspectorWindowController.computeSHA256(for: hashFile, isCancelled: { true }) == nil, "SHA256 respects cancellation")
+        expect(FileInspectorWindowController.computeMD5(for: hashFile, isCancelled: { true }) == nil, "MD5 respects cancellation")
+        expect(FileInspectorWindowController.computeSHA256(for: hashFile)?.count == 64, "SHA256 returns 64 hex chars")
+        expect(FileInspectorWindowController.computeMD5(for: hashFile)?.count == 32, "MD5 returns 32 hex chars")
+
+        // 4. ProGate 统一门禁：6 项 PRO 功能在预览阶段全部开放并统一带 PRO 标
+        expect(ProFeature.allCases.count == 6, "ProFeature defines all 6 first-batch Pro tools")
+        for feature in ProFeature.allCases {
+            expect(ProGate.isAvailable(feature), "ProGate previewOpen unlocks \(feature.rawValue)")
+            expect(ProGate.canUse(feature), "ProGate.canUse allows \(feature.rawValue)")
+        }
+        expect(ProGate.menuTitle("菜单栏收纳").hasSuffix("PRO"), "ProGate.menuTitle appends PRO badge")
+        expect(ProGate.buttonTitle("长截图").hasSuffix("PRO"), "ProGate.buttonTitle appends PRO badge")
     }
 }
