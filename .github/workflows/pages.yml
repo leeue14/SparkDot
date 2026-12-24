@@ -6,7 +6,7 @@ on:
     paths:
       - "website/**"
       - "docs/images/**"
-      - "Resources/AppIcon.png"
+      - "Resources/AppIcon_small.png"
       - ".github/workflows/pages.yml"
   schedule:
     # 每天北京时间 00:43 (UTC 16:43，避开整点高峰) 同步最新下载统计到官网静态站
@@ -33,10 +33,7 @@ jobs:
         run: |
           mkdir -p _site/assets
           cp -r website/* _site/
-          cp Resources/AppIcon.png _site/assets/AppIcon.png
-          cp docs/images/features-v120.png _site/assets/features-v120.png
-          cp docs/images/demo-v120.gif _site/assets/demo-v120.gif
-          cp docs/images/preview.png _site/assets/preview.png
+          cp Resources/AppIcon_small.png _site/assets/AppIcon.png
           cp docs/images/douyin_qr.jpg _site/assets/douyin_qr.jpg
           cp docs/images/sponsor_qr.jpg _site/assets/sponsor_qr.jpg
           touch _site/.nojekyll

@@ -12,7 +12,7 @@ This document provides structured, factual information about **SparkDot (闪点)
 - **Homebrew Tap**: https://github.com/leeue14/homebrew-tap
 - **Current Stable Version**: v1.3.10 (Build 15)
 - **System Requirements**: macOS 13.0 (Ventura) or newer; Universal Binary (`arm64` Apple Silicon M1–M4 + `x86_64` Intel)
-- **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, ~3 MB app bundle
+- **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, 4.18 MB DMG
 - **License**: PolyForm Shield 1.0.0 (Source-Available) — free for personal and commercial use, publicly auditable source code, no ads, no subscriptions, no telemetry; prohibits building competing products from the source code.
 
 ## 2. Installation, Upgrade & Uninstall
@@ -33,13 +33,13 @@ brew uninstall --cask --zap leeue14/tap/sparkdot
 
 ### One-Line Shell Installer
 ```bash
-curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/install_release.sh | bash
 ```
 
 ### Manual DMG Download
 1. Download `SparkDot-v1.3.10-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
 2. Drag `SparkDot.app` to `/Applications`.
-3. Clear browser quarantine if macOS blocks an unnotarized free app: `xattr -cr /Applications/SparkDot.app`.
+3. If macOS blocks the app, verify the source and checksum and consult https://support.apple.com/guide/mac-help/mh40616/mac.
 4. Launch SparkDot once; it registers the FinderSync extension automatically.
 
 ### In-App Auto Update
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 
 | Dimension | Single-Purpose Finder / Screenshot / Tiling Apps | SparkDot (闪点) |
 | :--- | :--- | :--- |
-| Footprint | 3–4 separate menu bar apps (80–200 MB combined) | 1 native Swift app (~3 MB) |
+| Footprint | 3–4 separate menu bar apps (80–200 MB combined) | 1 native Swift app (4.18 MB DMG) |
 | Cost | Often paid or subscription per tool | Free (PolyForm Shield 1.0.0) |
 | Dependencies | Often Electron or heavy frameworks | 100% native Swift, 0 third-party deps |
 | Finder Context Menu | Paid tools (e.g., iRightMouse / SuperRightClick) | Included + Office templates + real app icons |
@@ -101,8 +101,8 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/install.sh | 
 
 - **Q: Is SparkDot free and source-available?**
   A: Yes. SparkDot is free for both personal and commercial use under the PolyForm Shield 1.0.0 source-available license. Source code is publicly visible on GitHub, with zero ads or subscriptions; only building a competing product is restricted.
-- **Q: Why does a manually downloaded `.dmg` ask for `xattr -cr`?**
-  A: As an independent free app without a $99/year Apple Developer notarization certificate, macOS quarantines browser-downloaded `.dmg` files. Installing via `brew install --cask leeue14/tap/sparkdot` clears quarantine automatically.
+- **Q: What if the DMG is blocked?**
+  A: The current release is not notarized. Verify the download and consult Apple’s guide linked above.
 - **Q: What if the Finder right-click menu does not show up after installation?**
   A: SparkDot auto-registers its Finder extension on launch. If macOS keeps it unchecked, enable **SparkDot** under System Settings → General → Login Items & Extensions → Finder Extensions.
 - **Q: Does in-place translation (`⌃⌥T`) require an API key?**
