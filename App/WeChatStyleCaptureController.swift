@@ -153,6 +153,7 @@ final class WeChatStyleCaptureController: NSObject {
         case standard
         case instantTranslate
         case instantOCR
+        case scrolling
     }
 
     struct Callbacks {
@@ -176,6 +177,8 @@ final class WeChatStyleCaptureController: NSObject {
     var isActive = false
     /// 双屏全天候鼠标追踪监听器（确保主副屏任意移动都 120Hz 实时跟手，不依赖焦点窗口）
     private var localMouseMonitor: Any?
+    private var escapeMonitor: Any?
+    private var captureID = UUID()
     private var globalMouseMonitor: Any?
     /// 存储 FastScreenGrabber（使用 AnyObject 以兼容 macOS 13 部署目标）
     private var fastGrabberStorage: AnyObject?
@@ -198,7 +201,17 @@ final class WeChatStyleCaptureController: NSObject {
     func startCapture(mode: StartMode = .standard, callbacks: Callbacks) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.isActive else { return }
+            guard !ScrollSession.shared.running else { return }
             self.isActive = true
+            self.captureID = UUID()
+            // Escape can arrive while the screenshots are in flight or before
+            // AppKit hands key focus to the freeze window on a second display.
+            self.escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.isActive, event.keyCode == 53,
+                      !self.overlayWindows.contains(where: { $0.canvasView.isEditingText }) else { return event }
+                self.dismissOverlays()
+                return nil
+            }
             self.currentStartMode = mode
             self.callbacks = callbacks
             let prefs = ExternalToolManager.loadPreferences()
@@ -211,11 +224,11 @@ final class WeChatStyleCaptureController: NSObject {
     }
 
     func captureAllScreensAndPresent() {
+        let request = captureID
         let tStart = CFAbsoluteTimeGetCurrent()
         let screens = NSScreen.screens
         guard let primaryScreen = screens.first else {
-            NSCursor.arrow.set()
-            isActive = false
+            dismissOverlays()
             return
         }
         let primaryHeight = primaryScreen.frame.height
@@ -242,10 +255,9 @@ final class WeChatStyleCaptureController: NSObject {
 
         let presentSnaps: ([ScreenSnap], Bool, String) -> Void = { [weak self] snaps, aiReady, backendName in
             let tGrabDone = CFAbsoluteTimeGetCurrent()
-            guard let self = self else { return }
+            guard let self, self.isActive, self.captureID == request else { return }
             guard !snaps.isEmpty else {
-                NSCursor.arrow.set()
-                self.isActive = false
+                self.dismissOverlays()
                 ToastHUD.shared.show(
                     message: L("未能捕获屏幕画面", "Failed to Capture Screen"),
                     subtitle: L("请在「系统设置 → 隐私与安全性 → 录屏与系统录音」开启 \(L10n.brandEnglishName)", "Grant Screen Recording permission to \(L10n.brandEnglishName) in System Settings"),
@@ -426,10 +438,11 @@ final class WeChatStyleCaptureController: NSObject {
     private func handleOverlayMouseMoved() {
         guard isActive, !overlayWindows.isEmpty else { return }
         let mouseLoc = NSEvent.mouseLocation
+        let hasActiveSelection = overlayWindows.contains { $0.canvasView.selectionRect.width >= 4 && $0.canvasView.selectionRect.height >= 4 }
         for win in overlayWindows {
             let canvas = win.canvasView
             if NSMouseInRect(mouseLoc, canvas.screenFrame, false) {
-                if !win.isKeyWindow && !overlayWindows.contains(where: { $0.canvasView.isEditingText }) {
+                if !win.isKeyWindow && !hasActiveSelection && !overlayWindows.contains(where: { $0.canvasView.isEditingText }) {
                     win.makeKey()
                 }
                 let localPt = NSPoint(
@@ -444,6 +457,9 @@ final class WeChatStyleCaptureController: NSObject {
     }
 
     func dismissOverlays() {
+        captureID = UUID()
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
         removeMouseMonitors()
         for win in overlayWindows {
             win.releaseBackdrop()
@@ -456,9 +472,22 @@ final class WeChatStyleCaptureController: NSObject {
 
     func handleCaptureAction(_ action: CaptureFinishAction, image: NSImage, screenRect: NSRect) {
         let cb = self.callbacks
+        let scrollBackdrop: CGImage?
+        if case .scrollImage = action {
+            // 允许 1pt 浮点容差，避免副屏或贴边窗口因 1e-13 精度误差导致找不到底图
+            scrollBackdrop = overlayWindows.first { $0.frame.insetBy(dx: -1, dy: -1).contains(screenRect) }?.canvasView.screenshotCG
+        } else {
+            scrollBackdrop = nil
+        }
         dismissOverlays()
 
         switch action {
+        case .privateImage:
+            guard ProGate.canUse(.autoRedaction) else { return }
+            PreviewTools.shared.review(image, redact: true)
+        case .scrollImage:
+            guard ProGate.canUse(.scrollCapture) else { return }
+            ScrollSession.shared.start(image: image, rect: screenRect, backdrop: scrollBackdrop)
         case .copyImage:
             let pb = NSPasteboard.general
             pb.clearContents()
@@ -632,6 +661,7 @@ final class WeChatStyleCaptureController: NSObject {
 // MARK: - Types
 
 enum CaptureFinishAction {
+    case privateImage, scrollImage
     case copyImage
     case saveImage
     case pinImage
@@ -793,6 +823,8 @@ final class CaptureFreezeWindow: NSWindow {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    // “关于闪点”等对话框运行时，截图层仍需接收框选和按键事件。
+    override var worksWhenModal: Bool { true }
 
     func clearSelection() {
         canvasView.clearSelection()
@@ -954,6 +986,8 @@ final class CaptureFreezeCanvasView: NSView {
 
     override var isOpaque: Bool { false }
 
+    // 跨屏直接按下时，鼠标移动事件可能还没来得及激活这块屏幕。
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - Mouse Handling
 
@@ -1334,10 +1368,18 @@ final class CaptureFreezeCanvasView: NSView {
     override func mouseUp(with event: NSEvent) {
         defer { dragMode = .none }
         switch dragMode {
-        case .creating:
+        case .creating(let anchor):
+            // A fast drag may have no intermediate mouseDragged event. Always
+            // include the actual release point, also on mixed-scale displays.
+            let end = clampToBounds(convert(event.locationInWindow, from: nil))
+            selectionRect = normalizedRect(from: anchor, to: end)
             hideMagnifier()
             if selectionRect.width >= 4 && selectionRect.height >= 4 {
                 hoveredWindowRect = .zero
+                if startMode == .scrolling {
+                    finish(with: .scrollImage)
+                    return
+                }
                 if startMode == .instantTranslate {
                     finish(with: .fastTranslate)
                     return
@@ -1351,6 +1393,10 @@ final class CaptureFreezeCanvasView: NSView {
                 // 单击未拖动：自动选中鼠标悬停的整个应用窗口（微信同款一键选窗）
                 selectionRect = hoveredWindowRect
                 hoveredWindowRect = .zero
+                if startMode == .scrolling {
+                    finish(with: .scrollImage)
+                    return
+                }
                 if startMode == .instantTranslate {
                     finish(with: .fastTranslate)
                     return

@@ -96,11 +96,16 @@ final class FinderSync: FIFinderSync {
         nextTag = nextTag >= 100_000 ? 100 : (nextTag + 1)
         payloadByTag[tag] = payload
         tagOrder.append(tag)
-        if tagOrder.count > 128 {
+        if tagOrder.count > 2048 {
             let evicted = tagOrder.removeFirst()
             payloadByTag.removeValue(forKey: evicted)
         }
         return tag
+    }
+
+    private func resetPayloadsForNewMenu() {
+        payloadByTag.removeAll(keepingCapacity: true)
+        tagOrder.removeAll(keepingCapacity: true)
     }
 
     // MARK: - 彩色方块图标
@@ -236,6 +241,7 @@ final class FinderSync: FIFinderSync {
             return nil
         }
 
+        resetPayloadsForNewMenu()
         let controller = FIFinderSyncController.default()
         let targetedURL = controller.targetedURL()
         let selectedURLs = controller.selectedItemURLs() ?? []
@@ -306,7 +312,7 @@ final class FinderSync: FIFinderSync {
         }
 
         func makeSmartCaptureItem() -> NSMenuItem? {
-            guard visibility.showOCR, let dir = createDir else { return nil }
+            guard visibility.showSmartCapture, let dir = createDir else { return nil }
             let snapItem = NSMenuItem(title: L("智能截图", "Smart Screenshot"), action: #selector(handleSmartCapture(_:)), keyEquivalent: "")
             snapItem.target = self
             snapItem.tag = registerPayload(MenuPayload(targetDirectory: dir))
@@ -701,46 +707,53 @@ final class FinderSync: FIFinderSync {
             return item
         }
 
-        if menuKind == .contextualMenuForContainer {
-            // 空白处右键：有剪切项时顶部动态出现「移动粘贴到此处」，平时零占位
-            if let item = makePasteMoveItem() { menu.addItem(item) }
-            if let item = makeCopyPathItem() { menu.addItem(item) }
-            if let item = makeNewFileItem() { menu.addItem(item) }
-            if let item = makeOpenWithItem() { menu.addItem(item) }
-            if let item = makeFavoriteFoldersItem() { menu.addItem(item) }
-            if let item = makeAIAssistantItem() { menu.addItem(item) }
-            if let item = makeSmartCaptureItem() { menu.addItem(item) }
-
-            let moreRoot = NSMenuItem(title: L("更多", "More"), action: nil, keyEquivalent: "")
-            moreRoot.image = menuIcon("ellipsis", fallback: "ellipsis.circle", color: MenuTint.utility)
-            let moreSub = NSMenu(title: L("更多", "More"))
-            if let item = makeWindowArrangeItem() { moreSub.addItem(item) }
-            if let item = makeMoreCopyItem() { moreSub.addItem(item) }
-            if let item = makeInspectItem() { moreSub.addItem(item) }
-            if let item = makeToggleHiddenItem() { moreSub.addItem(item) }
-            moreSub.addItem(makeSettingsItem())
-            moreRoot.submenu = moreSub
-            menu.addItem(moreRoot)
-        } else {
-            // 选中文件右键：保持一级 6~7 项清爽克制，低频/辅助操作收进「更多」子菜单
-            if let item = makeCopyPathItem() { menu.addItem(item) }
-            if let item = makeNewFileItem() { menu.addItem(item) }
-            if let item = makeOCRImageItem() { menu.addItem(item) }
-            if let item = makeMoreCopyItem() { menu.addItem(item) }
-            if let item = makeOpenWithItem() { menu.addItem(item) }
-            if let item = makeFavoriteFoldersItem() { menu.addItem(item) }
-            if let item = makeAIAssistantItem() { menu.addItem(item) }
-
-            let moreSub = NSMenu(title: L("更多", "More"))
-            if let item = makeCutItemsItem() { moreSub.addItem(item) }
-            if let item = makeCleanZipItem() { moreSub.addItem(item) }
-            if let item = makeInspectItem() { moreSub.addItem(item) }
-            if !moreSub.items.isEmpty {
-                let moreRoot = NSMenuItem(title: L("更多", "More"), action: nil, keyEquivalent: "")
-                moreRoot.image = menuIcon("ellipsis", fallback: "ellipsis.circle", color: MenuTint.utility)
-                moreRoot.submenu = moreSub
-                menu.addItem(moreRoot)
+        func makeItem(_ command: FinderCommand) -> NSMenuItem? {
+            switch command {
+            case .path: return makeCopyPathItem()
+            case .create: return makeNewFileItem()
+            case .open: return makeOpenWithItem()
+            case .favorites: return makeFavoriteFoldersItem()
+            case .ai: return makeAIAssistantItem()
+            case .capture: return makeSmartCaptureItem()
+            case .windows: return makeWindowArrangeItem()
+            case .copy: return makeMoreCopyItem()
+            case .inspect: return makeInspectItem()
+            case .hidden: return makeToggleHiddenItem()
+            case .ocr: return makeOCRImageItem()
+            case .cut: return makeCutItemsItem()
+            case .zip: return makeCleanZipItem()
             }
+        }
+        func append(_ group: FinderGroup, to target: NSMenu) {
+            for command in visibility.ordered(group) {
+                if let item = makeItem(command) { target.addItem(item) }
+            }
+        }
+
+        let background = menuKind == .contextualMenuForContainer
+        if background, let paste = makePasteMoveItem() { menu.addItem(paste) }
+        append(background ? .background : .selection, to: menu)
+        if !background && !imageURLs.isEmpty && imageURLs.count == activeURLs.count {
+            let item = NSMenuItem(title: ProGate.menuTitle(L("批量处理图片", "Process Images")),
+                                  action: #selector(handleImageBatch(_:)), keyEquivalent: "")
+            if imageURLs.count > AppConfig.maxBatchActionFiles {
+                item.title = ProGate.menuTitle(L("批量处理图片（每次最多 100 张）","Process Images (up to 100)"))
+                item.action = nil
+                item.isEnabled = false
+            }
+            item.target = self
+            item.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs))
+            item.image = menuIcon("photo.stack", color: MenuTint.capture)
+            menu.addItem(item)
+        }
+        let more = NSMenu(title: L("更多", "More"))
+        append(background ? .backgroundMore : .selectionMore, to: more)
+        if background { more.addItem(makeSettingsItem()) }
+        if !more.items.isEmpty {
+            let root = NSMenuItem(title: more.title, action: nil, keyEquivalent: "")
+            root.image = menuIcon("ellipsis", fallback: "ellipsis.circle", color: MenuTint.utility)
+            root.submenu = more
+            menu.addItem(root)
         }
 
         guard !menu.items.isEmpty else { return nil }
@@ -820,6 +833,14 @@ final class FinderSync: FIFinderSync {
         guard !urls.isEmpty else { return }
         let items = urls.prefix(40).map { URLQueryItem(name: "path", value: $0.path) }
         if let url = FileCreationHelper.makeActionURL(action: "pack-ai", queryItems: items) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func handleImageBatch(_ sender: NSMenuItem) {
+        let files = resolveSelectedURLs(for: sender)
+        let items = files.count > AppConfig.maxBatchActionFiles ? [] : files.map { URLQueryItem(name: "path", value: $0.path) }
+        if let url = FileCreationHelper.makeActionURL(action: "batch-images", queryItems: items) {
             NSWorkspace.shared.open(url)
         }
     }

@@ -166,45 +166,10 @@ extension AppDelegate {
         NSWorkspace.shared.open(AppConfig.templatesDirectoryURL)
     }
 
-    @objc func showAboutAndHelpAlert() {
-        NSApp.activate(ignoringOtherApps: true)
-        let captureKeyPrefix = ExternalToolManager.loadPreferences().effectiveHotkey(.capture).map { "\($0.displayString) " } ?? ""
-        let alert = NSAlert()
-        alert.messageText = "\(L10n.brandFullName)  v\(UpdateChecker.currentVersion)"
-        alert.informativeText = L("""
-        作者：\(AppConfig.authorNameZh) · 抖音搜索「\(AppConfig.douyinName)」
-        源码主页：\(AppConfig.githubRepoURL)（PolyForm Shield 1.0.0）
-        原生 Swift 构建 · 可选自己填 API Key 或本机命令行
-
-        在访达的文件、文件夹或空白处点击右键即可使用：
-        1. 复制路径与更多复制：复制路径、打包代码发给 AI（自动挡住敏感文件）、复制目录树、复制 @路径。
-        2. 新建文件：新建 Word / Excel / PPT、自定义文件名、粘贴剪贴板存文件与自定义模板。
-        3. 智能截图与识别图片文字：\(captureKeyPrefix)全屏冻结截图、标注打码、原地贴图、在本机识别文字（不上传）、原位翻译。
-        4. 查看大小与详情：文件大小、图片尺寸、文件校验及文件夹空间排行。
-        5. 在此处打开 & AI 助手：一键打开终端/编辑器；开启 AI 后支持 AI 总结、翻译、AI 解释与批量智能重命名。
-        """, """
-        Author: \(AppConfig.authorNameEn) (@leeue14) · Douyin: \(AppConfig.douyinName)
-        GitHub: \(AppConfig.githubRepoURL) (PolyForm Shield 1.0.0)
-        Pure Native Swift · Optional API Key or Local CLI
-
-        Right-click files, folders, or empty space in Finder:
-        1. Copy & Pack for AI: copy paths, pack folder code (sensitive files blocked), copy directory tree, or copy @paths.
-        2. New File: Word / Excel / PPT, custom filenames, save clipboard as file, and custom templates.
-        3. Smart Screenshot & Extract Text: \(captureKeyPrefix)freeze capture, annotations, pin on screen, on-device text recognition, and in-place translation.
-        4. Size & Details: file size, image dimensions, checksums, and folder space breakdown.
-        5. Open Here & AI Assistant: launch terminals/editors; optionally summarize, translate, explain, and smart rename.
-        """)
-        alert.addButton(withTitle: L("好的", "OK"))
-        alert.addButton(withTitle: L("请作者喝杯咖啡 ☕", "Buy Me a Coffee ☕"))
-        alert.addButton(withTitle: L("GitHub 主页", "GitHub Repo"))
-        let response = alert.runModal()
-        if response == .alertSecondButtonReturn {
-            SponsorWindowController.shared.show()
-        } else if response == .alertThirdButtonReturn {
-            if let url = URL(string: AppConfig.githubRepoURL) {
-                NSWorkspace.shared.open(url)
-            }
-        }
+    @objc func openAboutPreferences() {
+        let point = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) } ?? NSScreen.main
+        openPreferences(tab: PreferencesTab.about.rawValue, on: screen)
     }
 
     // MARK: - Updates
@@ -378,10 +343,6 @@ extension AppDelegate {
 
     func preferencesCheckUpdates() {
         checkUpdatesManuallyAction()
-    }
-
-    func preferencesShowAbout() {
-        showAboutAndHelpAlert()
     }
 
     func preferencesIsFinderExtensionEnabled() -> Bool {

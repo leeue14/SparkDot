@@ -350,6 +350,8 @@ final class TranslateOverlayWindowController: MSWindowController {
 
     private var translatedBlocks: [String] = []
     private var fullTranslatedText: String = ""
+    private var translationID = UUID()
+    private weak var translationEditor: NSTextView?
     private var currentTarget: FastTranslateTarget = .auto
     private var isTranslating = true
     private var lastErrorMessage: String?
@@ -365,6 +367,7 @@ final class TranslateOverlayWindowController: MSWindowController {
     private let targetPopup = MSNativePopUpButton(frame: .zero, pullsDown: false)
     private let aiButton = MSNativeButton(title: L("AI 解释", "AI Explain"), target: nil, action: nil)
     private let copyButton = MSNativeButton(title: L("复制译文", "Copy"), target: nil, action: nil)
+    private let retryButton = MSNativeButton(title: L("重试", "Retry"), target: nil, action: nil)
     private let spinner = NSProgressIndicator()
 
     private var sourceTextAll: String {
@@ -473,6 +476,7 @@ final class TranslateOverlayWindowController: MSWindowController {
             onToggleOriginal: { [weak self] showOrig in
                 self?.showOriginalOnly = showOrig
             },
+            onRetry: { [weak self] in self?.retryTranslation() },
             onCopyText: { [weak self] in
                 self?.handleCopy()
             },
@@ -520,7 +524,7 @@ final class TranslateOverlayWindowController: MSWindowController {
     }
 
     private func copyCompositeOverlayImage() {
-        guard let img = sourceImage else { return }
+        guard !isTranslating, lastErrorMessage == nil, !translatedBlocks.isEmpty, let img = sourceImage else { return }
         let composite = TranslatedImageRenderer.renderCompositeImage(
             sourceImage: img,
             blocks: ocrBlocks,
@@ -540,7 +544,7 @@ final class TranslateOverlayWindowController: MSWindowController {
     }
 
     private func saveCompositeOverlayImage() {
-        guard let img = sourceImage else { return }
+        guard !isTranslating, lastErrorMessage == nil, !translatedBlocks.isEmpty, let img = sourceImage else { return }
         let composite = TranslatedImageRenderer.renderCompositeImage(
             sourceImage: img,
             blocks: ocrBlocks,
@@ -625,7 +629,10 @@ final class TranslateOverlayWindowController: MSWindowController {
         topRight.spacing = 6
         topRight.translatesAutoresizingMaskIntoConstraints = false
 
-        let bottomRight = NSStackView(views: [aiButton, copyButton])
+        retryButton.bezelStyle = .rounded
+        retryButton.target = self
+        retryButton.action = #selector(retryTranslation)
+        let bottomRight = NSStackView(views: [aiButton, retryButton, copyButton])
         bottomRight.orientation = .horizontal
         bottomRight.alignment = .centerY
         bottomRight.spacing = 8
@@ -651,10 +658,21 @@ final class TranslateOverlayWindowController: MSWindowController {
         renderContent(isLoading: true, errorMessage: nil)
     }
 
+    @objc private func retryTranslation() {
+        guard !isClosed, !isTranslating, lastErrorMessage != nil else { return }
+        runFastTranslate()
+    }
+
     private func runFastTranslate() {
+        let requestID = UUID()
+        translationID = requestID
+        translatedBlocks = []
+        fullTranslatedText = ""
+        translationEditor = nil
         isTranslating = true
         lastErrorMessage = nil
         spinner.startAnimation(nil)
+        renderContent(isLoading: true, errorMessage: nil)
         inPlacePanel?.updateState(isLoading: true, translations: translatedBlocks, errorMessage: nil, showOriginalOnly: showOriginalOnly)
 
         let inputBlocks: [String]
@@ -668,7 +686,7 @@ final class TranslateOverlayWindowController: MSWindowController {
         }
 
         FastTranslator.translateBlocks(inputBlocks, target: currentTarget) { [weak self] result in
-            guard let self = self, !self.isClosed else { return }
+            guard let self = self, !self.isClosed, self.translationID == requestID else { return }
             self.isTranslating = false
             self.spinner.stopAnimation(nil)
             switch result {
@@ -697,11 +715,17 @@ final class TranslateOverlayWindowController: MSWindowController {
     }
 
     private func renderContent(isLoading: Bool, errorMessage: String?) {
+        translationEditor = nil
         contentContainer.subviews.forEach { $0.removeFromSuperview() }
-        compareButton.isHidden = !(hasImageOverlay && showImageOverlayInDialog)
+        let ready = !isLoading && errorMessage == nil
+        retryButton.isHidden = errorMessage == nil
+        copyButton.isHidden = errorMessage != nil
+        copyButton.isEnabled = ready
+        modeButton.isEnabled = ready
+        compareButton.isHidden = !(ready && hasImageOverlay && showImageOverlayInDialog)
 
         let bodyView: NSView
-        if showImageOverlayInDialog, let img = sourceImage, !ocrBlocks.isEmpty {
+        if ready, showImageOverlayInDialog, let img = sourceImage, !ocrBlocks.isEmpty {
             bodyView = AdaptiveImageOverlayCanvas(
                 image: img,
                 blocks: ocrBlocks,
@@ -729,7 +753,7 @@ final class TranslateOverlayWindowController: MSWindowController {
             fillAlpha: 0.88,
             borderColor: .separatorColor,
             borderWidth: 0.6,
-            cornerRadius: 10
+            cornerRadius: 14
         )
 
         let origSingle = sourceTextAll.replacingOccurrences(of: "\n", with: " ")
@@ -758,7 +782,8 @@ final class TranslateOverlayWindowController: MSWindowController {
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
         let tv = NSTextView()
-        tv.isEditable = true
+        tv.isEditable = !isLoading && errorMessage == nil
+        if tv.isEditable { translationEditor = tv }
         tv.isSelectable = true
         tv.isRichText = false
         tv.drawsBackground = false
@@ -809,6 +834,22 @@ final class TranslateOverlayWindowController: MSWindowController {
     // MARK: - Actions
 
     @objc private func toggleViewMode() {
+        guard !isTranslating, lastErrorMessage == nil else { return }
+        if let edit = translationEditor?.string, edit != fullTranslatedText {
+            // 原图的每个文字框都要有对应的译文。对不上时留在编辑窗，避免把文字贴错位置。
+            guard let blocks = FastTranslator.alignTranslatedLines(edit, originals: translatedBlocks) else {
+                ToastHUD.shared.show(
+                    message: L("无法盖回原图", "Cannot apply edits to the image"),
+                    subtitle: L("请保留每段译文，段落之间用换行分隔。", "Keep one translation per text block, separated by line breaks."),
+                    symbol: "exclamationmark.triangle", tint: .systemOrange, duration: 2.5
+                )
+                return
+            }
+            fullTranslatedText = edit
+            translatedBlocks = blocks
+        }
+        showOriginalOnly = false
+        compareButton.title = L("看原图", "Original")
         // 如果携带网页原坐标，点击直接 1:1 盖回网页原位置
         if canPresentInPlace {
             presentInPlaceOverlay()
@@ -847,7 +888,8 @@ final class TranslateOverlayWindowController: MSWindowController {
     }
 
     @objc private func handleCopy() {
-        let text = fullTranslatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isTranslating, lastErrorMessage == nil else { return }
+        let text = (translationEditor?.string ?? fullTranslatedText).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         onCopy(text)
         ToastHUD.shared.show(
@@ -874,7 +916,7 @@ private final class AdaptiveImageOverlayCanvas: NSView {
         self.showOriginalOnly = showOriginalOnly
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = 14
         layer?.masksToBounds = true
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.16).cgColor
         layer?.borderWidth = 0.6
@@ -919,11 +961,13 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
     private let toolbarPanel: NSPanel
     private let statusLabel = NSTextField(labelWithString: "")
     private let compareBtn = NSButton(title: L("原图", "Orig"), target: nil, action: nil)
+    private let retryBtn = NSButton(title: L("重试", "Retry"), target: nil, action: nil)
     private let copyBtn = NSButton(title: L("复制", "Copy"), target: nil, action: nil)
     private let textWinBtn = NSButton(title: L("译文窗", "Text"), target: nil, action: nil)
     private let closeBtn = NSButton(title: "×", target: nil, action: nil)
 
     private let onToggleOriginal: (Bool) -> Void
+    private let onRetry: () -> Void
     private let onCopyText: () -> Void
     private let onCopyCompositeImage: () -> Void
     private let onSaveCompositeImage: () -> Void
@@ -941,6 +985,7 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
         screenRect: NSRect,
         hasAIExplain: Bool,
         onToggleOriginal: @escaping (Bool) -> Void,
+        onRetry: @escaping () -> Void,
         onCopyText: @escaping () -> Void,
         onCopyCompositeImage: @escaping () -> Void,
         onSaveCompositeImage: @escaping () -> Void,
@@ -949,6 +994,7 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
         onClose: @escaping () -> Void
     ) {
         self.onToggleOriginal = onToggleOriginal
+        self.onRetry = onRetry
         self.onCopyText = onCopyText
         self.onCopyCompositeImage = onCopyCompositeImage
         self.onSaveCompositeImage = onSaveCompositeImage
@@ -1049,12 +1095,13 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
         }
 
         stylePillBtn(compareBtn, action: #selector(toggleCompare))
+        stylePillBtn(retryBtn, action: #selector(handleRetryClick))
         stylePillBtn(copyBtn, action: #selector(handleCopyClick))
         stylePillBtn(textWinBtn, action: #selector(handleTextWinClick))
         stylePillBtn(closeBtn, action: #selector(handleCloseClick))
         closeBtn.widthAnchor.constraint(equalToConstant: 24).isActive = true
 
-        let stack = NSStackView(views: [statusLabel, compareBtn, copyBtn, textWinBtn, closeBtn])
+        let stack = NSStackView(views: [statusLabel, compareBtn, retryBtn, copyBtn, textWinBtn, closeBtn])
         stack.orientation = .horizontal
         stack.alignment = .centerY
         stack.spacing = 5
@@ -1074,6 +1121,8 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
         self.isLoading = isLoading
         self.showOriginalOnly = showOriginalOnly
 
+        statusLabel.toolTip = nil
+        retryBtn.isHidden = errorMessage == nil
         canvasView.updateRender(
             isLoading: isLoading,
             translations: translations,
@@ -1090,7 +1139,8 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
         } else if let err = errorMessage {
             statusLabel.isHidden = false
             statusLabel.textColor = .systemOrange
-            statusLabel.stringValue = err
+            statusLabel.stringValue = L("翻译失败", "Translation failed")
+            statusLabel.toolTip = err
             compareBtn.isHidden = true
             copyBtn.isHidden = true
         } else {
@@ -1192,13 +1242,14 @@ private final class InPlaceTranslationOverlayPanel: NSPanel {
     }
 
     @objc private func toggleCompare() {
-        guard !isLoading else { return }
+        guard !isLoading, !compareBtn.isHidden else { return }
         showOriginalOnly.toggle()
         onToggleOriginal(showOriginalOnly)
         compareBtn.title = showOriginalOnly ? L("看覆译", "Overlay") : L("看原图", "Original")
         canvasView.setShowOriginalOnly(showOriginalOnly)
     }
 
+    @objc private func handleRetryClick() { onRetry() }
     @objc private func handleCopyClick() { onCopyText() }
     @objc private func handleTextWinClick() { onOpenTextWindow() }
     @objc private func handleCloseClick() { closePanel() }
@@ -1260,7 +1311,6 @@ private final class InPlaceOverlayCanvasView: NSView {
         self.translations = translations
         self.showOriginalOnly = showOriginalOnly
         self.renderGeneration += 1
-        let gen = self.renderGeneration
 
         if isLoading {
             layer?.borderColor = NSColor.systemOrange.withAlphaComponent(0.90).cgColor
@@ -1271,24 +1321,13 @@ private final class InPlaceOverlayCanvasView: NSView {
         }
 
         if !isLoading, errorMessage == nil, !translations.isEmpty {
-            let srcImg = self.sourceImage
-            let blks = self.blocks
-            let trans = translations
-            let targetSize = srcImg.size
-            // 后台线程完成 PixelBuffer 采样与高清融图合成，避免主线程瞬间掉帧
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let rendered = TranslatedImageRenderer.renderCompositeImage(
-                    sourceImage: srcImg,
-                    blocks: blks,
-                    translations: trans,
-                    targetPointSize: targetSize
-                )
-                DispatchQueue.main.async {
-                    guard let self = self, self.renderGeneration == gen else { return }
-                    self.cachedCompositeImage = rendered
-                    self.needsDisplay = true
-                }
-            }
+            // AppKit / TextKit 绘图仅可在主线程执行，避免后台与 draw(_:) 并发访问 sourceImage 和排版引擎
+            self.cachedCompositeImage = TranslatedImageRenderer.renderCompositeImage(
+                sourceImage: self.sourceImage,
+                blocks: self.blocks,
+                translations: translations,
+                targetPointSize: self.sourceImage.size
+            )
         } else {
             self.cachedCompositeImage = nil
         }
@@ -1337,20 +1376,25 @@ private final class InPlaceOverlayCanvasView: NSView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu(title: "")
+        menu.autoenablesItems = false
+        let ready = !isLoading && !translations.isEmpty
         let toggleItem = NSMenuItem(
             title: showOriginalOnly ? L("切换为原位覆译 (Space)", "Show Overlay (Space)") : L("切换为原图对照 (Space)", "Show Original (Space)"),
             action: #selector(menuToggleOriginal),
             keyEquivalent: ""
         )
         toggleItem.target = self
+        toggleItem.isEnabled = ready
         menu.addItem(toggleItem)
 
-        let copyText = NSMenuItem(title: L("复制中文译文 (⌘C)", "Copy Translation (⌘C)"), action: #selector(menuCopyText), keyEquivalent: "")
+        let copyText = NSMenuItem(title: L("复制译文 (⌘C)", "Copy Translation (⌘C)"), action: #selector(menuCopyText), keyEquivalent: "")
         copyText.target = self
+        copyText.isEnabled = ready
         menu.addItem(copyText)
 
         let copyImg = NSMenuItem(title: L("复制覆译图片", "Copy Translated Image"), action: #selector(menuCopyImage), keyEquivalent: "")
         copyImg.target = self
+        copyImg.isEnabled = ready
         menu.addItem(copyImg)
 
         let openText = NSMenuItem(title: L("打开译文编辑窗 / 切换语种", "Open Text Window / Switch Language"), action: #selector(menuOpenText), keyEquivalent: "")
@@ -1365,6 +1409,7 @@ private final class InPlaceOverlayCanvasView: NSView {
 
         let saveImg = NSMenuItem(title: L("保存覆译图为 PNG…", "Save Translated PNG…"), action: #selector(menuSaveImage), keyEquivalent: "")
         saveImg.target = self
+        saveImg.isEnabled = ready
         menu.addItem(saveImg)
 
         menu.addItem(.separator())

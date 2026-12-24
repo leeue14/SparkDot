@@ -1,0 +1,201 @@
+import Cocoa
+import SwiftUI
+
+/// 检查结果留在当前页。只有用户主动检查才联网。
+struct AboutUpdateCheck: View {
+    private enum Status {
+        case idle, checking, current, failed
+        case available(String)
+    }
+    @State private var status: Status = .idle
+
+    var body: some View {
+        HStack(spacing: 8) {
+            switch status {
+            case .checking:
+                ProgressView().controlSize(.small)
+                Text(L("正在检查…", "Checking…")).foregroundStyle(.secondary)
+            case .available(let version):
+                Link(L("查看新版本 \(version)", "View version \(version)"), destination: UpdateChecker.latestReleaseWebURL)
+            case .idle, .current, .failed:
+                if case .current = status {
+                    Label(L("已是最新版本", "Up to date"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else if case .failed = status {
+                    Text(L("检查失败", "Check failed")).foregroundStyle(.secondary)
+                }
+                Button(L("检查更新", "Check for Updates")) {
+                    status = .checking
+                    UpdateChecker.checkForUpdates { result in
+                        switch result {
+                        case .success(let info):
+                            status = info.map { .available($0.version) } ?? .current
+                        case .failure: status = .failed
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct AboutSettingsTab: View {
+    private enum Disclosure { case sponsor, changes }
+    @State private var expanded: Disclosure?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let sponsorImage = Bundle.main.url(forResource: "SponsorQR", withExtension: "jpg")
+        .flatMap { NSImage(contentsOf: $0) }
+    private static let site = URL(string: "https://leeue14.github.io/SparkDot/")!
+    private static let repo = URL(string: AppConfig.githubRepoURL)!
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 5) {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable().interpolation(.high).frame(width: 86, height: 86)
+                            .accessibilityHidden(true)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
+                            Text("v\(UpdateChecker.currentVersion)").font(.body.monospacedDigit())
+                                .foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                        Text(L("让 Mac 用起来更顺手", "Everyday shortcuts for your Mac"))
+                            .foregroundStyle(.secondary)
+                    }.padding(.bottom, 5)
+
+                    if let image = Self.sponsorImage {
+                        sponsor(image).id(Disclosure.sponsor)
+                    }
+                    VStack(spacing: 0) {
+                        Button { toggle(.changes) } label: {
+                            row(L("更新日志", "Release Notes"), icon: "clock.arrow.circlepath",
+                                end: expanded == .changes ? "chevron.up" : "chevron.down")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(disclosureValue(.changes))
+                        .id(Disclosure.changes)
+                        if expanded == .changes { changes }
+                        link(L("意见反馈", "Send Feedback"), icon: "bubble.left.and.bubble.right",
+                             url: Self.repo.appendingPathComponent("issues/new"))
+                        link(L("官方网站", "Website"), icon: "globe", url: Self.site)
+                        link("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: Self.repo)
+                    }.settingsCard()
+
+                    Text(L("由 \(AppConfig.authorNameZh) 开发", "Made by \(AppConfig.authorNameEn)"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: 630)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 28).padding(.bottom, 24)
+            }.onChange(of: expanded) { section in
+                guard let section else { return }
+                // 展开后再定位，保证小窗口里能看全赞赏码或日志。
+                DispatchQueue.main.async {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                        reader.scrollTo(section, anchor: .top)
+                    }
+                }
+            }
+        }
+    }
+
+    private func toggle(_ section: Disclosure) {
+        expanded = expanded == section ? nil : section
+    }
+
+    private func disclosureValue(_ section: Disclosure) -> Text {
+        Text(expanded == section ? L("已展开", "Expanded") : L("已收起", "Collapsed"))
+    }
+
+    private func sponsor(_ image: NSImage) -> some View {
+        let open = expanded == .sponsor
+        return VStack(spacing: 0) {
+            Button { toggle(.sponsor) } label: {
+                HStack(spacing: 13) {
+                    Image(systemName: "cup.and.saucer.fill")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .frame(width: 42, height: 42)
+                        .background(.orange.opacity(0.13), in: Circle())
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(L("请作者喝杯咖啡", "Buy me a coffee")).font(.system(size: 15, weight: .semibold))
+                        Text(L("如果闪点帮你省了时间，欢迎支持我继续开发。", "If SparkDot saves you time, you can support its development."))
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    HStack(spacing: 5) {
+                        Text(open ? L("收起", "Hide") : L("微信赞赏", "WeChat"))
+                        Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.bold())
+                    }
+                    .font(.callout.weight(.medium)).fixedSize()
+                    .padding(.horizontal, 12).frame(height: 29)
+                    .background(.orange.opacity(0.15), in: Capsule())
+                }
+                .padding(.horizontal, 17).padding(.vertical, 15).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(open ? L("收起微信赞赏码", "Hide WeChat code") : L("微信赞赏", "Support via WeChat"))
+            .accessibilityValue(disclosureValue(.sponsor))
+            if open {
+                Divider().padding(.horizontal, 17)
+                VStack(spacing: 10) {
+                    Text(L("打开微信扫一扫", "Scan with WeChat")).font(.headline)
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
+                        .frame(width: 268, height: 268).background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .accessibilityLabel(L("作者的微信赞赏码", "Author’s WeChat support code"))
+                    Text(L("核心基础功能永久免费，带 PRO 标的高级功能当前开放体验，后续支持买断解锁。赞赏完全自愿，不用于解锁 Pro。", "Core features stay free forever. PRO features are open in preview and will support one-time unlock later. Tips are optional and don’t unlock Pro."))
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }.padding(16)
+            }
+        }.settingsCard()
+    }
+
+    private func row(_ title: String, icon: String, end: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 21)
+                .foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text(title)
+            Spacer()
+            Image(systemName: end).font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+        }.padding(.horizontal, 19).frame(height: 45).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func link(_ title: String, icon: String, url: URL) -> some View {
+        Divider().padding(.leading, 52)
+        Link(destination: url) { row(title, icon: icon, end: "arrow.up.right") }
+            .buttonStyle(.plain).foregroundStyle(.primary).help(url.absoluteString)
+    }
+
+    // 已发布版本的简短摘要，离线也能看。完整记录以 GitHub Releases 为准。
+    private var changes: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            note("1.3.10", date: "2026.12.21", text: L(
+                "访达能识别新版 Pages、Numbers 和 Keynote，没装的应用会自动隐藏。",
+                "Finder detects the latest Pages, Numbers and Keynote and hides apps you haven’t installed."))
+            note("1.3.9", date: "2026.12.17", text: L(
+                "截图、识字和翻译都能自定义快捷键。框选识字后可以直接复制。",
+                "Customize shortcuts for screenshots, text recognition and translation. Copy recognized text right away."))
+            note("1.3.8", date: "2026.12.14", text: L(
+                "访达可以收藏常用文件夹，右键就能把文件复制或移动过去。",
+                "Save favorite folders in Finder and copy or move files there from the context menu."))
+            Link(L("查看全部更新记录", "View all releases"), destination: UpdateChecker.releasesPageURL)
+        }.padding(.leading, 52).padding(.trailing, 20).padding(.bottom, 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func note(_ version: String, date: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("v\(version)").fontWeight(.semibold)
+                Text(verbatim: date).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}

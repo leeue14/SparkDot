@@ -9,9 +9,13 @@ EXT_BUNDLE="$APP_BUNDLE/Contents/PlugIns/${APP_NAME}FinderSync.appex"
 SDK_PATH="$(xcrun --show-sdk-path)"
 
 MODE="universal"
-if [[ "${1:-}" == "--native" ]]; then
-    MODE="native"
-fi
+for flag in "$@"; do
+    case "$flag" in
+        --native) MODE="native" ;;
+        --preview) echo "==> 提示：免费功能与 PRO 功能已统一为单安装包构建，直接编译默认包" ;;
+        *) echo "Unknown option: $flag" >&2; exit 2 ;;
+    esac
+done
 
 echo "==> 清理旧构建目录 (mode: $MODE)"
 rm -rf "$BUILD_DIR"
@@ -41,14 +45,17 @@ iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
 APP_SOURCES=(
     "$ROOT_DIR/Shared/Constants.swift"
+    "$ROOT_DIR/Shared/ProGate.swift"
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/Style.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
     "$ROOT_DIR/Shared/Hotkeys.swift"
     "$ROOT_DIR/Shared/ExternalTools.swift"
+    "$ROOT_DIR/Shared/MenuBarOrganizerConfig.swift"
     "$ROOT_DIR/Shared/WindowLayoutEngine.swift"
     "$ROOT_DIR/App/MSWindowController.swift"
     "$ROOT_DIR/App/ToastHUD.swift"
+    "$ROOT_DIR/App/ClipboardHistory.swift"
     "$ROOT_DIR/App/LocalOCR.swift"
     "$ROOT_DIR/App/FastTranslator.swift"
     "$ROOT_DIR/App/TranslateOverlayWindowController.swift"
@@ -71,19 +78,27 @@ APP_SOURCES=(
     "$ROOT_DIR/App/AIRenameWindowController.swift"
     "$ROOT_DIR/App/FileInspectorWindowController.swift"
     "$ROOT_DIR/App/PreferencesWindowController.swift"
+    "$ROOT_DIR/App/AboutSettingsTab.swift"
     "$ROOT_DIR/App/NewFileWindowController.swift"
     "$ROOT_DIR/App/AppURLRouter.swift"
+    "$ROOT_DIR/App/MenuBarScanner.swift"
+    "$ROOT_DIR/App/MenuBarSettingsTab.swift"
+    "$ROOT_DIR/App/MenuBarCapsulePanel.swift"
+    "$ROOT_DIR/App/MenuBarOrganizerController.swift"
     "$ROOT_DIR/App/StatusBarMenuController.swift"
     "$ROOT_DIR/App/AppSystemHelpers.swift"
     "$ROOT_DIR/App/main.swift"
+    "$ROOT_DIR"/App/ProPreview/*.swift
 )
 
 EXT_SOURCES=(
     "$ROOT_DIR/Shared/Constants.swift"
+    "$ROOT_DIR/Shared/ProGate.swift"
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
     "$ROOT_DIR/Shared/Hotkeys.swift"
     "$ROOT_DIR/Shared/ExternalTools.swift"
+    "$ROOT_DIR/Shared/MenuBarOrganizerConfig.swift"
     "$ROOT_DIR/FinderSyncExt/FinderSync.swift"
 )
 

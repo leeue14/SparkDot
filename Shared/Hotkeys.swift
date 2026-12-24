@@ -5,12 +5,14 @@ enum HotkeyAction: String, CaseIterable, Codable {
     case capture
     case ocr
     case translate
+    case clipboard
 
     /// Carbon 热键 ID，沿用老版本编号，事件分发表不用改
     var hotKeyID: UInt32 {
         switch self {
         case .capture:   return 101
         case .ocr:       return 102
+        case .clipboard: return 104
         case .translate: return 103
         }
     }
@@ -19,6 +21,7 @@ enum HotkeyAction: String, CaseIterable, Codable {
         switch self {
         case .capture:   return L("智能截图", "Smart Screenshot")
         case .ocr:       return L("识别图片文字", "Extract Text")
+        case .clipboard: return L("呼出文字历史", "Show Text History")
         case .translate: return L("原位翻译", "Translate in Place")
         }
     }
@@ -27,6 +30,7 @@ enum HotkeyAction: String, CaseIterable, Codable {
         switch self {
         case .capture:   return HotkeyCombo(keyCode: 0, modifiers: HotkeyCombo.control | HotkeyCombo.command)   // ⌃⌘A
         case .ocr:       return HotkeyCombo(keyCode: 1, modifiers: HotkeyCombo.control | HotkeyCombo.command)   // ⌃⌘S
+        case .clipboard: return HotkeyCombo(keyCode: 9, modifiers: HotkeyCombo.control | HotkeyCombo.command)
         case .translate: return HotkeyCombo(keyCode: 17, modifiers: HotkeyCombo.control | HotkeyCombo.option)   // ⌃⌥T
         }
     }

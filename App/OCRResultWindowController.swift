@@ -172,7 +172,7 @@ final class OCRResultWindowController: MSWindowController {
             fillAlpha: 0.92,
             borderColor: .separatorColor,
             borderWidth: 0.8,
-            cornerRadius: 10
+            cornerRadius: 14
         )
         scrollContainer.translatesAutoresizingMaskIntoConstraints = false
 

@@ -103,9 +103,41 @@ enum DocumentExtractor {
         }
 
         if let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
-            let slice = data.prefix(maxChars * 4)
-            if let text = String(data: slice, encoding: .utf8) ?? String(data: slice, encoding: .utf16) {
+            let maxBytes = maxChars * 4
+            let slice = data.count > maxBytes ? data.prefix(maxBytes) : data
+            if let text = decodeTextSafely(slice) {
                 return truncate(text, limit: maxChars)
+            }
+        }
+        return nil
+    }
+
+    /// 安全解码截断后的字节切片：
+    /// 1) UTF-16 BOM 直接按 UTF-16 解码；
+    /// 2) 含 NUL 字节的非 UTF-16 数据视为二进制文件直接跳过；
+    /// 3) UTF-8 截断时向前回退最多 3 字节避开被腰斩的多字节汉字，绝不把 UTF-8 误解为 UTF-16 乱码。
+    static func decodeTextSafely(_ slice: Data) -> String? {
+        guard !slice.isEmpty else { return "" }
+        if slice.count >= 2 {
+            let b0 = slice[slice.startIndex]
+            let b1 = slice[slice.index(after: slice.startIndex)]
+            if (b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF) {
+                let evenCount = slice.count - (slice.count % 2)
+                return String(data: slice.prefix(evenCount), encoding: .utf16)
+            }
+        }
+        // 非 UTF-16 BOM 数据若前 4KB 含 NUL 字节，判定为二进制文件
+        if slice.prefix(4096).contains(0x00) {
+            return nil
+        }
+        if let utf8 = String(data: slice, encoding: .utf8) {
+            return utf8
+        }
+        // 回退 1~3 字节避开末尾被硬截断的 UTF-8 多字节字符（中文 3 字节 / Emoji 4 字节）
+        for trim in 1...min(3, slice.count) {
+            let candidate = slice.dropLast(trim)
+            if let utf8 = String(data: candidate, encoding: .utf8) {
+                return utf8
             }
         }
         return nil

@@ -66,7 +66,7 @@ enum TerminalLauncher {
             DispatchQueue.global(qos: .userInitiated).async {
                 let bin = "\(tool.targetPath)/Contents/MacOS/wezterm"
                 if FileManager.default.isExecutableFile(atPath: bin),
-                   runProcess(bin, arguments: ["start", "--cwd", dirPath]) {
+                   launchDetachedProcess(bin, arguments: ["start", "--cwd", dirPath]) {
                     activateApp(at: tool.targetPath)
                     completion(.started(title: L("已在 WezTerm 中打开", "Opened in WezTerm"), subtitle: dirURL.lastPathComponent))
                 } else {
@@ -78,7 +78,7 @@ enum TerminalLauncher {
             DispatchQueue.global(qos: .userInitiated).async {
                 let bin = "\(tool.targetPath)/Contents/MacOS/kitty"
                 if FileManager.default.isExecutableFile(atPath: bin),
-                   runProcess(bin, arguments: ["--single-instance", "--directory", dirPath]) {
+                   launchDetachedProcess(bin, arguments: ["--single-instance", "--directory", dirPath]) {
                     activateApp(at: tool.targetPath)
                     completion(.started(title: L("已在 Kitty 中打开", "Opened in Kitty"), subtitle: dirURL.lastPathComponent))
                 } else {
@@ -178,7 +178,7 @@ enum TerminalLauncher {
             case "wezterm":
                 let bin = "\(terminal.targetPath)/Contents/MacOS/wezterm"
                 if FileManager.default.isExecutableFile(atPath: bin),
-                   runProcess(bin, arguments: ["start", "--cwd", dirPath, "--", "/bin/zsh", "-lc", shellCommand]) {
+                   launchDetachedProcess(bin, arguments: ["start", "--cwd", dirPath, "--", "/bin/zsh", "-lc", shellCommand]) {
                     activateApp(at: terminal.targetPath)
                     completion(.started(title: L("已在 WezTerm 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in WezTerm"), subtitle: dirURL.lastPathComponent))
                 } else {
@@ -188,7 +188,7 @@ enum TerminalLauncher {
             case "kitty":
                 let bin = "\(terminal.targetPath)/Contents/MacOS/kitty"
                 if FileManager.default.isExecutableFile(atPath: bin),
-                   runProcess(bin, arguments: ["--directory", dirPath, "/bin/zsh", "-lc", shellCommand]) {
+                   launchDetachedProcess(bin, arguments: ["--directory", dirPath, "/bin/zsh", "-lc", shellCommand]) {
                     activateApp(at: terminal.targetPath)
                     completion(.started(title: L("已在 Kitty 中启动 \(cliDisplayName)", "Started \(cliDisplayName) in Kitty"), subtitle: dirURL.lastPathComponent))
                 } else {
@@ -212,17 +212,22 @@ enum TerminalLauncher {
 
             default:
                 // Warp / OrcaTerm / XTerminal / Tabby / 自定义终端等不支持直接传 CLI 启动命令的终端：
-                // 在目标目录打开该终端，同时把启动命令复制到剪贴板，按 ⌘V 回车即可直接执行
-                DispatchQueue.main.async {
-                    let pb = NSPasteboard.general
-                    pb.clearContents()
-                    pb.setString(shellCommand, forType: .string)
-                }
-                openDirectory(dirURL, in: terminal) { _ in
-                    completion(.openedWithClipboardCommand(
-                        title: L("已打开 \(terminal.name)", "Opened \(terminal.name)"),
-                        subtitle: L("启动命令已复制，按 ⌘V 再回车就能运行", "Command copied. Press ⌘V, then Return")
-                    ))
+                // 先确认能成功打开该终端，再把启动命令复制到剪贴板，避免启动失败时误覆盖剪贴板
+                openDirectory(dirURL, in: terminal) { feedback in
+                    switch feedback {
+                    case .failed(let title, let detail):
+                        completion(.failed(title: title, detail: detail))
+                    case .started, .openedWithClipboardCommand:
+                        DispatchQueue.main.async {
+                            let pb = NSPasteboard.general
+                            pb.clearContents()
+                            pb.setString(shellCommand, forType: .string)
+                        }
+                        completion(.openedWithClipboardCommand(
+                            title: L("已打开 \(terminal.name)", "Opened \(terminal.name)"),
+                            subtitle: L("启动命令已复制，按 ⌘V 再回车就能运行", "Command copied. Press ⌘V, then Return")
+                        ))
+                    }
                 }
             }
         }
@@ -273,19 +278,36 @@ enum TerminalLauncher {
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: appPath), configuration: config) { _, _ in }
     }
 
+    /// 非阻塞拉起前台 GUI 终端（如 Kitty / WezTerm），重定向输出避免 64KB 管道死锁且不等待用户关闭终端窗口
+    private static func launchDetachedProcess(_ executable: String, arguments: [String]) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            return true
+        } catch {
+            launcherLogger.error("Detached launch \(executable, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
     @discardableResult
     private static func runProcess(_ executable: String, arguments: [String]) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         let errPipe = Pipe()
-        process.standardOutput = Pipe()
+        process.standardOutput = FileHandle.nullDevice
         process.standardError = errPipe
         do {
             try process.run()
+            // 先读完 stderr 再 waitUntilExit，避免子进程日志超 64KB 时管道阻塞死锁
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             if process.terminationStatus != 0 {
-                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
                 let errText = String(data: errData, encoding: .utf8) ?? ""
                 launcherLogger.error("Process \(executable, privacy: .public) exited \(process.terminationStatus): \(errText, privacy: .public)")
                 return false

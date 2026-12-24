@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
-"$ROOT_DIR/build.sh" "${1:-}"
+"$ROOT_DIR/build.sh" "$@"
 
 SRC="$ROOT_DIR/build/SparkDot.app"
 DEST="/Applications/SparkDot.app"

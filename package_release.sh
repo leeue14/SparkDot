@@ -5,8 +5,13 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_NAME="SparkDot"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$ROOT_DIR/Resources/AppInfo.plist")"
 DIST_DIR="$ROOT_DIR/dist"
-STAGE_DIR="$ROOT_DIR/build/dmg_stage"
-APP_BUNDLE="$ROOT_DIR/build/${APP_NAME}.app"
+BUILD_DIR="$ROOT_DIR/build"
+if [[ $# -gt 0 ]]; then
+    echo "Usage: ./package_release.sh" >&2
+    exit 2
+fi
+STAGE_DIR="$BUILD_DIR/dmg_stage"
+APP_BUNDLE="$BUILD_DIR/${APP_NAME}.app"
 ZIP_PATH="$DIST_DIR/${APP_NAME}-v${VERSION}-universal.zip"
 DMG_PATH="$DIST_DIR/${APP_NAME}-v${VERSION}-universal.dmg"
 

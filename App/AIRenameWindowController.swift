@@ -133,7 +133,7 @@ final class AIRenameWindowController: MSWindowController {
         scroll.backgroundColor = .textBackgroundColor
         scroll.borderType = .noBorder
         scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = 10
+        scroll.layer?.cornerRadius = 14
         scroll.layer?.masksToBounds = true
 
         let docView = FlippedContentView()

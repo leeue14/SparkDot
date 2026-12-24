@@ -29,6 +29,8 @@ final class FileInspectorWindowController: MSWindowController {
     private let md5Field = NSTextField(labelWithString: L("点击右侧按钮计算", "Click to calculate"))
     private var sha256Value: String?
     private var md5Value: String?
+    private var sha256InProgress = false
+    private var md5InProgress = false
     private var userDidResizeWindow = false
 
     init(
@@ -294,7 +296,7 @@ final class FileInspectorWindowController: MSWindowController {
             fillAlpha: 0.72,
             borderColor: .separatorColor,
             borderWidth: 0.75,
-            cornerRadius: 10
+            cornerRadius: 14
         )
         scrollCard.translatesAutoresizingMaskIntoConstraints = false
 
@@ -615,12 +617,15 @@ final class FileInspectorWindowController: MSWindowController {
             ToastHUD.shared.show(message: L("已复制 SHA-256", "SHA-256 Copied"), subtitle: String(cached.prefix(24)) + "…", symbol: "checkmark.seal.fill", tint: .systemGreen)
             return
         }
-        guard let url = targetURLs.first else { return }
+        guard !sha256InProgress, let url = targetURLs.first else { return }
+        sha256InProgress = true
         sha256Field.stringValue = L("正在计算…", "Calculating…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let digest = Self.computeSHA256(for: url)
+            let digest = Self.computeSHA256(for: url, isCancelled: { [weak self] in self?.isCancelled() ?? true })
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                self.sha256InProgress = false
+                if self.isCancelled() { return }
                 if let digest = digest {
                     self.sha256Value = digest
                     self.sha256Field.textColor = .labelColor
@@ -640,12 +645,15 @@ final class FileInspectorWindowController: MSWindowController {
             ToastHUD.shared.show(message: L("已复制 MD5", "MD5 Copied"), subtitle: cached, symbol: "checkmark.seal.fill", tint: .systemGreen)
             return
         }
-        guard let url = targetURLs.first else { return }
+        guard !md5InProgress, let url = targetURLs.first else { return }
+        md5InProgress = true
         md5Field.stringValue = L("正在计算…", "Calculating…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let digest = Self.computeMD5(for: url)
+            let digest = Self.computeMD5(for: url, isCancelled: { [weak self] in self?.isCancelled() ?? true })
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                self.md5InProgress = false
+                if self.isCancelled() { return }
                 if let digest = digest {
                     self.md5Value = digest
                     self.md5Field.textColor = .labelColor
@@ -709,30 +717,46 @@ final class FileInspectorWindowController: MSWindowController {
         return (w, h)
     }
 
-    static func computeSHA256(for url: URL) -> String? {
+    static func computeSHA256(for url: URL, isCancelled: (() -> Bool)? = nil) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = SHA256()
+        var failed = false
         while autoreleasepool(invoking: {
-            let chunk = handle.readData(ofLength: 1024 * 1024)
-            guard !chunk.isEmpty else { return false }
-            hasher.update(data: chunk)
-            return true
+            if isCancelled?() == true { failed = true; return false }
+            do {
+                guard let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty else {
+                    return false
+                }
+                hasher.update(data: chunk)
+                return true
+            } catch {
+                failed = true
+                return false
+            }
         }) {}
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return failed ? nil : hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func computeMD5(for url: URL) -> String? {
+    static func computeMD5(for url: URL, isCancelled: (() -> Bool)? = nil) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         var hasher = Insecure.MD5()
+        var failed = false
         while autoreleasepool(invoking: {
-            let chunk = handle.readData(ofLength: 1024 * 1024)
-            guard !chunk.isEmpty else { return false }
-            hasher.update(data: chunk)
-            return true
+            if isCancelled?() == true { failed = true; return false }
+            do {
+                guard let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty else {
+                    return false
+                }
+                hasher.update(data: chunk)
+                return true
+            } catch {
+                failed = true
+                return false
+            }
         }) {}
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return failed ? nil : hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - Small UI Helpers
@@ -743,7 +767,7 @@ final class FileInspectorWindowController: MSWindowController {
             fillAlpha: 0.72,
             borderColor: .separatorColor,
             borderWidth: 0.7,
-            cornerRadius: 11
+            cornerRadius: 14
         )
         card.translatesAutoresizingMaskIntoConstraints = false
 

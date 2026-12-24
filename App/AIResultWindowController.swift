@@ -28,6 +28,8 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     private var lastAssistantReply: String = ""
     private var rawMarkdownTranscript: String = ""
     private var activeReplyStartOffset: Int = 0
+    private var streamGeneration: UInt64 = 0
+    private var renderedSnapshotString: String = ""
     private var taskCache: [AITaskKind: CachedTabState] = [:]
 
     private let modeSegment = MSNativeSegmentedControl(
@@ -105,7 +107,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
         scrollView.backgroundColor = .textBackgroundColor
         scrollView.borderType = .noBorder
         scrollView.wantsLayer = true
-        scrollView.layer?.cornerRadius = 10
+        scrollView.layer?.cornerRadius = 14
         scrollView.layer?.masksToBounds = true
 
         textView.isEditable = true
@@ -301,6 +303,8 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     }
 
     private func executeStreamTurn(isFollowUp: Bool) {
+        streamGeneration &+= 1
+        let gen = streamGeneration
         streamHandle?.cancel()
         streamHandle = nil
 
@@ -348,7 +352,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
             task: currentTask,
             messages: conversationHistory,
             onDelta: { [weak self] delta in
-                guard let self = self else { return }
+                guard let self = self, self.streamGeneration == gen else { return }
                 if self.firstTokenLatency == nil {
                     self.firstTokenLatency = Date().timeIntervalSince(self.startedAt)
                 }
@@ -369,7 +373,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
                 )
             },
             onComplete: { [weak self] result in
-                guard let self = self else { return }
+                guard let self = self, self.streamGeneration == gen else { return }
                 self.isStreaming = false
                 self.streamHandle = nil
                 self.sendFollowUpButton.isEnabled = true
@@ -392,6 +396,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
                         let rendered = MarkdownLiteRenderer.render(finalText)
                         storage.replaceCharacters(in: replaceRange, with: rendered)
                         self.textView.scrollToEndOfDocument(nil)
+                        self.renderedSnapshotString = self.textView.string
                     }
                     self.statusLabel.textColor = .secondaryLabelColor
                     self.statusLabel.stringValue = L(
@@ -472,6 +477,7 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
 
     @objc private func handleStopOrRetry() {
         if isStreaming {
+            streamGeneration &+= 1
             streamHandle?.cancel()
             streamHandle = nil
             isStreaming = false
@@ -484,7 +490,9 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     }
 
     @objc private func handleCopy() {
-        let text = (lastAssistantReply.isEmpty ? textView.string : lastAssistantReply).trimmingCharacters(in: .whitespacesAndNewlines)
+        let userEdited = !renderedSnapshotString.isEmpty && textView.string != renderedSnapshotString
+        let raw = userEdited ? textView.string : (lastAssistantReply.isEmpty ? textView.string : lastAssistantReply)
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         onCopy(text)
         ToastHUD.shared.show(
@@ -496,8 +504,9 @@ final class AIResultWindowController: MSWindowController, NSTextFieldDelegate {
     }
 
     @objc private func handleSaveMarkdown() {
-        let text = (rawMarkdownTranscript.isEmpty ? textView.string : rawMarkdownTranscript)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let userEdited = !renderedSnapshotString.isEmpty && textView.string != renderedSnapshotString
+        let raw = userEdited ? textView.string : (rawMarkdownTranscript.isEmpty ? textView.string : rawMarkdownTranscript)
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
 
         let fmt = DateFormatter()

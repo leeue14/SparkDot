@@ -43,6 +43,7 @@ final class WindowManager {
     private var lastUndoSnapshot: [(pid: pid_t, axWindow: AXUIElement, originalFrame: CGRect)] = []
     private(set) var hotkeysEnabled: Bool = false
 
+    var onHistoryShortcut: (() -> Void)?
     var onCaptureShortcut: (() -> Void)?
     var onCaptureOCRShortcut: (() -> Void)?
     var onCaptureTranslateShortcut: (() -> Void)?
@@ -207,6 +208,7 @@ final class WindowManager {
 
     private func fire(_ action: HotkeyAction) {
         switch action {
+        case .clipboard: onHistoryShortcut?()
         case .capture:   onCaptureShortcut?()
         case .ocr:       onCaptureOCRShortcut?()
         case .translate: onCaptureTranslateShortcut?()
@@ -400,6 +402,14 @@ final class WindowManager {
         }
     }
 
+    private func rememberPositions(_ windows: [ScreenWindowCandidate]) {
+        lastUndoSnapshot = windows.compactMap { candidate in
+            let frame = axFrame(of: candidate.axWindow) ?? candidate.cgBounds
+            guard !frame.isEmpty else { return nil }
+            return (candidate.pid, candidate.axWindow, frame)
+        }
+    }
+
     private func performUndoLastArrange() {
         guard !lastUndoSnapshot.isEmpty else {
             ToastHUD.shared.show(
@@ -412,15 +422,25 @@ final class WindowManager {
         let snapshot = lastUndoSnapshot
         lastUndoSnapshot.removeAll()
         for entry in snapshot {
-            let screen = screenContaining(axRect: entry.originalFrame) ?? NSScreen.main ?? NSScreen.screens.first
-            let bounds = screen.map { axVisibleBounds(of: $0) } ?? entry.originalFrame
-            applyFrame(entry.originalFrame, to: entry.axWindow, pid: entry.pid, bounds: bounds, clamp: false)
+            guard let current = axFrame(of: entry.axWindow),
+                  !WindowLayoutEngine.matches(current, entry.originalFrame) else { continue }
+            applyFrame(entry.originalFrame, to: entry.axWindow, pid: entry.pid, bounds: entry.originalFrame, clamp: false)
         }
-        ToastHUD.shared.show(
-            message: L("已还原 \(snapshot.count) 个窗口原位置", "Restored \(snapshot.count) Window(s)"),
-            symbol: "arrow.uturn.backward.circle.fill",
-            tint: .systemBlue
-        )
+        // 有些应用稍后才更新尺寸。等系统完成操作后按实际还原数提示，已关闭的窗口不计入。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self else { return }
+            let restored = snapshot.filter {
+                WindowLayoutEngine.matches(self.axFrame(of: $0.axWindow), $0.originalFrame)
+            }.count
+            let complete = restored == snapshot.count
+            ToastHUD.shared.show(
+                message: complete ? L("已还原 \(restored) 个窗口原位置", "Restored \(restored) Window(s)")
+                    : L("已还原 \(restored) 个窗口，另有 \(snapshot.count - restored) 个未还原",
+                        "Restored \(restored) of \(snapshot.count) windows"),
+                symbol: complete ? "arrow.uturn.backward.circle.fill" : "exclamationmark.triangle",
+                tint: complete ? .systemBlue : .systemOrange
+            )
+        }
     }
 
     private var currentGap: CGFloat {
@@ -443,9 +463,7 @@ final class WindowManager {
         let gap = currentGap
         let targetFrame = WindowLayoutEngine.frame(for: action, in: axBounds, gap: gap)
 
-        if let orig = axFrame(of: candidate.axWindow) {
-            lastUndoSnapshot = [(candidate.pid, candidate.axWindow, orig)]
-        }
+        rememberPositions([candidate])
         applyFrame(targetFrame, to: candidate.axWindow, pid: candidate.pid, bounds: axBounds, gap: gap)
         ToastHUD.shared.show(
             message: action.title,
@@ -481,6 +499,7 @@ final class WindowManager {
             width: newW,
             height: newH
         )
+        rememberPositions([candidate])
         applyFrame(targetFrame, to: candidate.axWindow, pid: candidate.pid, bounds: nextBounds)
         ToastHUD.shared.show(
             message: L("已移至下一显示器", "Moved to Next Display"),
@@ -515,21 +534,12 @@ final class WindowManager {
         } else if action == .arrangeTwoTopBottom {
             selected.sort { $0.cgBounds.midY < $1.cgBounds.midY }
         } else if action == .arrangeAutoTile && selected.count >= 3 {
-            // 最靠左的窗口作主窗，其余按从上到下/从左到右稳定排序
-            selected.sort { a, b in
-                if abs(a.cgBounds.midX - b.cgBounds.midX) > 120 {
-                    return a.cgBounds.midX < b.cgBounds.midX
-                }
-                return a.cgBounds.midY < b.cgBounds.midY
-            }
+            let order = WindowLayoutEngine.tileOrder(selected.map(\.cgBounds))
+            selected = order.map { selected[$0] }
         }
 
-        // 记录整理前的原始位置快照，支持一键撤销
-        lastUndoSnapshot = selected.compactMap { cand in
-            guard let orig = axFrame(of: cand.axWindow) else { return nil }
-            return (cand.pid, cand.axWindow, orig)
-        }
-
+        let previousUndo = lastUndoSnapshot
+        rememberPositions(selected)
         let gap = currentGap
         let frames = WindowLayoutEngine.multiWindowFrames(for: action, count: selected.count, in: axBounds, gap: gap)
 
@@ -566,73 +576,37 @@ final class WindowManager {
             )
             applyFrame(negotiated.top, to: selected[0].axWindow, pid: selected[0].pid, bounds: axBounds, gap: gap)
             applyFrame(negotiated.bottom, to: selected[1].axWindow, pid: selected[1].pid, bounds: axBounds, gap: gap)
-        } else if action == .arrangeAutoTile && selected.count == 3 {
-            // 先检查右侧上下两窗是否因为最小高度产生重叠
-            if let fTop = axFrame(of: selected[1].axWindow),
-               let fBot = axFrame(of: selected[2].axWindow) {
-                let rightColBounds = CGRect(
-                    x: frames[1].minX,
-                    y: safe.minY,
-                    width: frames[1].width,
-                    height: safe.height
-                )
-                let verticalOverflow = (fTop.height + fBot.height + gap) > (safe.height + 4)
-                if verticalOverflow {
-                    // 探测左窗是否能压矮：若左窗比右侧最难压矮的窗更适合放半高，则自动把难压矮的窗（如微信）换到左侧全高！
-                    let halfHeightProbe = floor((safe.height - gap) / 2.0)
-                    let probeRect = CGRect(x: frames[0].minX, y: safe.minY, width: frames[0].width, height: halfHeightProbe)
-                    applyFrame(probeRect, to: selected[0].axWindow, pid: selected[0].pid, bounds: axBounds, gap: gap)
-                    let leftMinH = axFrame(of: selected[0].axWindow)?.height ?? frames[0].height
-                    let heights = [leftMinH, fTop.height, fBot.height]
-                    let fullIdx = WindowLayoutEngine.preferredFullHeightIndexForThreeWindows(actualHeights: heights)
-                    if fullIdx != 0 {
-                        selected.swapAt(0, fullIdx)
-                    }
-                    // 重新按新顺序摆位并做右列垂直协商
-                    for (cand, rect) in zip(selected, frames) {
-                        applyFrame(rect, to: cand.axWindow, pid: cand.pid, bounds: axBounds, gap: gap)
-                    }
-                }
-                if let newTop = axFrame(of: selected[1].axWindow),
-                   let newBot = axFrame(of: selected[2].axWindow) {
-                    let negV = WindowLayoutEngine.negotiateTopBottomFrames(
-                        topActualHeight: newTop.height,
-                        bottomActualHeight: newBot.height,
-                        in: rightColBounds,
-                        gap: gap
-                    )
-                    applyFrame(negV.top, to: selected[1].axWindow, pid: selected[1].pid, bounds: axBounds, gap: gap)
-                    applyFrame(negV.bottom, to: selected[2].axWindow, pid: selected[2].pid, bounds: axBounds, gap: gap)
-                }
-                // 同时检查右列实际宽度是否超出，协商左窗宽度
-                if let finalL = axFrame(of: selected[0].axWindow),
-                   let finalRT = axFrame(of: selected[1].axWindow),
-                   let finalRB = axFrame(of: selected[2].axWindow) {
-                    let rightMaxW = max(finalRT.width, finalRB.width)
-                    let negH = WindowLayoutEngine.negotiateLeftRightFrames(
-                        leftActualWidth: finalL.width,
-                        rightActualWidth: rightMaxW,
-                        in: axBounds,
-                        gap: gap
-                    )
-                    if abs(negH.left.width - frames[0].width) > 2 {
-                        applyFrame(negH.left, to: selected[0].axWindow, pid: selected[0].pid, bounds: axBounds, gap: gap)
-                    }
+        } else if action == .arrangeAutoTile && selected.count >= 3 {
+            if selected.count == 3,
+               let top = axFrame(of: selected[1].axWindow),
+               let bottom = axFrame(of: selected[2].axWindow),
+               top.height + bottom.height + gap > safe.height + 4 {
+                // 试探左窗能否压矮，把最难压矮的窗口放在左边。
+                let probe = CGRect(origin: frames[0].origin, size: frames[1].size)
+                applyFrame(probe, to: selected[0].axWindow, pid: selected[0].pid, bounds: axBounds, gap: gap)
+                let heights = [axFrame(of: selected[0].axWindow)?.height ?? frames[0].height, top.height, bottom.height]
+                let first = WindowLayoutEngine.preferredFullHeightIndexForThreeWindows(actualHeights: heights)
+                selected.swapAt(0, first)
+                for (candidate, rect) in zip(selected, frames) {
+                    applyFrame(rect, to: candidate.axWindow, pid: candidate.pid, bounds: axBounds, gap: gap)
                 }
             }
-        } else if action == .arrangeAutoTile && selected.count == 4 {
-            // 4 宫格：分别对左列 (0,2) 和右列 (1,3) 做垂直空间协商，防止上下重叠
-            let leftCol = CGRect(x: frames[0].minX, y: safe.minY, width: frames[0].width, height: safe.height)
-            let rightCol = CGRect(x: frames[1].minX, y: safe.minY, width: frames[1].width, height: safe.height)
-            if let lt = axFrame(of: selected[0].axWindow), let lb = axFrame(of: selected[2].axWindow) {
-                let negL = WindowLayoutEngine.negotiateTopBottomFrames(topActualHeight: lt.height, bottomActualHeight: lb.height, in: leftCol, gap: gap)
-                applyFrame(negL.top, to: selected[0].axWindow, pid: selected[0].pid, bounds: axBounds, gap: gap)
-                applyFrame(negL.bottom, to: selected[2].axWindow, pid: selected[2].pid, bounds: axBounds, gap: gap)
+            let actual = selected.indices.map { axFrame(of: selected[$0].axWindow) ?? frames[$0] }
+            let adjusted = WindowLayoutEngine.adjustedTiles(actual: actual, in: axBounds, gap: gap)
+            for i in selected.indices where actual[i] != adjusted[i] {
+                applyFrame(adjusted[i], to: selected[i].axWindow, pid: selected[i].pid, bounds: axBounds, gap: gap)
             }
-            if let rt = axFrame(of: selected[1].axWindow), let rb = axFrame(of: selected[3].axWindow) {
-                let negR = WindowLayoutEngine.negotiateTopBottomFrames(topActualHeight: rt.height, bottomActualHeight: rb.height, in: rightCol, gap: gap)
-                applyFrame(negR.top, to: selected[1].axWindow, pid: selected[1].pid, bounds: axBounds, gap: gap)
-                applyFrame(negR.bottom, to: selected[3].axWindow, pid: selected[3].pid, bounds: axBounds, gap: gap)
+            // 窗口最小尺寸之和超过可用空间时，保留整理前的布局和撤销记录。
+            let final = selected.compactMap { axFrame(of: $0.axWindow) }
+            if WindowLayoutEngine.hasOverlap(final) {
+                for entry in lastUndoSnapshot {
+                    applyFrame(entry.originalFrame, to: entry.axWindow, pid: entry.pid, bounds: axBounds, clamp: false)
+                }
+                lastUndoSnapshot = previousUndo
+                ToastHUD.shared.show(
+                    message: L("窗口放不下，请减少窗口数量再试", "Windows don't fit. Try fewer windows."),
+                    symbol: "rectangle.on.rectangle", tint: .systemOrange)
+                return
             }
         }
 

@@ -38,6 +38,9 @@ extension AppDelegate {
         appLogger.info("Received action: \(components.host ?? "unknown", privacy: .public)")
 
         switch components.host {
+        case "batch-images":
+            guard ProGate.canUse(.batchImage), multiPaths.count <= AppConfig.maxBatchActionFiles else { return }
+            PreviewTools.shared.showBatch(multiPaths)
         case "open-settings":
             openPreferencesWindow()
 
@@ -894,13 +897,12 @@ extension AppDelegate {
 
     func createCleanZip(for urls: [URL]) {
         let fm = FileManager.default
-        let validURLs = urls.filter { fm.fileExists(atPath: $0.path) }
-        guard !validURLs.isEmpty else { return }
+        guard !urls.isEmpty else { return }
 
         let parentDir: URL
         let relNames: [String]
         let baseName: String
-        switch CleanZipHelper.resolveBatchPlan(for: validURLs) {
+        switch CleanZipHelper.resolveBatchPlan(for: urls) {
         case .empty:
             return
         case .tooSpreadOut:
@@ -939,37 +941,19 @@ extension AppDelegate {
         )
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-            proc.currentDirectoryURL = parentDir
-            proc.arguments = CleanZipHelper.zipArguments(outputZipPath: zipURL.path, relativeNames: relNames)
-            let errPipe = Pipe()
-            proc.standardError = errPipe
-            proc.standardOutput = Pipe()
             do {
-                try proc.run()
-                proc.waitUntilExit()
-                if proc.terminationStatus == 0, FileManager.default.fileExists(atPath: zipURL.path) {
-                    let bytes = (try? FileManager.default.attributesOfItem(atPath: zipURL.path)[.size] as? NSNumber)?.int64Value ?? 0
-                    let sizeStr = FileInspectorWindowController.formatByteCount(bytes)
-                    DispatchQueue.main.async {
-                        self?.revealInFinder(zipURL)
-                        ToastHUD.shared.show(
-                            message: L("已生成干净 ZIP", "Clean ZIP Created"),
-                            subtitle: "\(zipURL.lastPathComponent) · \(sizeStr)",
-                            symbol: "doc.zipper",
-                            tint: .systemGreen,
-                            duration: 1.6
-                        )
-                    }
-                } else {
-                    let errStr = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                    DispatchQueue.main.async {
-                        self?.showErrorAlert(
-                            title: L("打包 ZIP 失败", "Failed to Create ZIP"),
-                            detail: errStr.isEmpty ? L("压缩过程中出现错误，请检查目标目录写入权限。", "An error occurred while zipping; check folder write permissions.") : errStr
-                        )
-                    }
+                try CleanZipHelper.createArchive(in: parentDir, relativeNames: relNames, output: zipURL)
+                let bytes = (try? FileManager.default.attributesOfItem(atPath: zipURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                let sizeStr = FileInspectorWindowController.formatByteCount(bytes)
+                DispatchQueue.main.async {
+                    self?.revealInFinder(zipURL)
+                    ToastHUD.shared.show(
+                        message: L("已生成干净 ZIP", "Clean ZIP Created"),
+                        subtitle: "\(zipURL.lastPathComponent) · \(sizeStr)",
+                        symbol: "doc.zipper",
+                        tint: .systemGreen,
+                        duration: 1.6
+                    )
                 }
             } catch {
                 DispatchQueue.main.async {

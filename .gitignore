@@ -4,3 +4,7 @@ docs/private/
 .DS_Store
 *.swp
 *.swo
+
+build-pro/
+dist-pro/
+build-preview/

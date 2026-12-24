@@ -399,14 +399,38 @@ enum UpdateChecker {
         }.resume()
     }
 
+    private static let updateLock = NSLock()
+    private static var isUpdatingInProgress = false
+
     /// 应用内下载 universal.zip、严格校验 SHA-256 与代码签名、启动后台替换脚本并重启
     static func downloadAndInstallUpdate(
         _ info: ReleaseUpdateInfo,
         onProgress: @escaping (String) -> Void,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
+        updateLock.lock()
+        if isUpdatingInProgress {
+            updateLock.unlock()
+            completion(.failure(NSError(domain: "SparkDot.Update", code: 10, userInfo: [NSLocalizedDescriptionKey: L("已有更新任务正在进行中，请稍候", "An update is already in progress")])))
+            return
+        }
+        isUpdatingInProgress = true
+        updateLock.unlock()
+
+        func finishWith(_ result: Result<Void, Error>) {
+            updateLock.lock()
+            isUpdatingInProgress = false
+            updateLock.unlock()
+            completion(result)
+        }
+
         guard let zipURL = info.zipURL, let zipFileName = info.zipFileName else {
-            completion(.failure(NSError(domain: "SparkDot.Update", code: 1, userInfo: [NSLocalizedDescriptionKey: L("该版本缺少自动更新压缩包，请前往发布页下载", "No .zip archive found for this release")])))
+            finishWith(.failure(NSError(domain: "SparkDot.Update", code: 1, userInfo: [NSLocalizedDescriptionKey: L("该版本缺少自动更新压缩包，请前往发布页下载", "No .zip archive found for this release")])))
+            return
+        }
+
+        guard let sumsURL = info.checksumsURL else {
+            finishWith(.failure(NSError(domain: "SparkDot.Update", code: 3, userInfo: [NSLocalizedDescriptionKey: L("该版本缺少 SHA-256 校验文件，已中止自动更新以保障安全", "Missing SHA-256 checksums file; update aborted for safety")])))
             return
         }
 
@@ -419,7 +443,7 @@ enum UpdateChecker {
         }()
 
         guard FileManager.default.isWritableFile(atPath: targetAppURL.deletingLastPathComponent().path) else {
-            completion(.failure(NSError(domain: "SparkDot.Update", code: 2, userInfo: [NSLocalizedDescriptionKey: L("当前用户对安装目录无写权限，请使用 Homebrew 或手动安装", "Install directory is not writable; please upgrade via Homebrew or manually")])))
+            finishWith(.failure(NSError(domain: "SparkDot.Update", code: 2, userInfo: [NSLocalizedDescriptionKey: L("当前用户对安装目录无写权限，请使用 Homebrew 或手动安装", "Install directory is not writable; please upgrade via Homebrew or manually")])))
             return
         }
 
@@ -431,7 +455,7 @@ enum UpdateChecker {
             func fail(_ msg: String, code: Int = -1) {
                 try? fm.removeItem(at: workDir)
                 DispatchQueue.main.async {
-                    completion(.failure(NSError(domain: "SparkDot.Update", code: code, userInfo: [NSLocalizedDescriptionKey: msg])))
+                    finishWith(.failure(NSError(domain: "SparkDot.Update", code: code, userInfo: [NSLocalizedDescriptionKey: msg])))
                 }
             }
 
@@ -449,17 +473,15 @@ enum UpdateChecker {
                 return
             }
 
-            if let sumsURL = info.checksumsURL {
-                DispatchQueue.main.async { onProgress(L("正在校验 SHA-256 完整性…", "Verifying SHA-256 checksum…")) }
-                let localSums = workDir.appendingPathComponent("SHA256SUMS.txt")
-                guard downloadSync(from: sumsURL, to: localSums),
-                      let sumsText = try? String(contentsOf: localSums, encoding: .utf8),
-                      let expected = parseExpectedSHA256(from: sumsText, fileName: zipFileName),
-                      let actual = computeFileSHA256(at: localZip),
-                      actual == expected else {
-                    fail(L("安装包 SHA-256 校验失败，已中止更新以保障安全", "SHA-256 verification failed; update aborted"), code: 3)
-                    return
-                }
+            DispatchQueue.main.async { onProgress(L("正在校验 SHA-256 完整性…", "Verifying SHA-256 checksum…")) }
+            let localSums = workDir.appendingPathComponent("SHA256SUMS.txt")
+            guard downloadSync(from: sumsURL, to: localSums),
+                  let sumsText = try? String(contentsOf: localSums, encoding: .utf8),
+                  let expected = parseExpectedSHA256(from: sumsText, fileName: zipFileName),
+                  let actual = computeFileSHA256(at: localZip),
+                  actual == expected else {
+                fail(L("安装包 SHA-256 校验失败，已中止更新以保障安全", "SHA-256 verification failed; update aborted"), code: 3)
+                return
             }
 
             DispatchQueue.main.async { onProgress(L("正在解压并验证新版本…", "Extracting & verifying app…")) }
@@ -564,7 +586,7 @@ enum UpdateChecker {
             }
 
             DispatchQueue.main.async {
-                completion(.success(()))
+                finishWith(.success(()))
             }
         }
     }

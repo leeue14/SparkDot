@@ -9,9 +9,9 @@
     {
       "layers": [
         {
-          "glass": true,
+          "glass": false,
           "image-name": "context_menu.png",
-          "name": "ContextMenu"
+          "name": "Accent"
         },
         {
           "image-name": "spark_star.png",

@@ -92,6 +92,51 @@ enum WindowAction: String, CaseIterable {
 enum WindowLayoutEngine {
     static let defaultGap: CGFloat = 8.0
 
+    // 先按列分组，再按目标槽位顺序输出。不要用带阈值的比较器，窗口靠近时它不满足传递性。
+    static func tileOrder(_ frames: [CGRect]) -> [Int] {
+        let columns = frames.indices.sorted {
+            if frames[$0].midX != frames[$1].midX { return frames[$0].midX < frames[$1].midX }
+            return frames[$0].midY < frames[$1].midY
+        }
+        guard columns.count == 3 || columns.count == 4 else { return columns }
+        let right = columns.suffix(2).sorted { frames[$0].midY < frames[$1].midY }
+        if columns.count == 3 { return [columns[0]] + right }
+        let left = columns.prefix(2).sorted { frames[$0].midY < frames[$1].midY }
+        return [left[0], right[0], left[1], right[1]]
+    }
+
+    /// 每列先取最宽的实际窗口，两列分好宽度后再各自分配上下空间。
+    static func adjustedTiles(actual: [CGRect], in bounds: CGRect, gap: CGFloat) -> [CGRect] {
+        guard actual.count == 3 || actual.count == 4 else { return actual }
+        let four = actual.count == 4
+        let columns = negotiateLeftRightFrames(
+            leftActualWidth: four ? max(actual[0].width, actual[2].width) : actual[0].width,
+            rightActualWidth: max(actual[1].width, actual[actual.count - 1].width),
+            in: bounds, gap: gap)
+        let right = negotiateTopBottomFrames(topActualHeight: actual[1].height,
+            bottomActualHeight: actual[actual.count - 1].height, in: columns.right, gap: gap)
+        if !four { return [columns.left, right.top, right.bottom] }
+        let left = negotiateTopBottomFrames(topActualHeight: actual[0].height,
+            bottomActualHeight: actual[2].height, in: columns.left, gap: gap)
+        return [left.top, right.top, left.bottom, right.bottom]
+    }
+
+    static func matches(_ actual: CGRect?, _ target: CGRect) -> Bool {
+        guard let actual, !actual.isEmpty else { return false }
+        return abs(actual.minX - target.minX) <= 1 && abs(actual.minY - target.minY) <= 1 &&
+            abs(actual.width - target.width) <= 1 && abs(actual.height - target.height) <= 1
+    }
+
+    static func hasOverlap(_ frames: [CGRect]) -> Bool {
+        for (i, frame) in frames.enumerated() {
+            for other in frames.dropFirst(i + 1) {
+                let overlap = frame.intersection(other)
+                if overlap.width > 1 && overlap.height > 1 { return true }
+            }
+        }
+        return false
+    }
+
     /// 将 NSScreen.visibleFrame（Cocoa 左下角原点）换算为 Accessibility API 全局坐标系（主屏左上角原点，Y 向下）
     static func cocoaVisibleFrameToAXRect(_ visibleFrame: CGRect, primaryScreenMaxY: CGFloat) -> CGRect {
         return CGRect(
@@ -306,5 +351,16 @@ enum WindowLayoutEngine {
         default:
             return [frame(for: action, in: bounds, gap: gap)]
         }
+    }
+}
+
+/// 仅当原窗口没有完整落在目标屏幕内时，才调整它的位置和尺寸。
+enum PreferencesPlacement {
+    static func frame(_ original: CGRect, in visible: CGRect) -> CGRect {
+        guard !visible.isEmpty, !visible.contains(original) else { return original }
+        let width = min(original.width, visible.width)
+        let height = min(original.height, visible.height)
+        return CGRect(x: floor(visible.midX - width / 2), y: floor(visible.midY - height / 2),
+                      width: width, height: height)
     }
 }

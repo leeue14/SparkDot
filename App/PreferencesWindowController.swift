@@ -12,7 +12,6 @@ protocol PreferencesWindowDelegate: AnyObject {
     func preferencesRemoveCustomApp(id: String)
     func preferencesRefreshTools(completion: @escaping ([ExternalTool]) -> Void)
     func preferencesCheckUpdates()
-    func preferencesShowAbout()
     func preferencesDidChangeSettings()
 }
 
@@ -23,44 +22,53 @@ enum PreferencesTab: Int, CaseIterable {
     case contextMenu = 1
     case tools = 2
     case windows = 3
+    case menuBar = 7
     case ai = 4
+    case clipboard = 6
+    case about = 8
 
-    var toolbarIdentifier: NSToolbarItem.Identifier {
+    var iconColor: Color {
         switch self {
-        case .general: return NSToolbarItem.Identifier("sparkdot.pref.general")
-        case .capture: return NSToolbarItem.Identifier("sparkdot.pref.capture")
-        case .contextMenu: return NSToolbarItem.Identifier("sparkdot.pref.contextMenu")
-        case .tools: return NSToolbarItem.Identifier("sparkdot.pref.tools")
-        case .windows: return NSToolbarItem.Identifier("sparkdot.pref.windows")
-        case .ai: return NSToolbarItem.Identifier("sparkdot.pref.ai")
+        case .about: return .blue
+        case .general: return Color(red: 0.43, green: 0.49, blue: 0.57)
+        case .menuBar: return .blue
+        case .windows: return Color(red: 0.31, green: 0.34, blue: 0.86)
+        case .capture: return Color(red: 0.87, green: 0.26, blue: 0.32)
+        case .clipboard: return Color(red: 0.88, green: 0.49, blue: 0.06)
+        case .contextMenu: return Color(red: 0.02, green: 0.57, blue: 0.61)
+        case .tools: return Color(red: 0.18, green: 0.22, blue: 0.29)
+        case .ai: return Color(red: 0.57, green: 0.28, blue: 0.88)
         }
     }
 
-    var symbolName: String {
+    @ViewBuilder var glyph: some View {
         switch self {
-        case .general: return "gearshape"
-        case .capture: return "camera.viewfinder"
-        case .contextMenu: return "cursorarrow"
-        case .tools: return "terminal"
-        case .windows: return "rectangle.grid.2x2"
-        case .ai: return "sparkles"
+        case .about: Image(systemName: "info.circle")
+        case .general: Image(systemName: "gearshape.fill")
+        case .menuBar: Image(nsImage: OrganizerGlyph.expand).renderingMode(.template)
+        case .windows: Image(systemName: "rectangle.split.2x1.fill")
+        case .capture: Image(systemName: "camera.viewfinder")
+        case .clipboard: Image(systemName: "list.clipboard.fill")
+        case .contextMenu: Image(systemName: "cursorarrow.click.2")
+        case .tools: Image(systemName: "terminal")
+        case .ai: Image(systemName: "sparkles")
         }
     }
 
     var title: String {
         switch self {
+        case .about: return L("关于闪点", "About SparkDot")
         case .general: return L("通用", "General")
-        case .capture: return L("截图", "Screenshot")
-        case .contextMenu: return L("右键菜单", "Context Menu")
+        case .capture: return L("截图与识别", "Capture & OCR")
+        case .contextMenu: return L("访达右键", "Finder Menu")
         case .tools: return L("终端与应用", "Tools & Apps")
         case .windows: return L("窗口整理", "Windows")
-        case .ai: return L("AI", "AI")
+        case .menuBar: return L("菜单栏收纳", "Menu Bar")
+        case .clipboard: return L("剪贴板", "Clipboard")
+        case .ai: return L("AI 助手", "AI Assistant")
         }
     }
 
-    static func from(identifier: NSToolbarItem.Identifier) -> PreferencesTab? {
-        allCases.first { $0.toolbarIdentifier == identifier }
-    }
 }
 
 /// 截图识别文字以后做什么（对应偏好里的 ocrCopyOnly + autoCopyOCRResult 两个开关）
@@ -92,8 +100,9 @@ enum OCRAfterAction: CaseIterable {
 /// 驱动 SwiftUI 分组表单设置页的数据模型
 final class PreferencesViewModel: ObservableObject {
     weak var delegate: PreferencesWindowDelegate?
-    var onLayoutChange: (() -> Void)?
-    var onLanguageChange: (() -> Void)?
+    var onTitleChange: ((String) -> Void)?
+    @Published var session = UUID()
+    @Published var finderSection = 0
     var onTriggerWindowAction: ((WindowAction) -> Void)?
 
     @Published var selectedTab: PreferencesTab = .general
@@ -132,11 +141,50 @@ final class PreferencesViewModel: ObservableObject {
     @Published var preferredTerminalID: String = ""
     @Published var selectedOpenWithIDs: Set<String> = []
     @Published var customApps: [CustomAppEntry] = []
-    @Published var openWithLimitWarning: Bool = false
 
     // Windows
     @Published var windowHotkeysEnabled: Bool = true
     @Published var windowGap: Double = 8
+
+    // Menu Bar Capsule Organizer
+    @Published var menuBarEnabled: Bool = false
+    @Published var menuBarHoverToExpand: Bool = false
+    @Published var menuBarRowMode: MenuBarRowMode = .automatic
+    struct PreviousPlacement {
+        let itemID: String
+        let placement: MenuBarItemPlacement
+        let order: [String]
+        let neighbor: String?
+        let after: Bool
+    }
+    @Published var undoPlacement: PreviousPlacement?
+    struct PlacementFailure {
+        let itemID: String
+        let destination: MenuBarItemPlacement
+        let anchor: String?
+        let restoring: PreviousPlacement?
+        let message: String
+    }
+    @Published var placementFailure: PlacementFailure?
+
+    func retryPlacement() {
+        guard let failure = placementFailure, menuBarMovingItemID == nil else { return }
+        guard let item = menuBarScannedItems.first(where: { $0.id == failure.itemID }) else {
+            placementFailure = nil
+            refreshMenuBarItems()
+            return
+        }
+        placementFailure = nil
+        setMenuBarItemPlacement(item, to: failure.destination, at: failure.anchor, restoring: failure.restoring)
+    }
+
+    @Published var menuBarAutoHideDelay: MenuBarAutoHideDelay = .normal
+    @Published var menuBarAlwaysHiddenKeys: [String] = []
+    @Published var menuBarCustomOrderKeys: [String] = []
+    @Published var menuBarScannedItems: [MenuBarAppItem] = []
+    @Published var menuBarHasConflict: Bool = false
+    @Published var menuBarScanning: Bool = false
+    @Published var menuBarMovingItemID: String? = nil
 
     // AI
     @Published var aiEnabled: Bool = false
@@ -195,7 +243,6 @@ final class PreferencesViewModel: ObservableObject {
                 guard let self = self, self.conflictProbeGeneration == gen else { return }
                 if self.conflictingFinderExtensions != detected {
                     self.conflictingFinderExtensions = detected
-                    self.onLayoutChange?()
                 }
             }
         }
@@ -301,12 +348,23 @@ final class PreferencesViewModel: ObservableObject {
         }
         if selectedOpenWithIDs != nextOpenWith { selectedOpenWithIDs = nextOpenWith }
         if customApps != prefs.customApps { customApps = prefs.customApps }
-        if openWithLimitWarning { openWithLimitWarning = false }
 
         let nextHotkeys = WindowManager.shared.hotkeysEnabled
         if windowHotkeysEnabled != nextHotkeys { windowHotkeysEnabled = nextHotkeys }
         let nextGap = prefs.effectiveWindowGap
         if windowGap != nextGap { windowGap = nextGap }
+
+        let barCfg = prefs.effectiveMenuBarOrganizer
+        if menuBarEnabled != barCfg.enabled { menuBarEnabled = barCfg.enabled }
+        if menuBarHoverToExpand != barCfg.hoverToExpand { menuBarHoverToExpand = barCfg.hoverToExpand }
+        menuBarRowMode = barCfg.rowMode
+        let nextDelay = barCfg.effectiveAutoHideDelay
+        if menuBarAutoHideDelay != nextDelay { menuBarAutoHideDelay = nextDelay }
+        if menuBarAlwaysHiddenKeys != barCfg.alwaysHiddenKeys { menuBarAlwaysHiddenKeys = barCfg.alwaysHiddenKeys }
+        if menuBarCustomOrderKeys != barCfg.customOrderKeys { menuBarCustomOrderKeys = barCfg.customOrderKeys }
+        if selectedTab == .menuBar {
+            refreshMenuBarItems()
+        }
 
         var cfg = prefs.effectiveAIConfig
         let savedKey = AISecretStore.loadAPIKey() ?? ""
@@ -351,7 +409,7 @@ final class PreferencesViewModel: ObservableObject {
         prefs.appLanguage = chosen
         ExternalToolManager.savePreferences(prefs)
         DispatchQueue.main.async { [weak self] in
-            self?.onLanguageChange?()
+            if let self { self.onTitleChange?(self.selectedTab.title) }
             self?.delegate?.preferencesDidChangeSettings()
         }
         ToastHUD.shared.show(
@@ -401,7 +459,6 @@ final class PreferencesViewModel: ObservableObject {
 
     func setShowPermissionDetails(_ show: Bool) {
         showPermissionDetails = show
-        onLayoutChange?()
     }
 
     private func currentHotkeyStatuses() -> [HotkeyAction: WindowManager.CaptureShortcutStatus] {
@@ -459,7 +516,6 @@ final class PreferencesViewModel: ObservableObject {
         hotkeys = combos
         WindowManager.shared.applyCaptureHotkeys(combos)
         hotkeyStatuses = currentHotkeyStatuses()
-        onLayoutChange?()
         notifySettingsChangedAsync()
 
         let status = WindowManager.shared.status(for: action)
@@ -540,7 +596,6 @@ final class PreferencesViewModel: ObservableObject {
             favoriteFolders = list
             prefs.favoriteFolders = list
             ExternalToolManager.savePreferences(prefs)
-            onLayoutChange?()
             notifySettingsChangedAsync()
             ToastHUD.shared.show(
                 message: addedCount == 1
@@ -573,7 +628,6 @@ final class PreferencesViewModel: ObservableObject {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.favoriteFolders = list
         ExternalToolManager.savePreferences(prefs)
-        onLayoutChange?()
         notifySettingsChangedAsync()
     }
 
@@ -614,12 +668,15 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
-    func setToolInOpenWith(_ toolID: String, enabled: Bool) {
+    func setToolInOpenWith(_ toolID: String, enabled: Bool, replacing oldID: String? = nil) {
         guard !isReloading else { return }
         var next = selectedOpenWithIDs
+        if let oldID {
+            guard enabled, oldID != toolID, detectedTools.contains(where: { $0.id == toolID }),
+                  !next.contains(toolID), next.remove(oldID) != nil else { return }
+        }
         if enabled {
             if !next.contains(toolID) && next.count >= ExternalToolManager.maxOpenWithMenuTools {
-                openWithLimitWarning = true
                 ToastHUD.shared.show(
                     message: L("最多选择 \(ExternalToolManager.maxOpenWithMenuTools) 个软件", "Select up to \(ExternalToolManager.maxOpenWithMenuTools) apps"),
                     symbol: "exclamationmark.circle",
@@ -628,10 +685,8 @@ final class PreferencesViewModel: ObservableObject {
                 return
             }
             next.insert(toolID)
-            openWithLimitWarning = false
         } else {
             next.remove(toolID)
-            openWithLimitWarning = false
         }
         selectedOpenWithIDs = next
         // 按 detectedTools 的自然顺序持久化，保持菜单顺序稳定
@@ -645,7 +700,6 @@ final class PreferencesViewModel: ObservableObject {
     func refreshTools() {
         delegate?.preferencesRefreshTools { [weak self] tools in
             self?.reload()
-            self?.onLayoutChange?()
             ToastHUD.shared.show(
                 message: L("已刷新 \(tools.count) 个开发工具", "Refreshed \(tools.count) tools"),
                 symbol: "wrench.and.screwdriver.fill",
@@ -658,7 +712,6 @@ final class PreferencesViewModel: ObservableObject {
         delegate?.preferencesAddCustomApp()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             self?.reload()
-            self?.onLayoutChange?()
         }
     }
 
@@ -666,7 +719,6 @@ final class PreferencesViewModel: ObservableObject {
         delegate?.preferencesRemoveCustomApp(id: id)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.reload()
-            self?.onLayoutChange?()
         }
     }
 
@@ -788,9 +840,7 @@ final class PreferencesViewModel: ObservableObject {
         }
         resetAITestState()
         _ = persistAIConfig(showToast: false)
-        DispatchQueue.main.async { [weak self] in
-            self?.onLayoutChange?()
-        }
+
     }
 
     func setAIPreset(_ preset: AIProviderPreset) {
@@ -889,220 +939,422 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
-    /// 供窗口随页平滑调整高度的目标内容高度
-    func preferredContentHeight(for tab: PreferencesTab) -> CGFloat {
-        switch tab {
-        case .general:
-            let expanded = !permissionsAllGood || showPermissionDetails
-            let hasConflictBanner = expanded && !conflictingFinderExtensions.isEmpty
-            let collapseRow = permissionsAllGood && showPermissionDetails
-            return 470 + (expanded ? 62 : 0) + (hasConflictBanner ? 30 : 0) + (collapseRow ? 28 : 0)
-        case .capture:
-            let hotkeyBanners = HotkeyAction.allCases.filter { hotkeyStatusNote(for: $0) != nil }.count
-            return 350 + CGFloat(hotkeyBanners * 24)
-        case .contextMenu:
-            let favRows = min(max(favoriteFolders.count, 1), 5)
-            return CGFloat(740 + favRows * 38)
-        case .tools:
-            let toolRows = min(max(detectedTools.count, 3), 8)
-            let customExtra = customApps.isEmpty ? 0 : min(customApps.count * 34 + 28, 120)
-            return CGFloat(310 + toolRows * 34 + customExtra)
-        case .windows:
-            return 548
-        case .ai:
-            return aiMode == .api ? 595 : 490
+    // MARK: - Menu Bar Capsule Organizer Mutations
+
+    var menuBarCapsuleItems: [MenuBarAppItem] {
+        MenuBarOrganizerLogic.allCapsuleItemsForSettings(
+            from: menuBarScannedItems,
+            customOrderKeys: menuBarCustomOrderKeys
+        )
+    }
+
+    var menuBarMainItems: [MenuBarAppItem] {
+        menuBarScannedItems
+            .filter { $0.section == .mainBar }
+            .sorted { $0.cgFrame.minX < $1.cgFrame.minX }
+    }
+
+    func refreshMenuBarItems() {
+        menuBarScanning = true
+        MenuBarOrganizerController.shared.refreshScanForSettings { [weak self] items, conflict in
+            guard let self = self else { return }
+            self.menuBarScanning = false
+            self.menuBarScannedItems = items
+            self.menuBarHasConflict = conflict
+            self.accessibilityEnabled = WindowManager.hasAccessibilityPermission
         }
     }
+
+    func setMenuBarEnabled(_ enabled: Bool) {
+        guard !isReloading else { return }
+        placementFailure = nil
+        menuBarEnabled = enabled
+        saveAndApplyMenuBarConfig(showCapsulePreview: enabled)
+        if enabled {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+                self?.refreshMenuBarItems()
+            }
+            ToastHUD.shared.show(
+                message: L("已开启菜单栏收纳", "Menu Bar Capsule Enabled"),
+                subtitle: L("点顶部箭头查看收纳的图标", "Left-side icons tucked into capsule; click buttons below to move"),
+                symbol: "menubar.rectangle",
+                tint: .systemGreen,
+                duration: 2.4
+            )
+        } else {
+            ToastHUD.shared.show(
+                message: L("已关闭菜单栏收纳", "Menu Bar Capsule Disabled"),
+                symbol: "menubar.rectangle",
+                tint: .systemGray
+            )
+        }
+    }
+
+    func resetMenuBarDividerPosition() {
+        MenuBarOrganizerController.shared.resetDividerPosition(showCapsulePreview: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            self?.refreshMenuBarItems()
+        }
+        ToastHUD.shared.show(
+            message: L("已将 ‹ 复位到主栏可见位置", "Reset ‹ Position to Main Bar"),
+            symbol: "arrow.counterclockwise",
+            tint: .systemBlue
+        )
+    }
+
+    func placement(of item: MenuBarAppItem) -> MenuBarItemPlacement {
+        if item.section == .mainBar { return .mainBar }
+        return menuBarAlwaysHiddenKeys.contains(item.id) || menuBarAlwaysHiddenKeys.contains(item.bundleID) ? .hidden : .capsule
+    }
+
+    func items(in section: MenuBarItemPlacement) -> [MenuBarAppItem] {
+        if section == .mainBar { return menuBarMainItems }
+        return menuBarCapsuleItems.filter { placement(of: $0) == section }
+    }
+
+    func undoLastPlacement() {
+        guard let undo = undoPlacement, let item = menuBarScannedItems.first(where: { $0.id == undo.itemID }) else {
+            undoPlacement = nil
+            return
+        }
+        setMenuBarItemPlacement(item, to: undo.placement, at: undo.neighbor, restoring: undo)
+    }
+
+    func setMenuBarItemPlacement(_ item: MenuBarAppItem, to destination: MenuBarItemPlacement,
+                                 at anchor: String? = nil, restoring: PreviousPlacement? = nil) {
+        guard !isReloading, menuBarEnabled, menuBarMovingItemID == nil else { return }
+        placementFailure = nil
+        let from = placement(of: item)
+        let current = items(in: from)
+        guard let index = current.firstIndex(where: { $0.id == item.id }) else { return }
+        let previous = PreviousPlacement(itemID: item.id, placement: from, order: menuBarCustomOrderKeys,
+            neighbor: current.count < 2 ? nil : current[index == 0 ? 1 : index - 1].id, after: index != 0)
+        let target: MenuBarAppItem.Section = destination == .mainBar ? .mainBar : .capsule
+        let destItems = items(in: destination)
+        let neighbor = destItems.first { $0.id == anchor && $0.id != item.id }
+        let destIndex = destItems.firstIndex { $0.id == neighbor?.id }
+        let after = restoring?.after ?? (from == destination && index < (destIndex ?? index))
+        guard restoring != nil || from != destination || neighbor != nil else { return }
+
+        // 跨分组时，等系统确认图标已经移动后再保存隐藏状态，避免失败后留下错误配置。
+        let commit = { [weak self] in
+            guard let self else { return }
+            if from != destination {
+                self.menuBarAlwaysHiddenKeys.removeAll { $0 == item.id || $0 == item.bundleID }
+                if destination == .hidden { self.menuBarAlwaysHiddenKeys.append(item.id) }
+            }
+            if let restoring {
+                self.menuBarCustomOrderKeys = restoring.order
+            } else if destination == .capsule || (destination == .hidden && neighbor != nil) {
+                // 只重排拖动开始时的那一组，重扫找不到的图标也不应丢失位置。
+                let ids = destItems.map(\.id) + (from == destination ? [] : [item.id])
+                if let to = MenuBarOrganizerLogic.dropIndex(ids, moving: item.id, anchor: neighbor?.id, after: after) {
+                    self.menuBarCustomOrderKeys = MenuBarOrganizerLogic.reordered(ids, moving: item.id, to: to, stored: self.menuBarCustomOrderKeys)
+                }
+            }
+            self.undoPlacement = restoring == nil ? previous : nil
+            self.saveAndApplyMenuBarConfig()
+        }
+        if item.section == target && (target == .capsule || neighbor == nil) {
+            commit()
+            return
+        }
+        menuBarMovingItemID = item.id
+        MenuBarOrganizerController.shared.moveItem(item, to: target, adjacentTo: target == .mainBar ? neighbor : nil, after: after) { [weak self] result in
+            guard let self else { return }
+            self.menuBarMovingItemID = nil
+            self.menuBarScannedItems = MenuBarOrganizerController.shared.latestScannedItems
+            guard self.menuBarEnabled else { return }
+            if result == .moved {
+                commit()
+                return
+            }
+            let message: String
+            switch result {
+            case .notPermitted:
+                self.accessibilityEnabled = false
+                return
+            case .itemNotVisible:
+                message = L("「\(item.appName)」被挡住了。请腾出菜单栏空间或换屏重试。", "Make room in the menu bar or try another display for \(item.appName).")
+            case .failed, .dragSent, .moved:
+                message = L("「\(item.appName)」没移到目标位置。", "Couldn’t move \(item.appName).")
+            }
+            self.placementFailure = PlacementFailure(itemID: item.id, destination: destination,
+                anchor: anchor, restoring: restoring, message: message)
+        }
+    }
+
+    func setMenuBarHoverToExpand(_ enabled: Bool) {
+        guard !isReloading else { return }
+        menuBarHoverToExpand = enabled
+        saveAndApplyMenuBarConfig()
+    }
+
+    func setMenuBarAutoHideDelay(_ delay: MenuBarAutoHideDelay) {
+        guard !isReloading else { return }
+        menuBarAutoHideDelay = delay
+        saveAndApplyMenuBarConfig()
+    }
+
+    func setRowMode(_ mode: MenuBarRowMode) {
+        guard !isReloading else { return }
+        menuBarRowMode = mode
+        saveAndApplyMenuBarConfig()
+    }
+
+    private func saveAndApplyMenuBarConfig(showCapsulePreview: Bool = false) {
+        var prefs = ExternalToolManager.loadPreferences()
+        let cfg = MenuBarOrganizerConfig(
+            enabled: menuBarEnabled,
+            hoverToExpand: menuBarHoverToExpand,
+            rowMode: menuBarRowMode,
+            autoHideDelaySeconds: menuBarAutoHideDelay.rawValue,
+            customOrderKeys: menuBarCustomOrderKeys,
+            alwaysHiddenKeys: menuBarAlwaysHiddenKeys
+        )
+        prefs.menuBarOrganizer = cfg
+        ExternalToolManager.savePreferences(prefs)
+        MenuBarOrganizerController.shared.apply(config: cfg, showCapsulePreview: showCapsulePreview)
+    }
+
 }
 
-// MARK: - 原生 NSToolbar + SwiftUI Form(.grouped) 设置窗口控制器
-
-final class PreferencesWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
-    weak var prefsDelegate: PreferencesWindowDelegate?
+// 窗口只负责尺寸、激活与外部深链。切换设置页时保持窗口位置及大小。
+final class PreferencesWindowController: NSWindowController {
     private let viewModel = PreferencesViewModel()
-    private let hostingController: NSHostingController<PreferencesRootView>
-    private let windowWidth: CGFloat = 560
+    private var reloadScheduled = false
 
     init(delegate: PreferencesWindowDelegate) {
-        self.prefsDelegate = delegate
         viewModel.delegate = delegate
-
-        let rootView = PreferencesRootView(vm: viewModel)
-        self.hostingController = NSHostingController(rootView: rootView)
-
-        let initialHeight = viewModel.preferredContentHeight(for: .general)
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: windowWidth, height: initialHeight),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        win.title = PreferencesTab.general.title
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 886, height: 682),
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                           backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
-        win.hidesOnDeactivate = false
-        win.toolbarStyle = .preference
-        win.contentViewController = hostingController
-
+        win.titlebarAppearsTransparent = true
+        win.titleVisibility = .hidden
+        win.titlebarSeparatorStyle = .none
+        win.isMovableByWindowBackground = false
+        let host = NSHostingController(rootView: PreferencesRootView(vm: viewModel))
+        host.sizingOptions = []
+        win.contentViewController = host
+        win.minSize = NSSize(width: 780, height: 590)
+        win.setContentSize(NSSize(width: 886, height: 682))
         super.init(window: win)
-        win.delegate = self
-
-        let toolbar = NSToolbar(identifier: NSToolbar.Identifier("sparkdot.preferences.toolbar"))
-        toolbar.delegate = self
-        toolbar.allowsUserCustomization = false
-        toolbar.autosavesConfiguration = false
-        toolbar.displayMode = .iconAndLabel
-        toolbar.selectedItemIdentifier = PreferencesTab.general.toolbarIdentifier
-        win.toolbar = toolbar
-
-        viewModel.onLayoutChange = { [weak self] in
-            self?.resizeWindowForCurrentTab(animated: true)
+        viewModel.onTitleChange = { [weak win] title in win?.title = title }
+        viewModel.onTriggerWindowAction = { [weak win] action in
+            win?.orderOut(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { WindowManager.shared.perform(action) }
         }
-        viewModel.onLanguageChange = { [weak self] in
-            self?.refreshToolbarTitles()
-        }
-        viewModel.onTriggerWindowAction = { [weak self] action in
-            self?.window?.orderOut(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                WindowManager.shared.perform(action)
+        let organizer = MenuBarOrganizerController.shared
+        organizer.onScanUpdated = { [weak viewModel] items, conflict in
+            guard let vm = viewModel, vm.selectedTab == .menuBar else { return }
+            if let failure = vm.placementFailure, !items.contains(where: { $0.id == failure.itemID }) {
+                vm.placementFailure = nil
             }
+            vm.menuBarScannedItems = items
+            vm.menuBarHasConflict = conflict
         }
-
-        viewModel.reload()
-        resizeWindowForCurrentTab(animated: false)
+        organizer.onOrderChanged = { [weak viewModel] order in
+            viewModel?.menuBarCustomOrderKeys = order
+            viewModel?.undoPlacement = nil
+            viewModel?.placementFailure = nil
+        }
+        organizer.onEnabledChanged = { [weak viewModel] enabled in
+            viewModel?.menuBarEnabled = enabled
+            viewModel?.undoPlacement = nil
+            viewModel?.placementFailure = nil
+        }
         win.center()
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+    required init?(coder: NSCoder) { fatalError() }
 
-    func showAndFocus(tab: Int? = nil) {
-        viewModel.reload()
-        refreshToolbarTitles()
-
-        if let tabIdx = tab, let target = PreferencesTab(rawValue: tabIdx) {
-            selectTab(target, animated: window?.isVisible == true)
-        } else {
-            resizeWindowForCurrentTab(animated: false)
+    func showAndFocus(tab: Int? = nil, on screen: NSScreen? = nil) {
+        if let target = tab.flatMap(PreferencesTab.init(rawValue:)) {
+            viewModel.selectedTab = target
+            if target == .contextMenu { viewModel.finderSection = 2 }
         }
-
+        viewModel.reload()
+        viewModel.session = UUID()
+        window?.title = viewModel.selectedTab.title
+        // 由菜单栏指定屏幕；设置内切页不调用这里，不移动窗口。
+        if let win = window, let screen {
+            if win.isMiniaturized { win.deminiaturize(nil) }
+            let target = PreferencesPlacement.frame(win.frame, in: screen.visibleFrame)
+            if win.frame != target { win.setFrame(target, display: false) }
+        }
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
     }
 
-    private var reloadScheduled = false
-
     func reloadData() {
         guard !reloadScheduled else { return }
         reloadScheduled = true
         DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
+            guard let self else { return }
             self.reloadScheduled = false
             self.viewModel.reload()
-            self.refreshToolbarTitles()
+            self.window?.title = self.viewModel.selectedTab.title
         }
-    }
-
-    private func selectTab(_ tab: PreferencesTab, animated: Bool) {
-        viewModel.selectedTab = tab
-        window?.toolbar?.selectedItemIdentifier = tab.toolbarIdentifier
-        window?.title = tab.title
-        resizeWindowForCurrentTab(animated: animated)
-    }
-
-    private func refreshToolbarTitles() {
-        guard let toolbar = window?.toolbar else { return }
-        for item in toolbar.items {
-            if let tab = PreferencesTab.from(identifier: item.itemIdentifier) {
-                item.label = tab.title
-                item.paletteLabel = tab.title
-            }
-        }
-        window?.title = viewModel.selectedTab.title
-    }
-
-    private func resizeWindowForCurrentTab(animated: Bool) {
-        guard let win = window else { return }
-        let targetContentHeight = viewModel.preferredContentHeight(for: viewModel.selectedTab)
-        let targetContentRect = NSRect(x: 0, y: 0, width: windowWidth, height: targetContentHeight)
-        var targetFrameSize = win.frameRect(forContentRect: targetContentRect).size
-        // 小屏笔记本上放不下就别超出屏幕，多出来的内容在页面里滚动
-        let visible = (win.screen ?? NSScreen.main)?.visibleFrame
-        if let visible = visible {
-            targetFrameSize.height = min(targetFrameSize.height, visible.height - 12)
-        }
-
-        var frame = win.frame
-        let deltaH = targetFrameSize.height - frame.size.height
-        frame.origin.y -= deltaH
-        frame.size = targetFrameSize
-        if let visible = visible {
-            if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
-            if frame.minY < visible.minY { frame.origin.y = visible.minY }
-        }
-
-        win.minSize = NSSize(width: windowWidth, height: min(targetFrameSize.height, 420))
-        win.maxSize = NSSize(width: windowWidth, height: max(targetFrameSize.height, 700))
-        win.setFrame(frame, display: true, animate: animated)
-    }
-
-    // MARK: - NSToolbarDelegate
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        PreferencesTab.allCases.map(\.toolbarIdentifier)
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        PreferencesTab.allCases.map(\.toolbarIdentifier)
-    }
-
-    func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        PreferencesTab.allCases.map(\.toolbarIdentifier)
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let tab = PreferencesTab.from(identifier: itemIdentifier) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        item.label = tab.title
-        item.paletteLabel = tab.title
-        item.image = NSImage(systemSymbolName: tab.symbolName, accessibilityDescription: tab.title)
-        item.target = self
-        item.action = #selector(toolbarTabClicked(_:))
-        return item
-    }
-
-    @objc private func toolbarTabClicked(_ sender: NSToolbarItem) {
-        guard let tab = PreferencesTab.from(identifier: sender.itemIdentifier) else { return }
-        selectTab(tab, animated: true)
     }
 }
 
-// MARK: - SwiftUI 分组设置页视图（双灰排版 + 状态圆点 + Switch 开关）
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+private struct ProMark: View {
+    let selected: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        Text("PRO")
+            .font(.system(size: 10, weight: .bold)).tracking(0.45)
+            .foregroundStyle(selected ? .white : (dark ? Color(red: 1, green: 0.87, blue: 0.60) : Color(red: 0.49, green: 0.27, blue: 0)))
+            .padding(.horizontal, 5).frame(height: 17)
+            .background(selected ? Color.white.opacity(0.18) : (dark ? Color(red: 0.37,green: 0.27,blue: 0.14) : Color(red: 1,green: 0.90,blue: 0.69)),
+                        in: RoundedRectangle(cornerRadius: 5))
+            .fixedSize()
+    }
+}
 
 private struct PreferencesRootView: View {
     @ObservedObject var vm: PreferencesViewModel
+    @ObservedObject private var proGate = ProGate.shared
+    @State private var hovered: PreferencesTab?
+    private var paid: Bool { proGate.isPaid }
+
+    private func entry(_ tab: PreferencesTab) -> some View {
+        let selected = vm.selectedTab == tab
+        return Button {
+            vm.selectedTab = tab
+            vm.onTitleChange?(tab.title)
+            if tab == .menuBar { vm.refreshMenuBarItems() }
+        } label: {
+            HStack(spacing: 10) {
+                tab.glyph
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 23, height: 23)
+                    .background((selected ? Color.white.opacity(0.2) : tab.iconColor).gradient,
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
+                    .accessibilityHidden(true)
+                Text(tab.title).font(.system(size: 14, weight: selected ? .semibold : .medium))
+                    .lineLimit(1).minimumScaleFactor(0.86)
+                Spacer(minLength: 2)
+                if (tab == .menuBar || tab == .clipboard) && proGate.showsProBadge {
+                    ProMark(selected: selected)
+                }
+            }
+            .foregroundStyle(selected ? Color.white : .primary)
+            .padding(.leading, 8).padding(.trailing, 10).frame(height: 38)
+            .background(selected ? Color(red: 0.09,green: 0.44,blue: 0.92) : Color.primary.opacity(hovered == tab ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onHover { inside in hovered = inside ? tab : nil }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(L10n.brandName).font(.system(size: 18, weight: .semibold))
+                        if paid { ProMark(selected: false) }
+                    }
+                    Text("SparkDot").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.leading, 5).padding(.bottom, 17)
+            entry(.general)
+            sectionLabel(L("桌面", "Desktop"))
+            entry(.menuBar)
+            entry(.windows)
+            sectionLabel(L("工具", "Tools"))
+            entry(.capture)
+            entry(.clipboard)
+            entry(.contextMenu)
+            entry(.tools)
+            entry(.ai)
+            Spacer(minLength: 6)
+            Divider().padding(.bottom, 7)
+            entry(.about)
+        }
+        .padding(.horizontal, 13).padding(.top, 53).padding(.bottom, 13)
+        .frame(width: 203).background(SidebarMaterial().overlay(PreferencesPalette.sidebar.opacity(0.66)))
+    }
+
+    private func sectionLabel(_ name: String) -> some View {
+        Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
+    }
 
     var body: some View {
-        Group {
-            switch vm.selectedTab {
-            case .general:
-                GeneralSettingsTab(vm: vm)
-            case .capture:
-                CaptureSettingsTab(vm: vm)
-            case .contextMenu:
-                ContextMenuSettingsTab(vm: vm)
-            case .tools:
-                ToolsSettingsTab(vm: vm)
-            case .windows:
-                WindowsSettingsTab(vm: vm)
-            case .ai:
-                AISettingsTab(vm: vm)
-            }
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(vm.selectedTab.title).font(.system(size: 22, weight: .semibold))
+                    if (vm.selectedTab == .menuBar || vm.selectedTab == .clipboard) && proGate.showsProBadge {
+                        ProMark(selected: false)
+                    }
+                    Spacer()
+                    headerControl
+                }
+                .toggleStyle(.switch)
+                .padding(.horizontal, 28).padding(.top, 9).frame(height: 71)
+                page
+                    .id("\(vm.selectedTab.rawValue)-\(vm.appLanguage.rawValue)-\(vm.session)")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.background(PreferencesPalette.canvas)
+        }.ignoresSafeArea()
+    }
+
+    @ViewBuilder private var headerControl: some View {
+        switch vm.selectedTab {
+        case .about: AboutUpdateCheck()
+        case .menuBar:
+            Toggle(L("图标收纳", "Organize icons"), isOn: Binding(get: { vm.menuBarEnabled }, set: vm.setMenuBarEnabled))
+                .disabled(vm.menuBarMovingItemID != nil)
+        case .windows:
+            Toggle(L("全局快捷键", "Global shortcuts"), isOn: Binding(get: { vm.windowHotkeysEnabled }, set: vm.setWindowHotkeys))
+        case .clipboard:
+            ClipboardHistorySwitch()
+        case .ai:
+            Toggle(L("启用助手", "Enable AI"), isOn: Binding(get: { vm.aiEnabled }, set: vm.setAIEnabled))
+        default: EmptyView()
         }
-        .id("\(vm.selectedTab.rawValue)-\(vm.appLanguage.rawValue)")
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var page: some View {
+        switch vm.selectedTab {
+        case .about: AboutSettingsTab()
+        case .general: GeneralSettingsTab(vm: vm)
+        case .capture: CaptureSettingsTab(vm: vm)
+        case .contextMenu: ContextMenuSettingsTab(vm: vm)
+        case .tools: ToolsSettingsTab(vm: vm)
+        case .windows: WindowsSettingsTab(vm: vm)
+        case .menuBar: MenuBarSettingsTab(vm: vm)
+        case .clipboard: ClipboardSettingsTab { HotkeySettingRow(vm: vm, action: .clipboard) }
+        case .ai: AISettingsTab(vm: vm)
+        }
     }
 }
 
@@ -1118,7 +1370,21 @@ private struct StatusDot: View {
 
 // MARK: Tab 1 · 通用
 
+enum SparkAppearance {
+    static let key = "SparkDot.interfaceAppearance"
+
+    static func apply() {
+        switch UserDefaults.standard.string(forKey: key) {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+}
+
 private struct GeneralSettingsTab: View {
+    @AppStorage(SparkAppearance.key) private var appearance = "system"
+
     static var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     }
@@ -1127,6 +1393,31 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
+            Section(L("启动与外观", "General")) {
+                Picker(L("外观", "Appearance"), selection: $appearance) {
+                    Text(L("跟随系统", "System")).tag("system")
+                    Text(L("浅色", "Light")).tag("light")
+                    Text(L("深色", "Dark")).tag("dark")
+                }.pickerStyle(.segmented)
+                    .onChange(of: appearance) { _ in SparkAppearance.apply() }
+
+                Picker(L("界面语言", "Language"), selection: Binding(
+                    get: { vm.appLanguage },
+                    set: { val in DispatchQueue.main.async { vm.setLanguage(val) } }
+                )) {
+                    ForEach(AppLanguage.allCases, id: \.self) { lang in
+                        Text(lang.displayTitle).tag(lang)
+                    }
+                }
+
+                Toggle(L("开机自动启动", "Launch at Login"), isOn: Binding(
+                    get: { vm.launchAtLogin },
+                    set: { vm.setLaunchAtLogin($0) }
+                ))
+                .toggleStyle(.switch)
+
+            }
+
             Section(L("权限与扩展", "Permissions & Extension")) {
                 if vm.permissionsAllGood && !vm.showPermissionDetails {
                     // 都开好了就收成一行，有问题才展开，页面不用一直摆着三行绿灯
@@ -1215,24 +1506,6 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
-            Section(L("基本偏好", "Preferences")) {
-                Picker(L("界面语言", "Language"), selection: Binding(
-                    get: { vm.appLanguage },
-                    set: { val in DispatchQueue.main.async { vm.setLanguage(val) } }
-                )) {
-                    ForEach(AppLanguage.allCases, id: \.self) { lang in
-                        Text(lang.displayTitle).tag(lang)
-                    }
-                }
-
-                Toggle(L("开机自动启动", "Launch at Login"), isOn: Binding(
-                    get: { vm.launchAtLogin },
-                    set: { vm.setLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.switch)
-
-            }
-
             Section(L("模板与更新", "Templates & Updates")) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -1263,35 +1536,51 @@ private struct GeneralSettingsTab: View {
                     }
                 }
 
-                HStack {
-                    Text(L("版本 \(Self.appVersion)", "Version \(Self.appVersion)"))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(L("关于\(L10n.brandName)", "About \(L10n.brandName)")) {
-                        vm.delegate?.preferencesShowAbout()
-                    }
-                }
+                Text(L("版本 \(Self.appVersion)", "Version \(Self.appVersion)"))
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 
 // MARK: Tab · 截图
 
 private struct CaptureSettingsTab: View {
+    @State private var measuredToolbarHeight: CGFloat = 0
+    @AppStorage(CaptureToolbarContent.labelsKey) private var showLabels = true
     @ObservedObject var vm: PreferencesViewModel
 
     var body: some View {
         Form {
+            Section(L("截图工具条", "Capture toolbar")) {
+                let ready = vm.currentAIConfigSnapshot.isReady
+                GeometryReader { geo in
+                    CaptureToolbarPreview(aiReady: ready, width: geo.size.width - 18)
+                        .id("\(showLabels)-\(ready)-\(Int(geo.size.width))")
+                        .fixedSize()
+                        .background(GeometryReader { bounds in
+                            Color.clear
+                                .onAppear { measuredToolbarHeight = bounds.size.height }
+                                .onChange(of: bounds.size.height) { measuredToolbarHeight = $0 }
+                        })
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                        .padding(.horizontal, 9)
+                        .background(Color(red: 0.105, green: 0.12, blue: 0.15), in: RoundedRectangle(cornerRadius: 13))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }.frame(height: max(showLabels ? 108 : 86, measuredToolbarHeight + 3))
+                Toggle(L("显示工具名称", "Show tool labels"), isOn: $showLabels).toggleStyle(.switch)
+            }
+
             Section {
-                ForEach(HotkeyAction.allCases, id: \.self) { action in
+                ForEach(HotkeyAction.allCases.filter { $0 != .clipboard }, id: \.self) { action in
                     HotkeySettingRow(vm: vm, action: action)
                 }
             } header: {
                 Text(L("快捷键", "Shortcuts"))
             } footer: {
-                Text(L("点一下按键框，直接按想要的组合就录上了。按 Esc 取消，按删除键关闭这个快捷键。",
+                Text(L("点击按键框录制快捷键，按 Esc 取消，按删除键清除。",
                        "Click a box and press the new combination. Esc cancels, Delete turns the shortcut off."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1315,127 +1604,268 @@ private struct CaptureSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 }
 
 // MARK: Tab 2 · 右键菜单
+
+private extension FinderCommand {
+    var label: (String, String) {
+        switch self {
+        case .path: return (L("复制路径", "Copy Path"), "link")
+        case .create: return (L("新建文件", "New File"), "doc.badge.plus")
+        case .open: return (L("在此处打开", "Open Here With"), "terminal")
+        case .favorites: return (L("常用文件夹", "Favorite Folders"), "star")
+        case .ai: return (L("AI 助手", "AI Assistant"), "sparkles")
+        case .capture: return (L("智能截图", "Smart Screenshot"), "camera.viewfinder")
+        case .windows: return (L("整理窗口", "Arrange Windows"), "rectangle.split.2x1")
+        case .copy: return (L("更多复制", "More Copy"), "doc.on.doc")
+        case .inspect: return (L("查看大小与详情", "Size & Details"), "info.circle")
+        case .hidden: return (L("显示隐藏文件", "Show Hidden Files"), "eye")
+        case .ocr: return (L("识别图片文字", "Extract Text"), "text.viewfinder")
+        case .cut: return (L("剪切", "Cut"), "scissors")
+        case .zip: return (L("打包干净 ZIP", "Compress Clean ZIP"), "doc.zipper")
+        }
+    }
+}
+
+private struct FinderPreview: View {
+    @ObservedObject var vm: PreferencesViewModel
+    @State private var context = 0
+
+    var body: some View {
+        Section {
+            Picker(L("右键位置", "Right-click"), selection: $context) {
+                Text(L("空白处", "Background")).tag(0)
+                Text(L("文件", "File")).tag(1)
+                Text(L("图片", "Image")).tag(2)
+            }.pickerStyle(.segmented)
+        } footer: {
+            Text(L("拖动同组项目或点箭头排序。文件和图片共用顺序，剪切后「移动粘贴」会临时置顶。",
+                   "Drag within a group or use the arrows. Files and images share an order. Move Here appears first after Cut."))
+        }
+        let ai = vm.currentAIConfigSnapshot.isReady
+        group(context == 0 ? .background : .selection, title: L("右键菜单", "Main menu"), ai: ai)
+        group(context == 0 ? .backgroundMore : .selectionMore, title: L("更多", "More"), ai: ai)
+    }
+
+    private func group(_ group: FinderGroup, title: String, ai: Bool) -> some View {
+        let items = vm.menuVisibility.visible(group, image: context == 2, ai: ai, tools: !vm.selectedOpenWithIDs.isEmpty)
+        let fixedSettings = group == .backgroundMore
+        return Section {
+            if items.isEmpty && !fixedSettings {
+                Text(L("没有启用的项目", "No active items")).foregroundStyle(.secondary)
+            }
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: 9) {
+                    Image(systemName: "line.3.horizontal").foregroundStyle(.tertiary)
+                    Image(systemName: item.label.1).foregroundStyle(Color.accentColor).frame(width: 20)
+                    Text(item.label.0)
+                    Spacer()
+                    ForEach([-1, 1], id: \.self) { offset in
+                        Button {
+                            if let index = items.firstIndex(of: item) { move(item, to: index + offset, in: group, items: items) }
+                        } label: {
+                            Image(systemName: offset < 0 ? "chevron.up" : "chevron.down").frame(width: 23, height: 20)
+                        }.buttonStyle(.borderless)
+                            .accessibilityLabel((offset < 0 ? L("上移", "Move up ") : L("下移", "Move down ")) + item.label.0)
+                            .disabled(item == (offset < 0 ? items.first : items.last))
+                    }
+                }.contentShape(Rectangle())
+                    .draggable("sparkdot.\(group.rawValue).\(item.rawValue)")
+                    .dropDestination(for: String.self) { values, _ in
+                        guard let source = items.first(where: { values.first == "sparkdot.\(group.rawValue).\($0.rawValue)" }),
+                              let index = items.firstIndex(of: item), source != item else { return false }
+                        move(source, to: index, in: group, items: items)
+                        return true
+                    }
+            }
+            if fixedSettings {
+                Label(L("闪点设置…", "SparkDot Settings…"), systemImage: "gearshape").foregroundStyle(.secondary)
+            }
+        } header: {
+            HStack {
+                Text(title)
+                Spacer()
+                if vm.menuVisibility.ordered(group) != group.commands {
+                    Button(L("恢复默认顺序", "Reset order")) {
+                        DispatchQueue.main.async {
+                            vm.updateMenuVisibility { $0.finderOrder?[group.rawValue] = nil }
+                        }
+                    }.buttonStyle(.link)
+                }
+            }
+        }
+    }
+
+    private func move(_ item: FinderCommand, to index: Int, in group: FinderGroup, items: [FinderCommand]) {
+        guard items.indices.contains(index) else { return }
+        var next = items.filter { $0 != item }
+        next.insert(item, at: index)
+        // AppKit 可能仍在更新拖放行，等本次视图更新结束再发布新顺序。
+        DispatchQueue.main.async {
+            vm.updateMenuVisibility { $0.reorder(group, visible: next) }
+        }
+    }
+}
 
 private struct ContextMenuSettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
 
     var body: some View {
         Form {
-            Section(L("访达右键显示项目", "Finder Right-Click Items")) {
-                menuToggle(
-                    title: L("复制路径", "Copy Path"),
-                    subtitle: L("复制选中文件路径，或在空白处复制当前目录路径", "Copy selected file paths or current folder path"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showCopyPath },
-                        set: { val in vm.updateMenuVisibility { $0.showCopyPath = val } }
-                    )
-                )
+            Picker(L("管理", "Manage"), selection: Binding(
+                get: { vm.finderSection },
+                set: { section in
+                    // 先让分段控件结束当前更新，再切换整组表单内容。
+                    DispatchQueue.main.async { vm.finderSection = section }
+                }
+            )) {
+                Text(L("菜单项目", "Items")).tag(0)
+                Text(L("预览与排序", "Preview & Order")).tag(3)
+                Text(L("新建模板", "Templates")).tag(1)
+                Text(L("常用文件夹", "Folders")).tag(2)
+            }.labelsHidden().pickerStyle(.segmented)
 
-                menuToggle(
-                    title: L("剪切 / 移动粘贴", "Cut & Move Here"),
-                    subtitle: L("在选中文件「更多」中剪切，目标目录空白处顶部直接出现「移动粘贴到此处」", "Cut via selected-file More menu, then Move Here appears at top of target folder"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showCutAndMove },
-                        set: { val in vm.updateMenuVisibility { $0.showCutAndMove = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("新建文件", "New File"),
-                    subtitle: L("新建 Word/Excel/PPT、自定义文件名、粘贴剪贴板存文件与模板", "Word/Excel/PPT, custom file, save clipboard & templates"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showNewFile },
-                        set: { val in vm.updateMenuVisibility { $0.showNewFile = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("识别图片文字", "Extract Text from Image"),
-                    subtitle: L("右键图片时显示，在本机识别，不上传", "Shown for images; recognized on this Mac, never uploaded"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showOCR },
-                        set: { val in vm.updateMenuVisibility { $0.showOCR = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("更多复制", "More Copy"),
-                    subtitle: L("打包代码发给 AI、复制目录结构树、复制 @路径", "Pack code for AI, copy directory tree, or copy @path"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showMoreCopy },
-                        set: { val in vm.updateMenuVisibility { $0.showMoreCopy = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("在此处打开", "Open Here With"),
-                    subtitle: L("用选中的终端、AI 命令行或编辑器打开目录", "Open folder in selected terminals, AI CLIs, or editors"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showOpenWith },
-                        set: { val in vm.updateMenuVisibility { $0.showOpenWith = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("常用文件夹", "Favorite Folders"),
-                    subtitle: L("右键一键直达常用目录、收藏当前目录，或将选中文件移动/复制到常用目录", "Open favorites, star folders, or move/copy files to favorite folders"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showFavoriteFolders },
-                        set: { val in vm.updateMenuVisibility { $0.showFavoriteFolders = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("打包干净 ZIP", "Compress Clean ZIP"),
-                    subtitle: L("在选中文件「更多」中打包，自动剔除 .DS_Store 与 __MACOSX", "Available in selected-file More menu; strips .DS_Store & __MACOSX"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showCleanZip },
-                        set: { val in vm.updateMenuVisibility { $0.showCleanZip = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("查看大小与详情", "Size & Details"),
-                    subtitle: L("在「更多」中查看文件大小、图片尺寸、校验值及空间占用排行", "Available in More menu: size, image dimensions, checksums & usage"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showFileInspector },
-                        set: { val in vm.updateMenuVisibility { $0.showFileInspector = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("显示隐藏文件", "Show Hidden Files"),
-                    subtitle: L("切换 .env、.git 等隐藏文件的显示状态", "Toggle visibility of .env, .git and dotfiles in Finder"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showToggleHiddenFiles },
-                        set: { val in vm.updateMenuVisibility { $0.showToggleHiddenFiles = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("整理窗口", "Arrange Windows"),
-                    subtitle: L("在空白处右键「更多」中整理窗口", "Arrange windows from the empty-space More submenu"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showWindowArrange },
-                        set: { val in vm.updateMenuVisibility { $0.showWindowArrange = val } }
-                    )
-                )
-
-                menuToggle(
-                    title: L("AI 助手", "AI Assistant"),
-                    subtitle: L("AI 总结、翻译、AI 解释与批量智能重命名（需先开启 AI）", "AI Summary, Translate, Explain & Smart Rename (requires AI)"),
-                    isOn: Binding(
-                        get: { vm.menuVisibility.showAIAssistant },
-                        set: { val in vm.updateMenuVisibility { $0.showAIAssistant = val } }
-                    )
-                )
+            if vm.finderSection == 0 {
+                finderItems
+            } else if vm.finderSection == 3 {
+                FinderPreview(vm: vm)
+            } else if vm.finderSection == 1 {
+                templates
+            } else {
+                favoriteList
             }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
 
-            Section(L("新建文件模板", "New File Templates")) {
+    private func finderGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        Section(title) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 32), GridItem(.flexible())], spacing: 13) {
+                content()
+            }
+            .overlay { Rectangle().fill(Color.secondary.opacity(0.16)).frame(width: 1).allowsHitTesting(false) }
+            .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder private var finderItems: some View {
+        finderGroup(L("文件与文件夹", "Files & Folders")) {
+            menuToggle(
+                title: L("新建文件", "New File"),
+                subtitle: L("新建 Word/Excel/PPT、自定义文件名、粘贴剪贴板存文件与模板", "Word/Excel/PPT, custom file, save clipboard & templates"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showNewFile },
+                    set: { val in vm.updateMenuVisibility { $0.showNewFile = val } }
+                )
+            )
+            menuToggle(
+                title: L("复制路径", "Copy Path"),
+                subtitle: L("复制选中文件路径，或在空白处复制当前目录路径", "Copy selected file paths or current folder path"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showCopyPath },
+                    set: { val in vm.updateMenuVisibility { $0.showCopyPath = val } }
+                )
+            )
+            menuToggle(
+                title: L("剪切 / 移动粘贴", "Cut & Move Here"),
+                subtitle: L("在选中文件「更多」中剪切，目标目录空白处顶部直接出现「移动粘贴到此处」", "Cut via selected-file More menu, then Move Here appears at top of target folder"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showCutAndMove },
+                    set: { val in vm.updateMenuVisibility { $0.showCutAndMove = val } }
+                )
+            )
+            menuToggle(
+                title: L("常用文件夹", "Favorite Folders"),
+                subtitle: L("右键一键直达常用目录、收藏当前目录，或将选中文件移动/复制到常用目录", "Open favorites, star folders, or move/copy files to favorite folders"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showFavoriteFolders },
+                    set: { val in vm.updateMenuVisibility { $0.showFavoriteFolders = val } }
+                )
+            )
+            menuToggle(
+                title: L("打包干净 ZIP", "Compress Clean ZIP"),
+                subtitle: L("在选中文件「更多」中打包，自动剔除 .DS_Store 与 __MACOSX", "Available in selected-file More menu; strips .DS_Store & __MACOSX"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showCleanZip },
+                    set: { val in vm.updateMenuVisibility { $0.showCleanZip = val } }
+                )
+            )
+            menuToggle(
+                title: L("查看大小与详情", "Size & Details"),
+                subtitle: L("在「更多」中查看文件大小、图片尺寸、校验值及空间占用排行", "Available in More menu: size, image dimensions, checksums & usage"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showFileInspector },
+                    set: { val in vm.updateMenuVisibility { $0.showFileInspector = val } }
+                )
+            )
+            menuToggle(
+                title: L("显示隐藏文件", "Show Hidden Files"),
+                subtitle: L("切换 .env、.git 等隐藏文件的显示状态", "Toggle visibility of .env, .git and dotfiles in Finder"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showToggleHiddenFiles },
+                    set: { val in vm.updateMenuVisibility { $0.showToggleHiddenFiles = val } }
+                )
+            )
+        }
+        finderGroup(L("截图与窗口", "Capture & Windows")) {
+            menuToggle(
+                title: L("智能截图", "Smart Screenshot"),
+                subtitle: L("在文件夹空白处右键截图，保存到当前目录", "Capture from a folder and save there"),
+                isOn: Binding(get: { vm.menuVisibility.showSmartCapture },
+                              set: { value in vm.updateMenuVisibility { $0.showSmartCapture = value } })
+            )
+            menuToggle(
+                title: L("识别图片文字", "Extract Text from Image"),
+                subtitle: L("右键图片时显示，在本机识别，不上传", "Shown for images; recognized on this Mac, never uploaded"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showOCR },
+                    set: { val in vm.updateMenuVisibility { $0.showOCR = val } }
+                )
+            )
+            menuToggle(
+                title: L("整理窗口", "Arrange Windows"),
+                subtitle: L("在空白处右键「更多」中整理窗口", "Arrange windows from the empty-space More submenu"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showWindowArrange },
+                    set: { val in vm.updateMenuVisibility { $0.showWindowArrange = val } }
+                )
+            )
+        }
+        finderGroup(L("开发工具与 AI", "Developer Tools & AI")) {
+            menuToggle(
+                title: L("在此处打开", "Open Here With"),
+                subtitle: L("用选中的终端、AI 命令行或编辑器打开目录", "Open folder in selected terminals, AI CLIs, or editors"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showOpenWith },
+                    set: { val in vm.updateMenuVisibility { $0.showOpenWith = val } }
+                )
+            )
+            menuToggle(
+                title: L("更多复制", "More Copy"),
+                subtitle: L("打包代码发给 AI、复制目录结构树、复制 @路径", "Pack code for AI, copy directory tree, or copy @path"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showMoreCopy },
+                    set: { val in vm.updateMenuVisibility { $0.showMoreCopy = val } }
+                )
+            )
+            menuToggle(
+                title: L("AI 助手", "AI Assistant"),
+                subtitle: L("AI 总结、翻译、AI 解释与批量智能重命名（需先开启 AI）", "AI Summary, Translate, Explain & Smart Rename (requires AI)"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showAIAssistant },
+                    set: { val in vm.updateMenuVisibility { $0.showAIAssistant = val } }
+                )
+            )
+        }
+    }
+
+    private var templates: some View {
+        Section(L("新建文件模板", "New File Templates")) {
+                Button(L("打开模板文件夹", "Open Templates Folder")) { vm.delegate?.preferencesOpenTemplatesFolder() }
                 menuToggle(
                     title: L("显示 Pages / Numbers / Keynote", "Show Pages / Numbers / Keynote"),
                     subtitle: L("默认只显示 Word、Excel、PPT；开启后自动显示本机已安装的苹果三件套", "Only Word, Excel, PPT are shown by default; hides uninstalled iWork apps"),
@@ -1446,7 +1876,10 @@ private struct ContextMenuSettingsTab: View {
                 )
             }
 
-            Section(L("常用文件夹（最多 \(FavoriteFolderManager.maxCount) 个）", "Favorite Folders (Up to \(FavoriteFolderManager.maxCount))")) {
+    }
+
+    private var favoriteList: some View {
+        Section(L("常用文件夹（最多 \(FavoriteFolderManager.maxCount) 个）", "Favorite Folders (Up to \(FavoriteFolderManager.maxCount))")) {
                 if vm.favoriteFolders.isEmpty {
                     HStack {
                         Text(L("还没有常用文件夹，可在下方添加，或在访达右键目录选择「加入常用」", "No favorite folders yet. Add below or right-click any folder in Finder."))
@@ -1520,22 +1953,17 @@ private struct ContextMenuSettingsTab: View {
                     .disabled(vm.favoriteFolders.count >= FavoriteFolderManager.maxCount)
                 }
             }
-        }
-        .formStyle(.grouped)
     }
 
     @ViewBuilder
     private func menuToggle(title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
         }
         .toggleStyle(.switch)
+        .padding(.horizontal, 6)
+        .help(subtitle)
+        .accessibilityHint(subtitle)
     }
 }
 
@@ -1543,6 +1971,9 @@ private struct ContextMenuSettingsTab: View {
 
 private struct ToolsSettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
+
+    @State private var replacement: ExternalTool?
+    @State private var query = ""
 
     private var terminals: [ExternalTool] {
         vm.detectedTools.filter { $0.category == .terminal }
@@ -1566,7 +1997,7 @@ private struct ToolsSettingsTab: View {
                 }
 
                 HStack {
-                    Text(L("重新扫描本机已安装的终端、命令行与编辑器", "Rescan installed terminals, CLIs, and editors"))
+                    Text(L("查找新安装的终端和编辑器", "Rescan installed terminals, CLIs, and editors"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -1577,15 +2008,33 @@ private struct ToolsSettingsTab: View {
             }
 
             Section {
-                ForEach(vm.detectedTools, id: \.id) { tool in
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("", text: $query, prompt: Text(L("搜索终端和应用", "Find terminal or app")))
+                        .textFieldStyle(.plain).labelsHidden().accessibilityLabel(L("搜索终端和应用", "Find terminal or app"))
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(L("清除搜索", "Clear search"))
+                    }
+                }
+                let searchTerm = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                let results = vm.detectedTools.filter { searchTerm.isEmpty || $0.name.localizedStandardContains(searchTerm) }
+                if results.isEmpty { Text(L("没找到匹配的应用", "No matching apps")).foregroundStyle(.secondary) }
+                ForEach(results, id: \.id) { tool in
                     let isSelected = vm.selectedOpenWithIDs.contains(tool.id)
                     Toggle(isOn: Binding(
                         get: { isSelected },
-                        set: { vm.setToolInOpenWith(tool.id, enabled: $0) }
+                        set: { enabled in
+                            if enabled && !isSelected && vm.selectedOpenWithIDs.count >= ExternalToolManager.maxOpenWithMenuTools {
+                                replacement = tool
+                            } else {
+                                vm.setToolInOpenWith(tool.id, enabled: enabled)
+                            }
+                        }
                     )) {
                         HStack(spacing: 8) {
                             toolIcon(for: tool)
-                                .frame(width: 18, height: 18)
+                                .frame(width: 28, height: 28)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(tool.name)
                                     .foregroundStyle(.primary)
@@ -1599,7 +2048,7 @@ private struct ToolsSettingsTab: View {
                 }
             } header: {
                 HStack {
-                    Text(L("右键「在此处打开」显示软件", "Shown in Right-Click “Open Here With”"))
+                    Text(L("右键「在此处打开」", "Shown in Right-Click “Open Here With”"))
                     Spacer()
                     Text(L("已选 \(vm.selectedOpenWithIDs.count) / \(ExternalToolManager.maxOpenWithMenuTools)",
                            "\(vm.selectedOpenWithIDs.count) / \(ExternalToolManager.maxOpenWithMenuTools) selected"))
@@ -1607,9 +2056,9 @@ private struct ToolsSettingsTab: View {
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(vm.openWithLimitWarning
-                     ? L("最多选择 \(ExternalToolManager.maxOpenWithMenuTools) 个软件，请先关闭一个再勾选。",
-                         "Up to \(ExternalToolManager.maxOpenWithMenuTools) apps can be selected. Turn one off first.")
+                Text(vm.selectedOpenWithIDs.count >= ExternalToolManager.maxOpenWithMenuTools
+                     ? L("已选满，再选应用时可直接替换。",
+                         "Select another app to replace one of your current choices.")
                      : vm.selectedOpenWithIDs.isEmpty
                      ? L("一个都没选，右键里就不显示「在此处打开」。打开上面任意一个就会回来。",
                          "Nothing selected, so “Open Here With” is hidden. Turn any app on to bring it back.")
@@ -1654,6 +2103,32 @@ private struct ToolsSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .sheet(isPresented: Binding(get: { replacement != nil }, set: { if !$0 { replacement = nil } })) {
+            if let newTool = replacement {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(L("用 \(newTool.name) 替换哪一个？", "Which app should \(newTool.name) replace?")).font(.title3.bold())
+                    Text(L("只更换访达右键菜单里的应用，不会卸载软件。", "This changes the Finder menu only.")).foregroundStyle(.secondary)
+                    ForEach(vm.detectedTools.filter { vm.selectedOpenWithIDs.contains($0.id) }, id: \.id) { old in
+                        Button {
+                            replacement = nil
+                            vm.setToolInOpenWith(newTool.id, enabled: true, replacing: old.id)
+                        } label: {
+                            HStack {
+                                toolIcon(for: old).frame(width: 26, height: 26)
+                                Text(old.name)
+                                Spacer()
+                                Text(L("替换", "Replace")).foregroundStyle(Color.accentColor)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).padding(.horizontal, 8).frame(height: 34)
+                    }
+                    HStack {
+                        Spacer()
+                        Button(L("取消", "Cancel")) { replacement = nil }.keyboardShortcut(.cancelAction)
+                    }
+                }.padding(22).frame(width: 365)
+            }
+        }
     }
 
     @ViewBuilder
@@ -1681,7 +2156,7 @@ private struct ToolsSettingsTab: View {
 // MARK: Tab 4 · 窗口整理
 
 /// 一行快捷键设置：名称 + 按键框 + 恢复默认，下面按需显示“被占用”之类的状态
-private struct HotkeySettingRow: View {
+struct HotkeySettingRow: View {
     @ObservedObject var vm: PreferencesViewModel
     let action: HotkeyAction
 
@@ -1695,8 +2170,9 @@ private struct HotkeySettingRow: View {
                     DispatchQueue.main.async { vm.setHotkey(combo, for: action) }
                 }
                 .frame(width: 132, height: 24)
-                Button(L("恢复默认", "Reset")) {
-                    vm.resetHotkey(action)
+                Button(action == .clipboard ? L("用 ⌃⌘V", "Use ⌃⌘V") : L("恢复默认", "Reset")) {
+                    if action == .clipboard { vm.setHotkey(action.defaultCombo, for: action) }
+                    else { vm.resetHotkey(action) }
                 }
                 .controlSize(.small)
                 .disabled(vm.hotkeys[action] == action.defaultCombo)
@@ -1729,12 +2205,6 @@ private struct WindowsSettingsTab: View {
     var body: some View {
         Form {
             Section(L("窗口整理", "Window Arranging")) {
-                Toggle(L("启用全局窗口快捷键 (⌃⌥…)", "Enable Global Window Hotkeys (⌃⌥…)"), isOn: Binding(
-                    get: { vm.windowHotkeysEnabled },
-                    set: { vm.setWindowHotkeys($0) }
-                ))
-                .toggleStyle(.switch)
-
                 HStack(spacing: 12) {
                     Text(L("窗口间距", "Window Gap"))
                         .foregroundStyle(.primary)
@@ -1749,37 +2219,111 @@ private struct WindowsSettingsTab: View {
                 }
             }
 
-            Section(L("快捷操作", "Quick Actions")) {
-                HStack(spacing: 10) {
-                    Button(L("双应用左右分屏", "Left / Right Split")) {
-                        vm.onTriggerWindowAction?(.arrangeTwoLeftRight)
-                    }
-                    Button(L("双应用上下分屏", "Top / Bottom Split")) {
-                        vm.onTriggerWindowAction?(.arrangeTwoTopBottom)
-                    }
+            Section {
+                HStack(spacing: 12) {
+                    layoutButton(.arrangeTwoLeftRight, L("左右分屏", "Side by side"), .horizontal)
+                    layoutButton(.arrangeTwoTopBottom, L("上下分屏", "Stacked"), .vertical)
+                    layoutButton(.arrangeAutoTile, L("智能整理", "Smart Tile"), nil)
+                }.padding(.vertical, 8)
+            } header: {
+                HStack {
+                    Text(L("窗口布局", "Window Layout"))
                     Spacer()
-                }
-                HStack(spacing: 10) {
-                    Button(L("智能整理窗口", "Smart Arrange")) {
-                        vm.onTriggerWindowAction?(.arrangeAutoTile)
-                    }
-                    Button(L("撤销上次整理", "Undo Last Arrange")) {
-                        vm.onTriggerWindowAction?(.undoLastArrange)
-                    }
-                    Spacer()
+                    Button(L("撤销整理", "Undo")) { vm.onTriggerWindowAction?(.undoLastArrange) }.buttonStyle(.link)
                 }
             }
 
-            Section(L("快捷键速查", "Shortcut Reference")) {
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
+                    ForEach([WindowAction.leftHalf, .rightHalf, .topHalf, .bottomHalf, .leftTwoThirds, .rightOneThird,
+                             .topLeft, .topRight, .bottomLeft, .bottomRight, .maximize, .center], id: \.self) { action in
+                        region(action)
+                    }
+                }.padding(.vertical, 5)
+            } header: {
+                HStack {
+                    Text(L("移动上一个窗口", "Move previous window"))
+                    Spacer()
+                    if NSScreen.screens.count > 1 {
+                        Button(WindowAction.nextScreen.title) { vm.onTriggerWindowAction?(.nextScreen) }.buttonStyle(.link)
+                    }
+                }
+            }
+            Section {
+                if !vm.windowHotkeysEnabled {
+                    Label(L("打开右上角的开关后，窗口快捷键才会生效。", "Turn on Global shortcuts above to use window shortcuts."), systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
                 shortcutRow(L("单窗四向", "Halves"), "⌃⌥←  ⌃⌥→  ⌃⌥↑  ⌃⌥↓")
                 shortcutRow(L("铺满 / 居中 / 跨屏", "Fill / Center / Next"), "⌃⌥↩︎  ⌃⌥C  ⌃⌥N")
                 shortcutRow(L("三分 / 四分屏", "Thirds / Quarters"), "⌃⌥[  ⌃⌥]  ⌃⌥1~4")
                 shortcutRow(L("双应用分屏 / 智能整理 / 撤销", "Multi / Tile / Undo"), "⌃⌥H  ⌃⌥V  ⌃⌥A  ⌃⌥Z")
+            } header: {
+                Text(L("窗口快捷键", "Window Shortcuts"))
+            }
+            Section(L("其他快捷键", "Other Shortcuts")) {
                 shortcutRow(L("原位翻译 / 识别图片文字 / 打开设置", "Translate / Extract / Settings"),
                             "\(vm.hotkeys[.translate]?.displayString ?? "—")  \(vm.hotkeys[.ocr]?.displayString ?? "—")  ⌃⌥,")
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+    }
+
+    private func region(_ action: WindowAction) -> some View {
+        let bounds = CGRect(x: 0, y: 0, width: 1200, height: 760)
+        let rect = WindowLayoutEngine.frame(for: action, in: bounds, gap: 0)
+        let title: String
+        switch action {
+        case .leftTwoThirds: title = L("左 ⅔", "Left ⅔")
+        case .rightOneThird: title = L("右 ⅓", "Right ⅓")
+        case .topLeft: title = L("左上", "Top left")
+        case .topRight: title = L("右上", "Top right")
+        case .bottomLeft: title = L("左下", "Bottom left")
+        case .bottomRight: title = L("右下", "Bottom right")
+        case .center: title = L("居中", "Center")
+        case .maximize: title = L("铺满", "Fill")
+        default: title = action.title
+        }
+        return Button { vm.onTriggerWindowAction?(action) } label: {
+            VStack(spacing: 5) {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.17))
+                    RoundedRectangle(cornerRadius: 3).fill(Color.accentColor.opacity(0.86))
+                        .frame(width: rect.width / 25, height: rect.height / 25)
+                        .offset(x: rect.minX / 25, y: rect.minY / 25)
+                }.frame(width: 48, height: 30.4)
+                Text(title).font(.callout).lineLimit(1).minimumScaleFactor(0.8)
+            }.frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(action.title)
+            .help(action.title + (vm.windowHotkeysEnabled ? "  " + action.shortcutHint : ""))
+    }
+
+    private func layoutButton(_ action: WindowAction, _ name: String, _ axis: Axis?) -> some View {
+        let gap = max(2, vm.windowGap / 3)
+        return Button {
+            vm.onTriggerWindowAction?(action)
+        } label: {
+            VStack(spacing: 7) {
+                Grid(horizontalSpacing: gap, verticalSpacing: gap) {
+                    GridRow {
+                        RoundedRectangle(cornerRadius: 3).fill(.blue.opacity(0.58))
+                        if axis != .vertical { RoundedRectangle(cornerRadius: 3).fill(.teal.opacity(0.64)) }
+                    }
+                    if axis != .horizontal {
+                        GridRow {
+                            RoundedRectangle(cornerRadius: 3).fill(axis == nil ? .orange.opacity(0.65) : .teal.opacity(0.64))
+                            if axis == nil { RoundedRectangle(cornerRadius: 3).fill(.purple.opacity(0.54)) }
+                        }
+                    }
+                }
+                .frame(width: 80, height: 46).padding(4)
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.secondary.opacity(0.65)))
+                Text(name)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private func shortcutRow(_ label: String, _ keys: String) -> some View {
@@ -1788,13 +2332,29 @@ private struct WindowsSettingsTab: View {
                 .foregroundStyle(.primary)
             Spacer()
             Text(keys)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+                .font(.system(size: 14, weight: .medium, design: .monospaced))
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.trailing)
+                .textSelection(.enabled)
         }
     }
 }
 
-// MARK: Tab 5 · AI
+// MARK: Tab · 菜单栏收纳
+
+enum MenuBarItemPlacement: String, CaseIterable {
+    case mainBar
+    case capsule
+    case hidden
+
+    var title: String {
+        switch self {
+        case .mainBar: return L("始终显示", "Always visible")
+        case .capsule: return L("展开后显示", "On expand")
+        case .hidden:  return L("已隐藏", "Hidden")
+        }
+    }
+}
 
 private struct AISettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
@@ -1829,27 +2389,13 @@ private struct AISettingsTab: View {
 
     var body: some View {
         Form {
-            Section(L("AI 增强", "AI Enhancement")) {
-                Toggle(isOn: Binding(
-                    get: { vm.aiEnabled },
-                    set: { vm.setAIEnabled($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("开启 AI 功能", "Enable AI Features"))
-                            .foregroundStyle(.primary)
-                        Text(L("用于截图解释、文档总结、多轮追问与批量智能重命名", "For screenshot explain, document summary, chat, and smart rename"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .toggleStyle(.switch)
-
+            Section(L("接入方式", "Connection")) {
                 Picker(L("接入方式", "Mode"), selection: Binding(
                     get: { vm.aiMode },
                     set: { val in DispatchQueue.main.async { vm.setAIMode(val) } }
                 )) {
-                    Text(L("自己填 API Key", "Your Own API Key")).tag(AIEngineMode.api)
-                    Text(L("本机命令行（免 Key）", "Local CLI (No Key)")).tag(AIEngineMode.localCLI)
+                    Text(L("API 密钥", "API Key")).tag(AIEngineMode.api)
+                    Text(L("本机命令行", "Local CLI")).tag(AIEngineMode.localCLI)
                 }
                 .pickerStyle(.segmented)
             }
@@ -1972,165 +2518,12 @@ private struct AISettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     private var keyPlaceholder: String {
         vm.aiPreset.requiresAPIKey
             ? L("粘贴你的 API Key，密钥只存在你这台电脑上", "Paste your API Key (stored only on this Mac)")
             : L("本地 Ollama 无需填写", "Not required for local Ollama")
-    }
-}
-
-/// 极简原生毛玻璃「请作者喝杯咖啡」赞赏浮窗（零打扰，仅在「关于闪点」中主动点击时打开）
-final class SponsorWindowController: NSWindowController {
-    static let shared = SponsorWindowController()
-
-    private init() {
-        let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 356, height: 472),
-            styleMask: [.titled, .closable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        win.minSize = NSSize(width: 356, height: 472)
-        win.maxSize = NSSize(width: 356, height: 472)
-        win.titleVisibility = .hidden
-        win.titlebarAppearsTransparent = true
-        win.isMovableByWindowBackground = true
-        win.isReleasedWhenClosed = false
-        win.hidesOnDeactivate = false
-        win.level = .floating
-        win.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        win.standardWindowButton(.zoomButton)?.isHidden = true
-
-        super.init(window: win)
-        buildUI()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func show() {
-        buildUI()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.center()
-        window?.makeKeyAndOrderFront(nil)
-    }
-
-    private func buildUI() {
-        guard let win = window else { return }
-
-        let root = NSVisualEffectView(frame: win.contentRect(forFrameRect: win.frame))
-        root.material = .hudWindow
-        root.blendingMode = .behindWindow
-        root.state = .active
-        win.contentView = root
-
-        let titleLbl = NSTextField(labelWithString: L("请作者喝杯咖啡 ☕", "Buy the Author a Coffee ☕"))
-        titleLbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
-        titleLbl.alignment = .center
-        titleLbl.translatesAutoresizingMaskIntoConstraints = false
-
-        let subLbl = NSTextField(wrappingLabelWithString: L(
-            "\(L10n.brandFullName) 永久免费。如果它每天都在帮你省时间，欢迎微信扫码请作者喝杯咖啡，或在 GitHub 点个 Star 支持！",
-            "\(L10n.brandEnglishName) is free to use. If it saves you time every day, feel free to scan via WeChat or star the repo on GitHub!"
-        ))
-        subLbl.font = NSFont.systemFont(ofSize: 12)
-        subLbl.textColor = .secondaryLabelColor
-        subLbl.alignment = .center
-        subLbl.preferredMaxLayoutWidth = 304
-        subLbl.translatesAutoresizingMaskIntoConstraints = false
-
-        let qrCard = NSView()
-        qrCard.wantsLayer = true
-        qrCard.layer?.cornerRadius = 14
-        qrCard.layer?.backgroundColor = NSColor.white.cgColor
-        qrCard.layer?.borderWidth = 0.8
-        qrCard.layer?.borderColor = NSColor.separatorColor.cgColor
-        qrCard.layer?.masksToBounds = true
-        qrCard.translatesAutoresizingMaskIntoConstraints = false
-
-        let qrImageView = NSImageView()
-        qrImageView.imageScaling = .scaleProportionallyUpOrDown
-        qrImageView.translatesAutoresizingMaskIntoConstraints = false
-        if let resURL = Bundle.main.url(forResource: "SponsorQR", withExtension: "jpg"),
-           let img = NSImage(contentsOf: resURL) {
-            qrImageView.image = img
-        }
-        qrCard.addSubview(qrImageView)
-
-        let authorLbl = NSTextField(labelWithString: L(
-            "作者：\(AppConfig.authorNameZh)  ·  抖音搜索「\(AppConfig.douyinName)」",
-            "Author: \(AppConfig.authorNameEn)  ·  Douyin: \(AppConfig.douyinName)"
-        ))
-        authorLbl.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        authorLbl.textColor = .labelColor
-        authorLbl.alignment = .center
-        authorLbl.lineBreakMode = .byTruncatingTail
-        authorLbl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        authorLbl.translatesAutoresizingMaskIntoConstraints = false
-
-        let copyDouyinBtn = NSButton(title: L("复制抖音名", "Copy Douyin"), target: self, action: #selector(copyDouyinAction))
-        copyDouyinBtn.bezelStyle = .rounded
-        copyDouyinBtn.controlSize = .regular
-
-        let githubBtn = NSButton(title: L("GitHub 点 Star ⭐", "Star on GitHub ⭐"), target: self, action: #selector(openGitHubAction))
-        githubBtn.bezelStyle = .rounded
-        githubBtn.controlSize = .regular
-
-        let btnRow = NSStackView(views: [copyDouyinBtn, githubBtn])
-        btnRow.orientation = .horizontal
-        btnRow.spacing = 10
-        btnRow.translatesAutoresizingMaskIntoConstraints = false
-
-        root.addSubview(titleLbl)
-        root.addSubview(subLbl)
-        root.addSubview(qrCard)
-        root.addSubview(authorLbl)
-        root.addSubview(btnRow)
-
-        NSLayoutConstraint.activate([
-            titleLbl.topAnchor.constraint(equalTo: root.topAnchor, constant: 26),
-            titleLbl.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-
-            subLbl.topAnchor.constraint(equalTo: titleLbl.bottomAnchor, constant: 8),
-            subLbl.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 26),
-            subLbl.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -26),
-
-            qrCard.topAnchor.constraint(equalTo: subLbl.bottomAnchor, constant: 14),
-            qrCard.centerXAnchor.constraint(equalTo: root.centerXAnchor),
-            qrCard.widthAnchor.constraint(equalToConstant: 252),
-            qrCard.heightAnchor.constraint(equalToConstant: 252),
-
-            qrImageView.topAnchor.constraint(equalTo: qrCard.topAnchor),
-            qrImageView.leadingAnchor.constraint(equalTo: qrCard.leadingAnchor),
-            qrImageView.trailingAnchor.constraint(equalTo: qrCard.trailingAnchor),
-            qrImageView.bottomAnchor.constraint(equalTo: qrCard.bottomAnchor),
-
-            authorLbl.topAnchor.constraint(equalTo: qrCard.bottomAnchor, constant: 14),
-            authorLbl.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            authorLbl.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-
-            btnRow.topAnchor.constraint(equalTo: authorLbl.bottomAnchor, constant: 14),
-            btnRow.centerXAnchor.constraint(equalTo: root.centerXAnchor)
-        ])
-    }
-
-    @objc private func copyDouyinAction() {
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(AppConfig.douyinName, forType: .string)
-        ToastHUD.shared.show(
-            message: L("已复制抖音名「\(AppConfig.douyinName)」", "Copied Douyin: \(AppConfig.douyinName)"),
-            subtitle: L("去抖音搜索关注，获取最新更新动态", "Search on Douyin to follow updates"),
-            symbol: "checkmark.circle.fill",
-            tint: .systemGreen
-        )
-    }
-
-    @objc private func openGitHubAction() {
-        if let url = URL(string: AppConfig.githubRepoURL) {
-            NSWorkspace.shared.open(url)
-        }
     }
 }

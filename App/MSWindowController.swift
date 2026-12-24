@@ -19,7 +19,7 @@ final class MSDynamicSurfaceView: NSView {
         fillAlpha: CGFloat = 0.85,
         borderColor: NSColor = .separatorColor,
         borderWidth: CGFloat = 0.75,
-        cornerRadius: CGFloat = 10
+        cornerRadius: CGFloat = 14
     ) {
         self.fillColor = fillColor
         self.fillAlpha = fillAlpha
@@ -37,6 +37,7 @@ final class MSDynamicSurfaceView: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerCurve = .continuous
             layer?.cornerRadius = cornerRadius
             layer?.masksToBounds = true
             layer?.backgroundColor = fillColor.withAlphaComponent(fillAlpha).cgColor
@@ -105,7 +106,9 @@ class MSWindowController: NSWindowController, NSWindowDelegate {
         win.closesOnEscape = closesOnEscape
         win.title = title
         win.titleVisibility = .visible
-        win.titlebarAppearsTransparent = false
+        win.titlebarAppearsTransparent = true
+        win.titlebarSeparatorStyle = .none
+        win.toolbarStyle = .unifiedCompact
         win.level = .normal
         win.isReleasedWhenClosed = false
         win.hidesOnDeactivate = false

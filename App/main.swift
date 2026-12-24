@@ -17,8 +17,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     var availableUpdate: ReleaseUpdateInfo?
     let updateBannerItem = NSMenuItem(title: "", action: #selector(openAvailableUpdateAction), keyEquivalent: "")
     let smartCaptureMenuItem = NSMenuItem(title: "", action: #selector(captureToClipboardAction), keyEquivalent: "")
+    let longCaptureMenuItem = NSMenuItem(title: "", action: #selector(scrollCaptureAction), keyEquivalent: "")
     let captureOCRMenuItem = NSMenuItem(title: "", action: #selector(captureAndOCRAction), keyEquivalent: "")
+    let clipboardItem = NSMenuItem(title: "", action: #selector(openClipboard), keyEquivalent: "")
+    let recentFilesMenuItem = NSMenuItem(title: "", action: #selector(PreviewTools.openRecent), keyEquivalent: "")
+    let batchImagesMenuItem = NSMenuItem(title: "", action: #selector(PreviewTools.openBatch), keyEquivalent: "")
     let undoLastRenameMenuItem = NSMenuItem(title: "", action: #selector(undoLastAIRenameAction), keyEquivalent: "")
+    let organizerMenuItem = NSMenuItem(title: "", action: #selector(openOrganizerPreferences), keyEquivalent: "")
     let prefsMenuItem = NSMenuItem(title: "", action: #selector(openPreferencesWindow), keyEquivalent: ",")
     let aiEngineMenuItem = NSMenuItem(title: "", action: #selector(openAIEnginePreferences), keyEquivalent: "")
     let windowMenu = NSMenu(title: "")
@@ -27,10 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let favoritesRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toggleHiddenFilesMenuItem = NSMenuItem(title: "", action: #selector(toggleHiddenFilesAction), keyEquivalent: "")
     let windowHotkeysToggleItem = NSMenuItem(title: "", action: #selector(toggleWindowHotkeysAction), keyEquivalent: "")
-    let helpMenuItem = NSMenuItem(title: "", action: #selector(showAboutAndHelpAlert), keyEquivalent: "")
+    let helpMenuItem = NSMenuItem(title: "", action: #selector(openAboutPreferences), keyEquivalent: "")
     let quitMenuItem = NSMenuItem(title: "", action: #selector(quitAppAction), keyEquivalent: "q")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SparkAppearance.apply()
         // 在任何地方写设置之前记下：这台电脑以前有没有用过闪点（决定“在此处打开”按老用户还是新用户处理）
         let hadPreferencesBefore = FileManager.default.fileExists(atPath: ExternalToolManager.preferencesFileURL.path)
         // 首次启动优先迁移旧版 MenuSpark 的偏好设置、模板、0600 API Key 与开机自启
@@ -80,6 +86,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         KeyboardLayoutKeyNames.install()
 
         // 绑定全局截图与设置热键回调（不依赖辅助功能权限）
+        WindowManager.shared.onHistoryShortcut = { [weak self] in
+            guard self != nil, NSApp.modalWindow == nil,
+                  !WeChatStyleCaptureController.shared.isActive,
+                  !ScrollSession.shared.running else { return }
+            PreviewTools.shared.showShelf()
+        }
         WindowManager.shared.onCaptureShortcut = { [weak self] in
             self?.captureToClipboardAction()
         }
@@ -100,6 +112,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
             WindowManager.shared.setHotkeysEnabled(true)
         }
 
+        // 初始化刘海屏第二排毛玻璃胶囊菜单栏收纳（默认关闭，用户开启后立即生效）
+        MenuBarOrganizerController.shared.mainStatusItem = statusItem
+        MenuBarOrganizerController.shared.onOpenSettingsRequested = { [weak self] in
+            self?.openPreferences(tab: PreferencesTab.menuBar.rawValue)
+        }
+        MenuBarOrganizerController.shared.apply(config: prefs.effectiveMenuBarOrganizer)
+
         // 若开启自动检查更新，延迟 4 秒执行每日一次检查，不影响启动速度
         if prefs.effectiveAutoCheckUpdates {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) { [weak self] in
@@ -119,6 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ScrollSession.shared.cancel()
+        ProShelf.shared.flush()
+        MenuBarOrganizerController.shared.shutdown()
         AgyWarmSession.shared.shutdown()
     }
 
@@ -135,11 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         openPreferences(tab: 4)
     }
 
-    func openPreferences(tab: Int?) {
+    func openPreferences(tab: Int?, on screen: NSScreen? = nil) {
         if preferencesController == nil {
             preferencesController = PreferencesWindowController(delegate: self)
         }
-        preferencesController?.showAndFocus(tab: tab)
+        preferencesController?.showAndFocus(tab: tab, on: screen)
     }
 
     /// 处理由 FinderSync 扩展发来的 URL Scheme（sparkdot://...）

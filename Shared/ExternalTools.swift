@@ -371,21 +371,47 @@ enum CleanZipHelper {
     }
 
     static func zipArguments(outputZipPath: String, relativeNames: [String]) -> [String] {
-        var args = ["-r", "-q", "-y", outputZipPath]
-        // 统一加 ./ 前缀：防止 "-" 开头文件名被 zip 当成选项，也防止带 "[" "]" 的文件名被当成通配符；zip 写入归档时会自动剥离前导 "./"
-        let safeNames = relativeNames.map { name -> String in
-            name.hasPrefix("./") ? name : "./\(name)"
+        // 系统 bsdtar 显式设置 UTF-8 标记，避免其他解压工具按旧编码显示中文名。
+        // ./ 也防止以 @ 开头的文件被当成已有归档展开。只去掉条目名的前缀，保留链接目标。
+        let args = [
+            "--format", "zip", "--options", "zip:hdrcharset=UTF-8",
+            "--no-mac-metadata", "--no-xattrs", "--no-acls", "--no-fflags",
+            "--exclude", ".DS_Store", "--exclude", "__MACOSX",
+            "-s", #",^\./,,S"#, "-cf", outputZipPath, "--"
+        ]
+        return args + relativeNames.map { $0.hasPrefix("./") ? $0 : "./" + $0 }
+    }
+
+    static func createArchive(in directory: URL, relativeNames: [String], output: URL) throws {
+        let fm = FileManager.default
+        let staging = directory.appendingPathComponent(".sparkdot-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: staging) }
+        let temp = staging.appendingPathComponent("archive.zip")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        process.currentDirectoryURL = directory
+        process.arguments = zipArguments(outputZipPath: temp.path, relativeNames: relativeNames)
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        let errors = Pipe()
+        process.standardError = errors
+        try process.run()
+        // 边压缩边读，防止大量报错填满管道导致进程无法退出。
+        var detail = Data()
+        while true {
+            let bytes = errors.fileHandleForReading.availableData
+            if bytes.isEmpty { break }
+            if detail.count < 2048 { detail.append(bytes.prefix(2048 - detail.count)) }
         }
-        args.append(contentsOf: safeNames)
-        args.append(contentsOf: [
-            "-x", ".DS_Store",
-            "-x", "*/.DS_Store",
-            "-x", "__MACOSX",
-            "-x", "__MACOSX/*",
-            "-x", "*/__MACOSX",
-            "-x", "*/__MACOSX/*"
-        ])
-        return args
+        process.waitUntilExit()
+        let size = try? temp.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        guard process.terminationStatus == 0, (size ?? 0) > 22 else {
+            let fallback = L("没有可打包的文件，请检查所选文件和读取权限。", "No files archived. Check your selection and read permissions.")
+            throw NSError(domain: "SparkDot.Archive", code: Int(process.terminationStatus),
+                          userInfo: [NSLocalizedDescriptionKey: detail.isEmpty ? fallback : String(decoding: detail, as: UTF8.self)])
+        }
+        try fm.moveItem(at: temp, to: output)
     }
 }
 
@@ -427,7 +453,78 @@ enum FinderExtensionConflictDetector {
     }
 }
 
+// 预览和访达扩展共享同一份顺序。持久化字符串便于旧版本忽略新增条目。
+enum FinderCommand: String, Hashable {
+    case path, create, open, favorites, ai, capture, windows, copy, inspect, hidden, ocr, cut, zip
+
+    var option: WritableKeyPath<MenuVisibility, Bool> {
+        switch self {
+        case .path: return \.showCopyPath
+        case .create: return \.showNewFile
+        case .open: return \.showOpenWith
+        case .favorites: return \.showFavoriteFolders
+        case .ai: return \.showAIAssistant
+        case .capture: return \.showSmartCapture
+        case .windows: return \.showWindowArrange
+        case .copy: return \.showMoreCopy
+        case .inspect: return \.showFileInspector
+        case .hidden: return \.showToggleHiddenFiles
+        case .ocr: return \.showOCR
+        case .cut: return \.showCutAndMove
+        case .zip: return \.showCleanZip
+        }
+    }
+}
+
+enum FinderGroup: String, CaseIterable {
+    case background, backgroundMore, selection, selectionMore
+    var commands: [FinderCommand] {
+        switch self {
+        case .background: return [.path, .create, .open, .favorites, .ai, .capture]
+        case .backgroundMore: return [.windows, .copy, .inspect, .hidden]
+        case .selection: return [.path, .create, .ocr, .copy, .open, .favorites, .ai]
+        case .selectionMore: return [.cut, .zip, .inspect]
+        }
+    }
+}
+
 struct MenuVisibility: Codable, Equatable {
+    var showSmartCapture: Bool
+    var finderOrder: [String: [String]]?
+
+    func ordered(_ group: FinderGroup) -> [FinderCommand] {
+        var remaining = group.commands
+        var result: [FinderCommand] = []
+        for name in finderOrder?[group.rawValue] ?? [] {
+            if let i = remaining.firstIndex(where: { $0.rawValue == name }) {
+                result.append(remaining.remove(at: i))
+            }
+        }
+        return result + remaining
+    }
+
+    func visible(_ group: FinderGroup, image: Bool, ai: Bool, tools: Bool) -> [FinderCommand] {
+        ordered(group).filter {
+            self[keyPath: $0.option] && ($0 != .ocr || image) && ($0 != .ai || ai) && ($0 != .open || tools)
+        }
+    }
+
+    // 只重排当前显示的项，不改变暂时隐藏的项目在原菜单中的位置。
+    mutating func reorder(_ group: FinderGroup, visible: [FinderCommand]) {
+        let before = ordered(group)
+        let set = Set(visible)
+        guard visible.count == set.count, set.isSubset(of: before) else { return }
+        var i = 0
+        let next = before.map { item -> String in
+            guard set.contains(item) else { return item.rawValue }
+            defer { i += 1 }
+            return visible[i].rawValue
+        }
+        var order = finderOrder ?? [:]
+        order[group.rawValue] = next
+        finderOrder = order
+    }
+
     var showCopyPath: Bool
     var showNewFile: Bool
     var showOCR: Bool
@@ -457,6 +554,7 @@ struct MenuVisibility: Codable, Equatable {
     ) {
         self.showCopyPath = showCopyPath
         self.showNewFile = showNewFile
+        self.showSmartCapture = showOCR
         self.showOCR = showOCR
         self.showMoreCopy = showMoreCopy
         self.showOpenWith = showOpenWith
@@ -474,6 +572,8 @@ struct MenuVisibility: Codable, Equatable {
         showCopyPath = try c.decodeIfPresent(Bool.self, forKey: .showCopyPath) ?? true
         showNewFile = try c.decodeIfPresent(Bool.self, forKey: .showNewFile) ?? true
         showOCR = try c.decodeIfPresent(Bool.self, forKey: .showOCR) ?? true
+        showSmartCapture = try c.decodeIfPresent(Bool.self, forKey: .showSmartCapture) ?? showOCR
+        finderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .finderOrder)
         showMoreCopy = try c.decodeIfPresent(Bool.self, forKey: .showMoreCopy) ?? true
         showOpenWith = try c.decodeIfPresent(Bool.self, forKey: .showOpenWith) ?? true
         showWindowArrange = try c.decodeIfPresent(Bool.self, forKey: .showWindowArrange) ?? true
@@ -765,6 +865,8 @@ struct UserPreferences: Codable, Equatable {
     var showIWorkTemplates: Bool?
     /// 常用文件夹收藏列表（支持在访达右键直达打开、快速移动/复制与菜单栏快捷打开）
     var favoriteFolders: [FavoriteFolderEntry]?
+    /// 刘海屏第二排毛玻璃胶囊菜单栏收纳配置
+    var menuBarOrganizer: MenuBarOrganizerConfig?
 
     init(
         preferredTerminalID: String? = nil,
@@ -772,7 +874,7 @@ struct UserPreferences: Codable, Equatable {
         windowHotkeysEnabled: Bool? = false,
         windowGap: Double? = 8.0,
         menuVisibility: MenuVisibility? = .allEnabled,
-        captureShortcut: CaptureShortcutPreset? = .optionS,
+        captureShortcut: CaptureShortcutPreset? = .ctrlCmdA,
         autoCheckUpdates: Bool? = true,
         lastNotifiedVersion: String? = nil,
         lastUpdateCheckTimestamp: Double? = nil,
@@ -783,7 +885,8 @@ struct UserPreferences: Codable, Equatable {
         ocrCopyOnly: Bool? = nil,
         enabledOpenWithToolIDs: [String]? = nil,
         showIWorkTemplates: Bool? = false,
-        favoriteFolders: [FavoriteFolderEntry]? = nil
+        favoriteFolders: [FavoriteFolderEntry]? = nil,
+        menuBarOrganizer: MenuBarOrganizerConfig? = nil
     ) {
         self.preferredTerminalID = preferredTerminalID
         self.customApps = customApps
@@ -802,6 +905,7 @@ struct UserPreferences: Codable, Equatable {
         self.enabledOpenWithToolIDs = enabledOpenWithToolIDs
         self.showIWorkTemplates = showIWorkTemplates
         self.favoriteFolders = favoriteFolders
+        self.menuBarOrganizer = menuBarOrganizer
     }
 
     var effectiveWindowGap: CGFloat {
@@ -836,6 +940,8 @@ struct UserPreferences: Codable, Equatable {
     /// 某个功能当前生效的快捷键；nil 表示被关闭
     func effectiveHotkey(_ action: HotkeyAction) -> HotkeyCombo? {
         if let binding = customHotkeys?[action.rawValue] { return binding.combo }
+        // 只有主动指定后才占用剪贴板快捷键。
+        if action == .clipboard { return nil }
         // 老用户在旧版下拉框里选过的截图快捷键继续有效
         if action == .capture { return effectiveCaptureShortcut.combo }
         // 旧版选“关闭”会把提字、翻译一起关掉，升级后不能偷偷重新占用 ⌃⌘S / ⌃⌥T
@@ -886,6 +992,10 @@ struct UserPreferences: Codable, Equatable {
 
     var effectiveFavoriteFolders: [FavoriteFolderEntry] {
         favoriteFolders ?? []
+    }
+
+    var effectiveMenuBarOrganizer: MenuBarOrganizerConfig {
+        menuBarOrganizer ?? .default
     }
 
     static let empty = UserPreferences()

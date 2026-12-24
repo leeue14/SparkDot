@@ -67,8 +67,18 @@ extension AppDelegate {
                 return p
             }
 
-            badge.append(starPath(center: NSPoint(x: 8.3, y: 8.6), outer: 5.7, inner: 2.25))
-            badge.append(starPath(center: NSPoint(x: 13.3, y: 13.3), outer: 2.0, inner: 0.8))
+            badge.append(starPath(center: NSPoint(x: 7.65, y: 10.35), outer: 5.35, inner: 2.45))
+            // 和应用图标相同的星芒与指针，单色下保留间隙。
+            let pointer = NSBezierPath()
+            pointer.move(to: NSPoint(x: 10, y: 8))
+            pointer.line(to: NSPoint(x: 15.3, y: 5.8))
+            pointer.line(to: NSPoint(x: 13.2, y: 5.2))
+            pointer.line(to: NSPoint(x: 14.4, y: 3.5))
+            pointer.line(to: NSPoint(x: 13, y: 2.65))
+            pointer.line(to: NSPoint(x: 11.8, y: 4.45))
+            pointer.line(to: NSPoint(x: 10.6, y: 3))
+            pointer.close()
+            badge.append(pointer)
             badge.windingRule = .evenOdd
             NSColor.black.setFill()
             badge.fill()
@@ -102,9 +112,31 @@ extension AppDelegate {
         smartCaptureMenuItem.image = menuSymbol("camera.viewfinder")
         statusMenu.addItem(smartCaptureMenuItem)
 
+        longCaptureMenuItem.target = self
+        longCaptureMenuItem.image = menuSymbol("arrow.down.to.line.compact")
+        statusMenu.addItem(longCaptureMenuItem)
+
         captureOCRMenuItem.target = self
         captureOCRMenuItem.image = menuSymbol("text.viewfinder")
         statusMenu.addItem(captureOCRMenuItem)
+
+        _ = ClipboardHistory.shared
+        clipboardItem.target = self
+        clipboardItem.image = menuSymbol("doc.on.clipboard")
+        statusMenu.addItem(clipboardItem)
+
+        PreviewTools.shared.bindMenuItems(
+            recentItem: recentFilesMenuItem,
+            batchItem: batchImagesMenuItem,
+            to: statusMenu,
+            button: statusItem.button
+        )
+        refreshClipboardMenu()
+
+        statusMenu.addItem(.separator())
+        organizerMenuItem.target = self
+        organizerMenuItem.image = OrganizerGlyph.expand
+        statusMenu.addItem(organizerMenuItem)
 
         windowRootItem.image = menuSymbol("rectangle.split.2x1")
         windowRootItem.submenu = windowMenu
@@ -126,7 +158,7 @@ extension AppDelegate {
 
         statusMenu.addItem(.separator())
 
-        // 2. AI 状态（仅开启就绪时显示）、设置与退出；“关于闪点”在设置 → 通用里
+        // 2. AI 状态（仅开启就绪时显示）、设置与退出
         aiEngineMenuItem.target = self
         aiEngineMenuItem.image = menuSymbol("sparkles")
         statusMenu.addItem(aiEngineMenuItem)
@@ -137,8 +169,12 @@ extension AppDelegate {
         prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
 
+        helpMenuItem.target = self
+        helpMenuItem.image = menuSymbol("info.circle")
+        statusMenu.addItem(helpMenuItem)
+        statusMenu.addItem(.separator())
         quitMenuItem.target = self
-        quitMenuItem.image = menuSymbol("xmark.square")
+        quitMenuItem.image = menuSymbol("power")
         quitMenuItem.keyEquivalent = "q"
         quitMenuItem.keyEquivalentModifierMask = [.command]
         statusMenu.addItem(quitMenuItem)
@@ -152,11 +188,28 @@ extension AppDelegate {
         statusItem.menu = statusMenu
     }
 
+    @objc func openOrganizerPreferences() { openPreferences(tab: PreferencesTab.menuBar.rawValue) }
+    @objc func openClipboard() {
+        guard NSApp.modalWindow == nil,
+              !WeChatStyleCaptureController.shared.isActive,
+              !ScrollSession.shared.running else { return }
+        PreviewTools.shared.showShelf()
+    }
+
+    func refreshClipboardMenu() {
+        clipboardItem.title = ProGate.menuTitle(L("剪贴板", "Clipboard"))
+    }
+
     func refreshLocalizedStaticMenuTitles() {
+        refreshClipboardMenu()
         statusItem?.button?.toolTip = L(
             "\(L10n.brandFullName) — macOS 访达右键与桌面效率伴侣",
             "\(L10n.brandFullName) — macOS Finder & Desktop Companion"
         )
+        longCaptureMenuItem.title = ProGate.menuTitle(L("长截图", "Scrolling Capture"))
+        recentFilesMenuItem.title = ProGate.menuTitle(L("最近文件", "Recent Files"))
+        batchImagesMenuItem.title = ProGate.menuTitle(L("批量处理图片", "Process Images"))
+        organizerMenuItem.title = ProGate.menuTitle(L("菜单栏收纳…", "Menu Bar Organizer…"))
         prefsMenuItem.title = L("设置…", "Settings…")
         windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
@@ -172,6 +225,7 @@ extension AppDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        PreviewTools.shared.dismissHover()
         refreshLocalizedStaticMenuTitles()
         refreshExtensionState()
         refreshCaptureTitles()
@@ -194,6 +248,7 @@ extension AppDelegate {
 
     func refreshCaptureTitles() {
         let prefs = ExternalToolManager.loadPreferences()
+        applyMenuKey(prefs.effectiveHotkey(.clipboard), to: clipboardItem)
         smartCaptureMenuItem.title = L("智能截图", "Smart Screenshot")
         applyMenuKey(prefs.effectiveHotkey(.capture), to: smartCaptureMenuItem)
         captureOCRMenuItem.title = L("识别图片文字", "Extract Text from Image")
@@ -299,6 +354,12 @@ extension AppDelegate {
         }
         item.keyEquivalent = combo.menuKeyEquivalent
         item.keyEquivalentModifierMask = combo.cocoaModifiers
+    }
+
+    @objc func scrollCaptureAction() {
+        guard ProGate.canUse(.scrollCapture) else { return }
+        let desktop = AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
+        triggerSmartCapture(saveDirectory: desktop, mode: .scrolling)
     }
 
     @objc func captureToClipboardAction() {
@@ -495,6 +556,10 @@ extension AppDelegate {
         var prefs = ExternalToolManager.loadPreferences()
         prefs.customApps.removeAll { $0.appPath == appURL.path }
         prefs.customApps.append(CustomAppEntry(id: newID, name: appName, category: category, appPath: appURL.path))
+        if var enabled = prefs.enabledOpenWithToolIDs, !enabled.contains(newID) {
+            enabled.append(newID)
+            prefs.enabledOpenWithToolIDs = enabled
+        }
         if category == .terminal {
             prefs.preferredTerminalID = newID
         }

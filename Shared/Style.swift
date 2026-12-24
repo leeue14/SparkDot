@@ -1,4 +1,5 @@
 import Cocoa
+import SwiftUI
 
 /// 全局统一视觉样式表：
 /// 严格遵循 macOS 原生克制配色，避免各处硬编码深灰或彩色文本
@@ -73,4 +74,25 @@ final class MSNativePopUpButton: NSPopUpButton {
 /// 支持非激活态第一下点击直接生效的系统分段控件
 final class MSNativeSegmentedControl: NSSegmentedControl {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+enum PreferencesPalette {
+    static let canvas = adaptive(light: 0xf5f6f8, dark: 0x22262e)
+    static let card = adaptive(light: 0xffffff, dark: 0x2e333d)
+    static let sidebar = adaptive(light: 0xeaf2fc, dark: 0x141d2c)
+
+    private static func adaptive(light: Int, dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+}
+
+extension View {
+    func settingsCard() -> some View {
+        background(PreferencesPalette.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color.primary.opacity(0.07)))
+    }
 }

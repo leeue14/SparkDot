@@ -130,11 +130,14 @@ enum FastTranslator {
                             TranslationSession.Request(sourceText: text.isEmpty ? " " : text, clientIdentifier: "\(idx)")
                         }
                         let responses = try await session.translations(from: requests)
-                        var translated = cleaned
+                        var translated = Array(repeating: "", count: cleaned.count)
                         for resp in responses {
-                            if let idStr = resp.clientIdentifier, let idx = Int(idStr), idx < translated.count {
+                            if let idStr = resp.clientIdentifier, let idx = Int(idStr), translated.indices.contains(idx) {
                                 translated[idx] = cleaned[idx].isEmpty ? "" : resp.targetText
                             }
+                        }
+                        guard zip(cleaned, translated).allSatisfy({ $0.isEmpty || !$1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+                            throw incompleteTranslation
                         }
                         let ms = Int(Date().timeIntervalSince(start) * 1000)
                         let res = FastTranslationResult(
@@ -290,7 +293,7 @@ enum FastTranslator {
 
         group.notify(queue: .main) {
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            if gtxSucceededChunks > 0 || fallbackSucceededChunks > 0 {
+            if gtxSucceededChunks + fallbackSucceededChunks == chunks.count {
                 let engine = fallbackSucceededChunks > 0 && gtxSucceededChunks == 0
                     ? "⚡ 翻译 (备用) · \(ms)ms"
                     : "⚡ 翻译 · \(ms)ms"
@@ -346,7 +349,43 @@ enum FastTranslator {
                 completion(.failure(NSError(domain: "SparkDot.Translate", code: 3, userInfo: [NSLocalizedDescriptionKey: "翻译响应异常"])))
                 return
             }
-            let mapped = alignTranslatedLines(fullTranslated, expectedCount: blocks.count, fallbackOriginals: blocks)
+            guard let mapped = alignTranslatedLines(fullTranslated, originals: blocks) else {
+                // 多行批量翻译时翻译引擎可能自动合并或拆行：二分拆批重试，既保证逐块精准不错位，又不整页报失败
+                if blocks.count > 1 {
+                    let mid = blocks.count / 2
+                    let leftBlocks = Array(blocks[..<mid])
+                    let rightBlocks = Array(blocks[mid...])
+                    let splitLock = NSLock()
+                    let splitGroup = DispatchGroup()
+                    var leftResult: Result<[String], Error>?
+                    var rightResult: Result<[String], Error>?
+
+                    splitGroup.enter()
+                    requestGoogleGTXChunk(blocks: leftBlocks, targetGoogleCode: targetGoogleCode) { res in
+                        splitLock.withLock { leftResult = res }
+                        splitGroup.leave()
+                    }
+                    splitGroup.enter()
+                    requestGoogleGTXChunk(blocks: rightBlocks, targetGoogleCode: targetGoogleCode) { res in
+                        splitLock.withLock { rightResult = res }
+                        splitGroup.leave()
+                    }
+                    splitGroup.notify(queue: .global(qos: .userInitiated)) {
+                        if case .success(let l) = leftResult, case .success(let r) = rightResult {
+                            completion(.success(l + r))
+                        } else if case .failure(let err) = leftResult {
+                            completion(.failure(err))
+                        } else if case .failure(let err) = rightResult {
+                            completion(.failure(err))
+                        } else {
+                            completion(.failure(incompleteTranslation))
+                        }
+                    }
+                    return
+                }
+                completion(.failure(incompleteTranslation))
+                return
+            }
             completion(.success(mapped))
         }.resume()
     }
@@ -389,7 +428,7 @@ enum FastTranslator {
                 }
                 pieceGroup.notify(queue: .global(qos: .userInitiated)) {
                     lock.lock()
-                    if pieceOK > 0 {
+                    if pieceOK == pieces.count {
                         results[sub.startIndex] = translatedPieces.joined()
                         succeeded += 1
                     }
@@ -398,26 +437,78 @@ enum FastTranslator {
                 }
             } else {
                 requestMyMemorySingle(text: joined, targetCode: targetCode) { r in
-                    lock.lock()
                     switch r {
                     case .success(let translated):
-                        let mapped = alignTranslatedLines(translated, expectedCount: sub.blocks.count, fallbackOriginals: sub.blocks)
-                        for (offset, line) in mapped.enumerated() {
-                            let idx = sub.startIndex + offset
-                            if idx < results.count { results[idx] = line }
+                        if let mapped = alignTranslatedLines(translated, originals: sub.blocks) {
+                            lock.lock()
+                            for (offset, line) in mapped.enumerated() {
+                                let idx = sub.startIndex + offset
+                                if idx < results.count { results[idx] = line }
+                            }
+                            succeeded += 1
+                            lock.unlock()
+                            group.leave()
+                            return
                         }
-                        succeeded += 1
+                        // MyMemory 常把多行换行合成空格，单批超 1 行对不上时自动回退逐行单块请求
+                        if sub.blocks.count > 1 {
+                            var singleTranslated = sub.blocks
+                            var singleOK = 0
+                            var singleErr: Error?
+                            let singleGroup = DispatchGroup()
+                            for (offset, text) in sub.blocks.enumerated() {
+                                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    lock.lock()
+                                    singleOK += 1
+                                    lock.unlock()
+                                    continue
+                                }
+                                singleGroup.enter()
+                                requestMyMemorySingle(text: text, targetCode: targetCode) { sr in
+                                    lock.lock()
+                                    switch sr {
+                                    case .success(let t):
+                                        singleTranslated[offset] = t.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        singleOK += 1
+                                    case .failure(let e):
+                                        singleErr = e
+                                    }
+                                    lock.unlock()
+                                    singleGroup.leave()
+                                }
+                            }
+                            singleGroup.notify(queue: .global(qos: .userInitiated)) {
+                                lock.lock()
+                                if singleOK == sub.blocks.count {
+                                    for (offset, line) in singleTranslated.enumerated() {
+                                        let idx = sub.startIndex + offset
+                                        if idx < results.count { results[idx] = line }
+                                    }
+                                    succeeded += 1
+                                } else {
+                                    lastError = singleErr ?? incompleteTranslation
+                                }
+                                lock.unlock()
+                                group.leave()
+                            }
+                            return
+                        }
+                        lock.lock()
+                        lastError = incompleteTranslation
+                        lock.unlock()
+                        group.leave()
                     case .failure(let err):
+                        lock.lock()
                         lastError = err
+                        lock.unlock()
+                        group.leave()
                     }
-                    lock.unlock()
-                    group.leave()
                 }
             }
         }
 
         group.notify(queue: .global(qos: .userInitiated)) {
-            if succeeded > 0 {
+            if succeeded == subChunks.count {
                 completion(.success(results))
             } else {
                 completion(.failure(lastError ?? NSError(domain: "SparkDot.Translate", code: 4, userInfo: [NSLocalizedDescriptionKey: "备用翻译请求失败"])))
@@ -425,12 +516,42 @@ enum FastTranslator {
         }
     }
 
+    /// 检测文本的 MyMemory 源语言码；若与目标语种相同则无需发跨语种请求（避免 MyMemory 返回 403）
+    static func detectMyMemorySourceCode(for text: String, targetCode: String) -> String {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        if let lang = recognizer.dominantLanguage {
+            switch lang {
+            case .simplifiedChinese: return "zh-CN"
+            case .traditionalChinese: return "zh-TW"
+            case .english: return "en"
+            case .japanese: return "ja"
+            case .korean: return "ko"
+            case .french: return "fr"
+            case .german: return "de"
+            case .spanish: return "es"
+            case .russian: return "ru"
+            case .portuguese: return "pt"
+            case .italian: return "it"
+            default: break
+            }
+        }
+        return isMostlyChinese(text) ? "zh-CN" : "en"
+    }
+
     private static func requestMyMemorySingle(
         text: String,
         targetCode: String,
         completion: @escaping (Result<String, Error>) -> Void
     ) {
-        let pair = isMostlyChinese(text) ? "zh-CN|\(targetCode)" : "en|\(targetCode)"
+        let sourceCode = detectMyMemorySourceCode(for: text, targetCode: targetCode)
+        // 源语言与目标语言相同时直接返回原文，避免 MyMemory 403 同语种报错导致整页失败
+        if sourceCode.lowercased() == targetCode.lowercased()
+            || (sourceCode.lowercased().hasPrefix("zh") && targetCode.lowercased().hasPrefix("zh")) {
+            completion(.success(text))
+            return
+        }
+        let pair = "\(sourceCode)|\(targetCode)"
         var components = URLComponents(string: "https://api.mymemory.translated.net/get")!
         components.queryItems = [
             URLQueryItem(name: "q", value: text),
@@ -441,18 +562,33 @@ enum FastTranslator {
             return
         }
 
-        sharedSession.dataTask(with: url) { data, _, error in
-            if let data = data,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let respData = json["responseData"] as? [String: Any],
-               let translated = respData["translatedText"] as? String,
-               !translated.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                completion(.success(translated))
+        sharedSession.dataTask(with: url) { data, response, error in
+            if let error {
+                completion(.failure(error))
+            } else if let http = response as? HTTPURLResponse, let data,
+                      let text = parseBackupTranslation(data, httpStatus: http.statusCode) {
+                completion(.success(text))
             } else {
-                let detail = error?.localizedDescription ?? "请求超时"
-                completion(.failure(NSError(domain: "SparkDot.Translate", code: 4, userInfo: [NSLocalizedDescriptionKey: detail])))
+                completion(.failure(incompleteTranslation))
             }
         }.resume()
+    }
+
+    private static var incompleteTranslation: NSError {
+        NSError(domain: "SparkDot.Translate", code: 5, userInfo: [
+            NSLocalizedDescriptionKey: L("未收到完整译文，请重试", "Incomplete translation. Please retry.")
+        ])
+    }
+
+    static func parseBackupTranslation(_ data: Data, httpStatus: Int) -> String? {
+        guard (200...299).contains(httpStatus),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let status = json["responseStatus"],
+              String(describing: status) == "200",
+              let response = json["responseData"] as? [String: Any],
+              let text = response["translatedText"] as? String,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return text
     }
 
     static func parseGoogleGTXResponse(_ data: Data) -> String? {
@@ -469,23 +605,18 @@ enum FastTranslator {
         return out.isEmpty ? nil : out
     }
 
-    static func alignTranslatedLines(_ fullTranslated: String, expectedCount: Int, fallbackOriginals: [String]) -> [String] {
-        let lines = fullTranslated
-            .replacingOccurrences(of: "\r\n", with: "\n")
-            .components(separatedBy: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-
-        if lines.count == expectedCount {
-            return lines
-        }
-        var result: [String] = []
-        for i in 0..<expectedCount {
-            if i < lines.count && !lines[i].isEmpty {
-                result.append(lines[i])
-            } else {
-                result.append(i < fallbackOriginals.count ? fallbackOriginals[i] : "")
-            }
-        }
+    // 不把缺行的结果错贴到后续原文上，也不把原文当成已翻译的内容。
+    static func alignTranslatedLines(_ fullTranslated: String, originals: [String]) -> [String]? {
+        let text = fullTranslated.replacingOccurrences(of: "\r\n", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if originals.count == 1 { return [text] }
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let indices = originals.indices.filter { !originals[$0].isEmpty }
+        let translated = lines.filter { !$0.isEmpty }
+        guard indices.count == translated.count else { return nil }
+        var result = originals
+        for (i, line) in zip(indices, translated) { result[i] = line }
         return result
     }
 

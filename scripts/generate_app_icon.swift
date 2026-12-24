@@ -2,11 +2,10 @@
 import Cocoa
 import CoreGraphics
 
-// 高精度矢量生成「闪点 · SparkDot」新版 macOS 应用图标：
-// - Layer 1 (Backdrop): 深黑曜石圆角方盾 + 玻璃顶光与微妙描边
-// - Layer 2 (Context Menu): 居中偏左上的磨砂右键菜单小面板（4 行圆角条目 + 高亮行 + 分隔线）
-// - Layer 3 (SparkDot Star): 落在菜单右下角的立体切面炽金四角星（主图标含小点缀星，16/32px 简化版去小星并加粗菜单条）
-// 同时导出 Icon Composer 分层包 Resources/AppIcon.icon/
+// swift scripts/generate_app_icon.swift [输出根目录] [pointer|orbit|menu]
+// 小尺寸单独调整留白与笔画。导出普通图标和 Icon Composer 的两张透明图层。
+enum Design: String { case pointer, orbit, menu }
+let design = Design(rawValue: CommandLine.arguments.dropFirst(2).first ?? "pointer")!
 
 let rootDir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath)
 let resourcesDir = rootDir.appendingPathComponent("Resources", isDirectory: true)
@@ -169,150 +168,54 @@ func drawBackdrop(in ctx: CGContext, size: CGFloat, compact: Bool) {
     ctx.restoreGState()
 }
 
-/// 绘制右键菜单轮廓层（Layer 2）
-func drawContextMenuLayer(in ctx: CGContext, size: CGFloat, compact: Bool) {
-    // 面板居中略偏左上，给右下角闪点星留出交错舞台且严格保持在安全区内
-    let panelW = size * (compact ? 0.54 : 0.48)
-    let panelH = size * (compact ? 0.55 : 0.50)
-    let panelX = size * (compact ? 0.175 : 0.205)
-    let panelY = size * (compact ? 0.265 : 0.285)
-    let panelRect = CGRect(x: panelX, y: panelY, width: panelW, height: panelH)
-    let panelRadius = size * (compact ? 0.075 : 0.056)
-    let panelPath = CGPath(roundedRect: panelRect, cornerWidth: panelRadius, cornerHeight: panelRadius, transform: nil)
-
-    // 面板柔和立体投影
+func drawAccent(in ctx: CGContext, size: CGFloat, compact: Bool) {
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -size * 0.018), blur: size * 0.042, color: CGColor(gray: 0, alpha: 0.45))
-    ctx.addPath(panelPath)
-    ctx.setFillColor(CGColor(red: 0.22, green: 0.24, blue: 0.30, alpha: 0.94))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    // 面板表面磨砂玻璃渐变
-    ctx.saveGState()
-    ctx.addPath(panelPath)
-    ctx.clip()
-    let cs = CGColorSpaceCreateDeviceRGB()
-    let panelGrad = CGGradient(
-        colorsSpace: cs,
-        colors: [
-            CGColor(red: 0.31, green: 0.34, blue: 0.42, alpha: 0.95),
-            CGColor(red: 0.20, green: 0.22, blue: 0.28, alpha: 0.95)
-        ] as CFArray,
-        locations: [0.0, 1.0]
-    )!
-    ctx.drawLinearGradient(
-        panelGrad,
-        start: CGPoint(x: panelRect.midX, y: panelRect.maxY),
-        end: CGPoint(x: panelRect.midX, y: panelRect.minY),
-        options: []
-    )
-    ctx.restoreGState()
-
-    // 面板亮边描边
-    ctx.saveGState()
-    ctx.addPath(panelPath)
-    ctx.setLineWidth(max(1.0, size * (compact ? 0.014 : 0.006)))
-    ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: compact ? 0.28 : 0.24))
-    ctx.strokePath()
-    ctx.restoreGState()
-
-    // 面板内部菜单行
-    let padX = panelW * 0.115
-    if compact {
-        // 16 / 32px 专用：3 条更粗更清晰的菜单横条，零视觉糊边
-        let barH = panelH * 0.125
-        let ys: [CGFloat] = [
-            panelRect.maxY - panelH * 0.26,
-            panelRect.maxY - panelH * 0.52,
-            panelRect.maxY - panelH * 0.78
-        ]
-        let widths: [CGFloat] = [panelW * 0.77, panelW * 0.62, panelW * 0.46]
-        for i in 0..<3 {
-            let r = CGRect(x: panelRect.minX + padX, y: ys[i] - barH * 0.5, width: widths[i], height: barH)
-            let bp = CGPath(roundedRect: r, cornerWidth: barH * 0.5, cornerHeight: barH * 0.5, transform: nil)
-            ctx.addPath(bp)
-            if i == 0 {
-                ctx.setFillColor(CGColor(red: 1.0, green: 0.88, blue: 0.58, alpha: 0.96))
-            } else {
-                ctx.setFillColor(CGColor(red: 0.88, green: 0.91, blue: 0.97, alpha: 0.72))
-            }
-            ctx.fillPath()
+    defer { ctx.restoreGState() }
+    ctx.scaleBy(x: size/1000, y: size/1000)
+    let shape = CGMutablePath()
+    switch design {
+    case .pointer:
+        // 指针朝向星心，镂空处保留一圈底色。
+        shape.move(to: CGPoint(x: 565, y: 463))
+        for (x,y) in [(808,353),(708,324),(776,222),(720,185),(653,290),(590,205)] {
+            shape.addLine(to: CGPoint(x:x,y:y))
         }
-    } else {
-        // 标准尺寸：第 1 行带柔和选中胶囊背景 + 4 条精致菜单项 + 中间细分隔线
-        let highlightRect = CGRect(
-            x: panelRect.minX + panelW * 0.065,
-            y: panelRect.maxY - panelH * 0.275,
-            width: panelW * 0.87,
-            height: panelH * 0.205
-        )
-        let hlPath = CGPath(roundedRect: highlightRect, cornerWidth: size * 0.024, cornerHeight: size * 0.024, transform: nil)
-        ctx.saveGState()
-        ctx.addPath(hlPath)
-        ctx.setFillColor(CGColor(red: 1.0, green: 0.78, blue: 0.34, alpha: 0.24))
-        ctx.fillPath()
-        ctx.addPath(hlPath)
-        ctx.setLineWidth(size * 0.0025)
-        ctx.setStrokeColor(CGColor(red: 1.0, green: 0.84, blue: 0.46, alpha: 0.32))
-        ctx.strokePath()
-        ctx.restoreGState()
-
-        let rows: [(yFrac: CGFloat, wFrac: CGFloat, active: Bool)] = [
-            (0.172, 0.58, true),
-            (0.395, 0.66, false),
-            (0.640, 0.52, false),
-            (0.835, 0.38, false)
-        ]
-        let dotR = size * 0.017
-        let barH = size * 0.032
-
-        // 中间精致分隔线
-        let sepY = panelRect.maxY - panelH * 0.52
-        ctx.saveGState()
-        ctx.move(to: CGPoint(x: panelRect.minX + padX, y: sepY))
-        ctx.addLine(to: CGPoint(x: panelRect.maxX - padX, y: sepY))
-        ctx.setLineWidth(size * 0.004)
-        ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.14))
-        ctx.strokePath()
-        ctx.restoreGState()
-
-        for row in rows {
-            let cy = panelRect.maxY - panelH * row.yFrac
-            let dotCenter = CGPoint(x: panelRect.minX + padX + dotR, y: cy)
-            let dotRect = CGRect(x: dotCenter.x - dotR, y: dotCenter.y - dotR, width: dotR * 2, height: dotR * 2)
-            ctx.addEllipse(in: dotRect)
-            if row.active {
-                ctx.setFillColor(CGColor(red: 1.0, green: 0.84, blue: 0.42, alpha: 0.98))
-            } else {
-                ctx.setFillColor(CGColor(red: 0.84, green: 0.88, blue: 0.96, alpha: 0.55))
-            }
-            ctx.fillPath()
-
-            let barX = dotRect.maxX + size * 0.026
-            let barW = panelW * row.wFrac
-            let barRect = CGRect(x: barX, y: cy - barH * 0.5, width: barW, height: barH)
-            let barPath = CGPath(roundedRect: barRect, cornerWidth: barH * 0.5, cornerHeight: barH * 0.5, transform: nil)
-            ctx.addPath(barPath)
-            if row.active {
-                ctx.setFillColor(CGColor(red: 1.0, green: 0.95, blue: 0.82, alpha: 0.96))
-            } else {
-                ctx.setFillColor(CGColor(red: 0.88, green: 0.91, blue: 0.97, alpha: 0.58))
-            }
-            ctx.fillPath()
+        shape.closeSubpath()
+    case .orbit:
+        shape.addEllipse(in: CGRect(x: 665, y: 655, width: 115, height: 115))
+    case .menu:
+        for (y,w) in [(695,436),(565,258),(435,134)] {
+            shape.addRoundedRect(in: CGRect(x:230,y:y,width:w,height:65),cornerWidth:32,cornerHeight:32)
         }
     }
+    ctx.setShadow(offset: CGSize(width: 0, height: -10), blur: 19, color: CGColor(gray:0,alpha:0.48))
+    ctx.setLineJoin(.round)
+    ctx.setLineWidth(compact ? 28 : 17)
+    ctx.addPath(shape)
+    ctx.replacePathWithStrokedPath()
+    ctx.addPath(shape)
+    ctx.setFillColor(CGColor(gray:1,alpha:1))
+    ctx.fillPath()
+    ctx.addPath(shape)
+    ctx.clip()
+    let glaze = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [
+        CGColor(gray:1,alpha:1), CGColor(red:0.72,green:0.81,blue:0.94,alpha:1)
+    ] as CFArray, locations: [0,1])!
+    let bounds = shape.boundingBox
+    ctx.drawLinearGradient(glaze,start:CGPoint(x:bounds.minX,y:bounds.maxY),end:CGPoint(x:bounds.midX,y:bounds.minY),options:[.drawsAfterEndLocation])
 }
 
-/// 绘制炽金四角星层（Layer 3），落在右键菜单右下角，稳居方盾安全区内
 func drawStarLayer(in ctx: CGContext, size: CGFloat, compact: Bool) {
     let cs = CGColorSpaceCreateDeviceRGB()
-    let center = CGPoint(
-        x: size * (compact ? 0.655 : 0.655),
-        y: size * (compact ? 0.345 : 0.340)
-    )
-    let outer = size * (compact ? 0.215 : 0.192)
-    let starPath = fourPointStarPath(center: center, outer: outer, pinch: compact ? 0.27 : 0.245)
+    let geometry: (CGFloat, CGFloat, CGFloat)
+    switch design {
+    case .pointer: geometry = (0.429, 0.571, compact ? 0.304 : 0.27)
+    case .orbit: geometry = (0.476, 0.476, compact ? 0.36 : 0.318)
+    case .menu: geometry = (0.608, 0.39, compact ? 0.261 : 0.232)
+    }
+    let center = CGPoint(x: size * geometry.0, y: size * geometry.1)
+    let outer = size * geometry.2
+    let starPath = fourPointStarPath(center: center, outer: outer, pinch: compact ? 0.36 : 0.31)
 
     // 暖金外辉光 + 落地阴影（让星有浮于菜单一角之上的立体层次）
     ctx.saveGState()
@@ -378,40 +281,28 @@ func drawStarLayer(in ctx: CGContext, size: CGFloat, compact: Bool) {
     ctx.strokePath()
     ctx.restoreGState()
 
-    // 仅大图保留右上角小呼应星；16/32px 简化版严格去掉小星！
-    if !compact {
-        let miniCenter = CGPoint(x: size * 0.760, y: size * 0.715)
-        let miniOuter = size * 0.056
-        let miniPath = fourPointStarPath(center: miniCenter, outer: miniOuter, pinch: 0.24)
-        ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: size * 0.022, color: CGColor(red: 1.0, green: 0.78, blue: 0.35, alpha: 0.72))
-        ctx.addPath(miniPath)
-        ctx.setFillColor(CGColor(red: 1.0, green: 0.93, blue: 0.68, alpha: 0.95))
-        ctx.fillPath()
-        ctx.restoreGState()
-    }
 }
 
 // 1. 导出主图标 1024x1024 (Resources/AppIcon.png)
 let mainIcon = makeCanvas(size: 1024) { ctx, s in
     drawBackdrop(in: ctx, size: s, compact: false)
-    drawContextMenuLayer(in: ctx, size: s, compact: false)
+    drawAccent(in: ctx, size: s, compact: false)
     drawStarLayer(in: ctx, size: s, compact: false)
 }
 try savePNG(mainIcon, to: resourcesDir.appendingPathComponent("AppIcon.png"))
 
-// 2. 导出 16/32px 专属简化版源图 128x128 (Resources/AppIcon_small.png，去掉小星，加粗菜单条)
+// 2. 导出 16/32px 专属简化版源图 128x128 (Resources/AppIcon_small.png)
 let smallIcon = makeCanvas(size: 128) { ctx, s in
     drawBackdrop(in: ctx, size: s, compact: true)
-    drawContextMenuLayer(in: ctx, size: s, compact: true)
+    drawAccent(in: ctx, size: s, compact: true)
     drawStarLayer(in: ctx, size: s, compact: true)
 }
 try savePNG(smallIcon, to: resourcesDir.appendingPathComponent("AppIcon_small.png"))
 
 // 3. 导出 Icon Composer 分图层资产 (Resources/AppIcon.icon)
-// 底板由 Icon Composer 原生 fill 定义；菜单面板和闪点星拆分为独立 1024x1024 透明图层
+// 底板由 Icon Composer 原生 fill 定义；辅助图形和闪点星拆分为独立 1024x1024 透明图层
 let menuLayer = makeCanvas(size: 1024) { ctx, s in
-    drawContextMenuLayer(in: ctx, size: s, compact: false)
+    drawAccent(in: ctx, size: s, compact: false)
 }
 try savePNG(menuLayer, to: iconAssetsDir.appendingPathComponent("context_menu.png"))
 
@@ -432,9 +323,9 @@ let iconJSON = """
     {
       "layers": [
         {
-          "glass": true,
+          "glass": false,
           "image-name": "context_menu.png",
-          "name": "ContextMenu"
+          "name": "Accent"
         },
         {
           "image-name": "spark_star.png",

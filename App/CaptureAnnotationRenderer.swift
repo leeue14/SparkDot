@@ -95,6 +95,8 @@ extension CaptureFreezeCanvasView {
     func drawInitialHint() {
         let hint: String
         switch startMode {
+        case .scrolling:
+            hint = L("框选后上下滚动 · 回车复制 · Esc 取消", "Select an area and scroll up or down · Return to copy · Esc to cancel")
         case .instantTranslate:
             hint = L(
                 "✦ 拖选需要翻译的区域 · 松手即原位覆译 · Esc 或右键取消",

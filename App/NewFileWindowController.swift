@@ -24,7 +24,7 @@ final class NewFileWindowController: MSWindowController, NSTextFieldDelegate {
 
         super.init(
             title: L("新建文件", "New File"),
-            contentSize: NSSize(width: 472, height: 176),
+            contentSize: NSSize(width: 486, height: 190),
             minSize: NSSize(width: 420, height: 176),
             resizable: false,
             autosaveKey: "NewFileWindow"
@@ -65,7 +65,7 @@ final class NewFileWindowController: MSWindowController, NSTextFieldDelegate {
 
         // 聚焦输入框
         nameField.placeholderString = L("输入文件名（如 notes.md 或 sub/demo.txt）", "Enter filename (e.g. notes.md or sub/demo.txt)")
-        nameField.font = NSFont.systemFont(ofSize: 14.5, weight: .regular)
+        nameField.font = NSFont.systemFont(ofSize: 15, weight: .medium)
         nameField.bezelStyle = .roundedBezel
         nameField.delegate = self
         nameField.target = self

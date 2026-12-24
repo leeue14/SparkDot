@@ -89,7 +89,7 @@ final class WeChatPinnedPanel: NSPanel {
         let maxAllowedW = min((activeScreen?.visibleFrame.width ?? 1440) * 0.92, 1600)
         let maxAllowedH = (activeScreen?.visibleFrame.height ?? 900) * 0.90
         let maxW = max(min(maxAllowedW, maxAllowedH * imageAspect), 120)
-        let minW: CGFloat = max(80, 60 * imageAspect)
+        let minW: CGFloat = min(max(80, 60 * imageAspect), maxW)
 
         // 若用户刚拖动过窗口，同步当前中心点
         if abs(frame.midX - preciseCenter.x) > 1.5 || abs(frame.midY - preciseCenter.y) > 1.5 {

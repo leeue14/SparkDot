@@ -802,10 +802,31 @@ enum AIClient {
 
         let lock = NSLock()
         var lineBuffer = Data()
+        var utf8TailBuffer = Data()
         var accumulated = ""
         var fallbackResultResponse = ""
         var stderrText = ""
         var cancelled = false
+
+        /// 从字节流中提取完整有效的 UTF-8 文本，末尾被切开的 1~3 字节留到下一包再解码，避免中文流式丢字
+        func drainValidUTF8(from buffer: inout Data) -> String {
+            guard !buffer.isEmpty else { return "" }
+            if let full = String(data: buffer, encoding: .utf8) {
+                buffer.removeAll(keepingCapacity: true)
+                return full
+            }
+            for trim in 1...min(3, buffer.count) {
+                let prefix = buffer.dropLast(trim)
+                if let valid = String(data: prefix, encoding: .utf8) {
+                    buffer = Data(buffer.suffix(trim))
+                    return valid
+                }
+            }
+            // 若前部含非法字节，使用宽容解码并清空避免永久堵死
+            let decoded = String(decoding: buffer, as: UTF8.self)
+            buffer.removeAll(keepingCapacity: true)
+            return decoded
+        }
 
         func handleAgyNDJSONLine(_ line: String) -> String? {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -864,12 +885,17 @@ enum AIClient {
                 return
             }
 
-            guard let chunk = String(data: data, encoding: .utf8), !chunk.isEmpty else { return }
             lock.lock()
             let isCancelled = cancelled
-            if !isCancelled { accumulated += chunk }
+            if isCancelled {
+                lock.unlock()
+                return
+            }
+            utf8TailBuffer.append(data)
+            let chunk = drainValidUTF8(from: &utf8TailBuffer)
+            if !chunk.isEmpty { accumulated += chunk }
             lock.unlock()
-            if !isCancelled {
+            if !chunk.isEmpty {
                 DispatchQueue.main.async { onDelta(chunk) }
             }
         }
@@ -914,10 +940,17 @@ enum AIClient {
                         DispatchQueue.main.async { onDelta(full) }
                     }
                 }
-            } else if let s = String(data: remainOut, encoding: .utf8), !s.isEmpty {
-                accumulated += s
-                if !isCancelled {
-                    DispatchQueue.main.async { onDelta(s) }
+            } else {
+                if !remainOut.isEmpty { utf8TailBuffer.append(remainOut) }
+                if !utf8TailBuffer.isEmpty {
+                    let s = String(decoding: utf8TailBuffer, as: UTF8.self)
+                    utf8TailBuffer.removeAll()
+                    if !s.isEmpty {
+                        accumulated += s
+                        if !isCancelled {
+                            DispatchQueue.main.async { onDelta(s) }
+                        }
+                    }
                 }
             }
             if let s = String(data: remainErr, encoding: .utf8), !s.isEmpty {
@@ -944,11 +977,17 @@ enum AIClient {
         }
 
         do {
+            signal(SIGPIPE, SIG_IGN)
             try process.run()
             if let data = stdinData {
-                inPipe.fileHandleForWriting.write(data)
+                let writeHandle = inPipe.fileHandleForWriting
+                DispatchQueue.global(qos: .userInitiated).async {
+                    _ = try? writeHandle.write(contentsOf: data)
+                    try? writeHandle.close()
+                }
+            } else {
+                try? inPipe.fileHandleForWriting.close()
             }
-            try? inPipe.fileHandleForWriting.close()
         } catch {
             DispatchQueue.main.async {
                 onComplete(.failure(NSError(
@@ -1041,8 +1080,10 @@ final class AgyWarmSession {
             guard let self = self else { return }
             self.idleWorkItem?.cancel()
 
-            // 若有上一个未完成的 turn 或已达 10 轮上限，先干净重启进程保证独立上下文
-            if self.activeTurnID != nil || self.turnCount >= 10 || self.currentBinaryPath != binaryPath {
+            // 若有上一个未完成的 turn 或已达 10 轮上限，先通知前序回调取消再干净重启进程
+            if self.activeTurnID != nil {
+                self.teardownLocked(errorMessage: L("已被新的 AI 请求取代", "Superseded by a newer AI request"))
+            } else if self.turnCount >= 10 || self.currentBinaryPath != binaryPath {
                 self.teardownLocked(errorMessage: nil)
             }
 
