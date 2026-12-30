@@ -86,6 +86,67 @@ struct PreviewTests {
         check(!ScrollFrames.needsStill(last:1,now:2,motionUntil:1.5),"idle stream avoids polling")
     }
 
+    @MainActor static func testRecordingPause(board: NSPasteboard, folder: URL) {
+        let name = "RecordingTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let state = ClipboardRecording(defaults: defaults)
+        let history = ClipboardHistory(board: board, defaults: defaults, recording: state)
+        let shelf = ProShelf(board: board, defaults: defaults, folder: folder, recording: state)
+        func copyAndPoll(_ text: String) {
+            board.clearContents()
+            board.setString(text, forType: .string)
+            history.poll()
+            shelf.poll()
+        }
+        history.enable(true)
+        shelf.enable(true)
+        copyAndPoll("before")
+        check(history.items == ["before"] && shelf.entries.first?.text == "before", "both recording")
+        shelf.favorite(shelf.entries[0].id)
+        shelf.flush()
+        var excerpts = [String]()
+        history.collect { excerpts.append($0) }
+        state.setPaused(true)
+        check(history.enabled && shelf.enabled, "pause keeps independent choices")
+        copyAndPoll("paused")
+        check(history.items == ["before"] && shelf.entries.count == 1 && shelf.entries[0].favorite, "pause preserves records and favorites")
+        check(history.copy("internal") && history.items == ["before"], "internal copy during pause is not recorded")
+        check(excerpts.isEmpty, "pause stops collection callbacks")
+        do {
+            let restored = ClipboardRecording(defaults: defaults)
+            let temporary = ClipboardHistory(board: board, defaults: defaults, recording: restored)
+            let saved = ProShelf(board: board, defaults: defaults, folder: folder, recording: restored)
+            copyAndPoll("still paused")
+            saved.poll()
+            temporary.poll()
+            check(restored.paused && temporary.items.isEmpty && saved.entries.count == 1, "restart stays paused")
+        }
+        state.setPaused(false)
+        history.poll()
+        shelf.poll()
+        check(history.items == ["before"] && shelf.entries.count == 1 && excerpts.isEmpty, "never backfill paused content")
+        copyAndPoll("after")
+        check(history.items == ["after", "before"] && shelf.entries.first?.text == "after" && excerpts == ["after"], "both resume with next copy")
+        history.collect(nil)
+        history.enable(false)
+        check(history.items.isEmpty && shelf.entries.count == 2, "turning off text only clears temporary history")
+        state.setPaused(true)
+        copyAndPoll("blocked")
+        state.setPaused(false)
+        copyAndPoll("persistent")
+        check(!history.enabled && history.items.isEmpty && shelf.entries.count == 3, "resume does not enable temporary text")
+        shelf.enable(false)
+        history.enable(true)
+        state.setPaused(true)
+        state.setPaused(false)
+        copyAndPoll("temporary")
+        check(!shelf.enabled && shelf.entries.count == 3 && history.items == ["temporary"], "resume preserves disabled persistent storage")
+        shelf.clear()
+        check(history.items == ["temporary"] && shelf.entries.isEmpty, "clearing saved history leaves temporary text intact")
+        check(board.string(forType: .string) == "temporary", "clearing saved history does not replace clipboard")
+    }
+
     @MainActor static func main() async throws {
         if #available(macOS 14.0, *) { try await previewFlow() }
         let fm = FileManager.default
@@ -99,6 +160,7 @@ struct PreviewTests {
             prefs.removePersistentDomain(forName: name)
             try? fm.removeItem(at: root)
         }
+        testRecordingPause(board: board, folder: root.appendingPathComponent("pause"))
         let dir = root.appendingPathComponent("history")
         let model = ProShelf(board: board, defaults: prefs, folder: dir)
         func record(_ text: String) {
@@ -482,6 +544,89 @@ struct PreviewTests {
             let copy = try plan.convert(source,to:root)
             let saved = try Data(contentsOf:copy)
             check(saved.count == preview.data.count && saved.count <= kb*1024, "preview and export \(kb) KB")
+        }
+
+        // 第一波回归：高吸顶导航栏（24% 视口）、右侧悬浮工具条、64% 视口快滑拼接
+        do {
+            let sw = 800, sViewH = 500, sTotalH = 2200
+            let sctx = CGContext(data: nil, width: sw, height: sTotalH, bitsPerComponent: 8, bytesPerRow: 0,
+                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            sctx.setFillColor(gray: 1, alpha: 1)
+            sctx.fill(CGRect(x: 0, y: 0, width: sw, height: sTotalH))
+            for row in 0..<(sTotalH / 34) {
+                sctx.textPosition = CGPoint(x: 36, y: sTotalH - 30 - row * 34)
+                let attr = NSAttributedString(string: "第一波回归测试正文第 \(row) 行 编号 #\(row * 73)",
+                                              attributes: [.font: NSFont.systemFont(ofSize: 19), .foregroundColor: NSColor.black])
+                CTLineDraw(CTLineCreateWithAttributedString(attr), sctx)
+            }
+            let longPage = sctx.makeImage()!
+            func makeFrame(_ y: Int, floating: Bool, stickyH: Int) -> CGImage {
+                let cropped = longPage.cropping(to: CGRect(x: 0, y: y, width: sw, height: sViewH))!
+                let fc = CGContext(data: nil, width: sw, height: sViewH, bitsPerComponent: 8, bytesPerRow: 0,
+                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                fc.draw(cropped, in: CGRect(x: 0, y: 0, width: sw, height: sViewH))
+                if stickyH > 0 {
+                    fc.setFillColor(red: 0.94, green: 0.95, blue: 0.97, alpha: 1)
+                    fc.fill(CGRect(x: 0, y: sViewH - stickyH, width: sw, height: stickyH))
+                    fc.setFillColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1)
+                    fc.fill(CGRect(x: 20, y: sViewH - stickyH + 18, width: 220, height: 18))
+                }
+                if floating {
+                    fc.setFillColor(red: 0.15, green: 0.5, blue: 0.95, alpha: 1)
+                    fc.fill(CGRect(x: sw - 80, y: 120, width: 52, height: 160))
+                }
+                return fc.makeImage()!
+            }
+            var tallHeader = ScrollJoin(makeFrame(0, floating: false, stickyH: 120))
+            for stepIdx in 1...4 {
+                check(tallHeader.add(makeFrame(stepIdx * 150, floating: false, stickyH: 120)) == .extra(150),
+                      "tall sticky header 120px step \(stepIdx)")
+            }
+            check(tallHeader.height == sViewH + 600, "tall sticky header final height")
+
+            var floatBar = ScrollJoin(makeFrame(0, floating: true, stickyH: 0))
+            for stepIdx in 1...4 {
+                check(floatBar.add(makeFrame(stepIdx * 150, floating: true, stickyH: 0)) == .extra(150),
+                      "floating right toolbar step \(stepIdx)")
+            }
+            check(floatBar.height == sViewH + 600, "floating toolbar final height")
+
+            var fastFlick = ScrollJoin(makeFrame(0, floating: false, stickyH: 0))
+            for stepIdx in 1...4 {
+                check(fastFlick.add(makeFrame(stepIdx * 320, floating: false, stickyH: 0)) == .extra(320),
+                      "fast flick 64% viewport step \(stepIdx)")
+            }
+            check(fastFlick.height == sViewH + 1280, "fast flick final height")
+        }
+
+        // 第一波回归：超级剪贴板图片分文件落盘、分类筛选、色值识别与部分有效文件复制
+        do {
+            let splitDir = root.appendingPathComponent("split_shelf")
+            let splitPrefs = UserDefaults(suiteName: name + ".split")!
+            defer { splitPrefs.removePersistentDomain(forName: name + ".split") }
+            let splitShelf = ProShelf(board: board, defaults: splitPrefs, folder: splitDir)
+            splitShelf.enable(true)
+            board.clearContents(); board.setString("#FF6B00", forType: .string); splitShelf.poll()
+            board.clearContents(); board.setData(data, forType: .png); splitShelf.poll()
+            splitShelf.flush()
+
+            let idxData = try Data(contentsOf: splitDir.appendingPathComponent("history.bin"))
+            let imgFiles = try fm.contentsOfDirectory(atPath: splitDir.appendingPathComponent("images").path)
+            check(imgFiles.count == 1 && idxData.count < data.count, "image split storage keeps index tiny")
+            check(splitShelf.entries.first?.imageWidth == 320 && splitShelf.entries.first?.imageHeight == 760, "image dimensions recorded")
+            check(splitShelf.entries.last?.hexColor != nil, "hex color swatch parsed")
+            check(splitShelf.entries.filter { $0.matches(category: .image) }.count == 1, "category image filter")
+            check(splitShelf.entries.filter { $0.matches(category: .text) }.count == 1, "category text filter")
+
+            let reloaded = ProShelf(board: board, defaults: splitPrefs, folder: splitDir)
+            check(reloaded.entries.count == 2 && reloaded.entries.first?.image == data, "reloaded split image intact")
+            reloaded.clear()
+            check(try fm.contentsOfDirectory(atPath: splitDir.path).isEmpty, "clear removes split images and index")
+
+            let keepFile = root.appendingPathComponent("still_here.txt")
+            try Data("ok".utf8).write(to: keepFile)
+            let ghostFile = root.appendingPathComponent("gone.txt")
+            check(ShelfItem(paths: [ghostFile.path, keepFile.path]).copy(to: board), "partial valid files still copy")
         }
         print("Passed \(count) preview checks.")
     }

@@ -43,6 +43,8 @@ swiftc \
     "$ROOT_DIR/App/ToastHUD.swift" \
     "$ROOT_DIR/App/ClipboardHistory.swift" \
     "$ROOT_DIR/App/MenuBarScanner.swift" \
+    "$ROOT_DIR/App/MenuBarCapsulePanel.swift" \
+    "$ROOT_DIR/App/MenuBarMove.swift" \
     "$ROOT_DIR/App/ClipboardFileSaver.swift" \
     "$ROOT_DIR/App/UpdateChecker.swift" \
     "$ROOT_DIR/App/FastTranslator.swift" \

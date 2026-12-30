@@ -999,7 +999,21 @@ struct TestRunner {
         let legacyPrefsJSON = Data("{\"customApps\":[],\"windowGap\":10}".utf8)
         let decodedLegacy = try! JSONDecoder().decode(UserPreferences.self, from: legacyPrefsJSON)
         expect(!decodedLegacy.effectiveMenuBarOrganizer.enabled, "legacy preferences default menuBarOrganizer to disabled")
-        expect(!decodedLegacy.effectiveMenuBarOrganizer.hoverToExpand, "new organizer opens on click")
+        expect(decodedLegacy.effectiveMenuBarOrganizer.hoverToExpand && decodedLegacy.effectiveMenuBarOrganizer.iconStyle == .chevron,
+               "new organizer defaults to hover-to-expand and sleek chevron icon")
+        expect(decodedLegacy.effectiveHotkey(.menuBar) == nil, "disabled organizer does not claim global menuBar hotkey")
+        var enabledOrgPrefs = decodedLegacy
+        var enabledOrgCfg = enabledOrgPrefs.effectiveMenuBarOrganizer
+        enabledOrgCfg.enabled = true
+        enabledOrgPrefs.menuBarOrganizer = enabledOrgCfg
+        expect(enabledOrgPrefs.effectiveHotkey(.menuBar) == HotkeyAction.menuBar.defaultCombo,
+               "enabling organizer activates ⌃⌘B shortcut by default")
+        let explicitClickBar = try! JSONDecoder().decode(
+            MenuBarOrganizerConfig.self,
+            from: Data(#"{"enabled":true,"hoverToExpand":false,"iconStyle":"invisible","knownCapsuleBundleIDs":["a.b"]}"#.utf8)
+        )
+        expect(!explicitClickBar.hoverToExpand && explicitClickBar.iconStyle == .invisible && explicitClickBar.knownCapsuleBundleIDs == ["a.b"],
+               "preserve explicit click mode, invisible icon style and known apps")
         let oldBar = try! JSONDecoder().decode(MenuBarOrganizerConfig.self, from: Data(#"{"enabled":true,"hoverToExpand":true}"#.utf8))
         expect(oldBar.hoverToExpand && oldBar.rowMode == .automatic, "preserve explicit old hover setting")
         var doubleBar = oldBar
@@ -1016,9 +1030,13 @@ struct TestRunner {
         expect(secondary.resolve(itemID: "b", rightButton: true, inside: true, dragged: false) == nil, "slot changed during scan")
         expect(secondary.resolve(itemID: "a", rightButton: false, inside: true, dragged: false) == nil, "ignore mismatched button")
         expect(controlClick.resolve(itemID: "a", rightButton: false, inside: true, dragged: true) == nil, "control drag is not a click")
-        for (count, expected) in [(0,1),(1,1),(13,13),(16,16),(17,16),(24,16),(32,16),(33,16)] {
+        for (count, expected) in [(0,1),(1,1),(8,8),(9,5),(11,6),(12,6),(13,7),(16,8),(17,6),(24,8),(25,8),(32,8),(33,8)] {
             expect(MenuBarRowMode.automatic.columns(count: count, availableWidth: 1512) == expected, "stable columns \(count)")
         }
+        expect(MenuBarRowMode.automatic.visibleRows(4) == 3, "scroll beyond three rows")
+        expect(MenuBarRowMode.automatic.visibleRows(2) == 2, "eleven icons fit without scrolling")
+        expect(MenuBarRowMode.automatic.columns(count: 11, availableWidth: 280) == 4, "narrow screen balances 4+4+3")
+        expect(MenuBarRowMode.single.visibleRows(4) == 4, "manual mode still honors screen width")
         expect(MenuBarRowMode.double.columns(count: 13, availableWidth: 1400) == 7, "two rows for 13")
         expect(MenuBarRowMode.single.columns(count: 19, availableWidth: 1400) == 19, "single fits")
         expect(MenuBarRowMode.single.columns(count: 19, availableWidth: 480) == 10, "wrap on narrow display")
@@ -1078,6 +1096,7 @@ struct TestRunner {
             MenuBarAppItem(id: "com.electron.dockerdesktop", pid: 12, bundleID: "com.electron.dockerdesktop", appName: "Docker Desktop", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: -4291, y: 4, width: 36, height: 24), section: .capsule, hasAXPress: true),
             MenuBarAppItem(id: "com.baidu.netdisk", pid: 13, bundleID: "com.baidu.netdisk", appName: "百度网盘", detailTitle: "", indexInApp: 0, cgFrame: CGRect(x: -4257, y: 4, width: 27, height: 24), section: .capsule, hasAXPress: true)
         ]
+        testCapsuleInteractions(items: Array(mockBarItems.dropFirst()))
         let upperDisplay = CGRect(x: -223, y: -1080, width: 1920, height: 1080)
         expect(MenuBarOrganizerLogic.isOnMenuBar(CGRect(x: 1100, y: -1077, width: 24, height: 24), screen: upperDisplay), "active external menu bar")
         expect(!MenuBarOrganizerLogic.isOnMenuBar(CGRect(x: 1100, y: -1139, width: 24, height: 24), screen: upperDisplay), "hidden external bar is not actionable")
@@ -1120,6 +1139,7 @@ struct TestRunner {
         expect(!lifetime.shouldClose(visible: false), "tolerate a transient submenu gap")
         expect(!lifetime.shouldClose(visible: true), "submenu continues original session")
         expect(!lifetime.shouldClose(visible: false) && lifetime.shouldClose(visible: false), "close after dismissal")
+        testOrganizerMoves()
         testStatusMenu()
         testHardeningAndProGate(tempDir: tempDir)
         testIndicatorAndDisplayChange(items: mockBarItems)
@@ -1174,6 +1194,12 @@ struct TestRunner {
         // 以逻辑点模拟不同缩放比例、竖屏、外接屏方位及侧边程序坞。
         let displays: [(String, CGRect, CGFloat, CGFloat)] = [
             ("compact", CGRect(x: 0, y: 0, width: 1024, height: 640), 0, 0),
+            ("scaled", CGRect(x: 0, y: 0, width: 1280, height: 800), 0, 54),
+            ("notch-small", CGRect(x: 0, y: 0, width: 1470, height: 956), 32, 0),
+            ("notch-medium", CGRect(x: 0, y: 0, width: 1512, height: 982), 32, 76),
+            ("ultrawide", CGRect(x: -5120, y: 0, width: 5120, height: 1440), 0, 0),
+            ("wide", CGRect(x: 0, y: -2160, width: 3840, height: 2160), 0, 0),
+            ("small-side", CGRect(x: 1512, y: 80, width: 480, height: 320), 0, 56),
             ("notch", CGRect(x: 0, y: 0, width: 1728, height: 1117), 38, 0),
             ("portrait-left", CGRect(x: -900, y: -120, width: 900, height: 1600), 0, 58),
             ("above", CGRect(x: -223, y: 982, width: 1920, height: 1080), 0, 0),
@@ -1188,7 +1214,7 @@ struct TestRunner {
                 for count in [1, 14, 17, 38, 60] {
                     let columns = mode.columns(count: count, availableWidth: visible.width)
                     let rows = (count + columns - 1) / columns
-                    let size = CGSize(width: max(128, columns * 40 + 60), height: rows * 40 + 12)
+                    let size = CGSize(width: max(128, columns * 40 + 60), height: mode.visibleRows(rows) * 40 + 12)
                     let fits = [visible.minX, visible.midX, visible.maxX - 24].allSatisfy { x in
                         let anchor = CGRect(x: x, y: visible.maxY, width: 24, height: top)
                         let panel = MenuBarOrganizerLogic.computeCapsuleFrame(capsuleSize: size,
@@ -1201,12 +1227,112 @@ struct TestRunner {
             }
         }
 
+        for (name, screen, inset, dock) in displays {
+            let above = screen.offsetBy(dx: 0, dy: screen.height)
+            let side = screen.offsetBy(dx: -screen.width, dy: 0)
+            let screens = [above, side, screen]
+            let hidden = CGRect(x: screen.midX, y: screen.maxY + 1, width: 22, height: 24)
+            expect(MenuBarOrganizerLogic.toggleScreenIndex(anchor: hidden, screens: screens) == 2,
+                   "\(name) hidden arrow belongs to lower screen even when its center is on upper screen")
+            let shown = hidden.offsetBy(dx: 0, dy: -26)
+            expect(MenuBarOrganizerLogic.toggleScreenIndex(anchor: shown, screens: screens) == 2,
+                   "\(name) visible arrow on correct screen")
+            expect(MenuBarOrganizerLogic.toggleScreenIndex(anchor: shown.offsetBy(dx: -screen.width, dy: 0), screens: screens) == 1,
+                   "\(name) negative horizontal coordinates")
+            let width = MenuBarOrganizerLogic.foldedWidth(screens: screens)
+            expect(width >= 5000 && width > screen.width, "\(name) spacer covers entire width")
+            let visible = CGRect(x: screen.minX, y: screen.minY + 40, width: screen.width - dock,
+                                 height: screen.height - 40 - inset)
+            let panel = MenuBarOrganizerLogic.computeCapsuleFrame(capsuleSize: CGSize(width: 980, height: 2000),
+                anchorRectInCocoa: hidden, screenFrame: screen, screenVisibleFrame: visible, safeTopInset: inset)
+            expect(visible.contains(panel) && panel.minY >= visible.minY + 36 && panel.maxY <= visible.maxY - 6,
+                   "\(name) overflow leaves room for tooltip, menu and bottom dock")
+        }
+        expect(MenuBarOrganizerLogic.toggleScreenIndex(anchor: .zero, screens: [.zero]) == nil, "missing arrow")
+        expect(MenuBarOrganizerLogic.foldedWidth(screens: displays.map { $0.1 }) == 5184, "widest active display")
+        expect(MenuBarOrganizerLogic.foldedWidth(screens: [displays[0].1]) == 5000, "disconnect ultra-wide screen")
+
         expect(MenuBarOrganizerLogic.detectConflictingSpacerWidth(windows: [("OtherHider", 25, 5005)]), "detects conflicting wide spacer")
         expect(!MenuBarOrganizerLogic.detectConflictingSpacerWidth(windows: [(AppConfig.appName, 25, 5000), ("WeChat", 25, 28)]), "ignores own spacer and normal icons")
 
         print("Unit tests finished: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
     }
+    static func testCapsuleInteractions(items: [MenuBarAppItem]) {
+        let center = CGPoint(x: 139, y: 63)
+        func drag(_ dx: CGFloat, _ dy: CGFloat, from x: CGFloat = 0, command: Bool = false) -> CapsuleDrag? {
+            CapsuleDrag(start: CGPoint(x: center.x + x, y: center.y),
+                point: CGPoint(x: center.x + x + dx, y: center.y + dy),
+                center: center, panelHeight: 88, command: command)
+        }
+        for (dx, dy) in [(3, 3), (5, 0), (10, 0), (0, -6), (16, 16), (0, 0)] {
+            expect(drag(CGFloat(dx), CGFloat(dy)) == nil, "motion inside original slot stays a click")
+        }
+        expect(drag(25, 0, from: -12) == nil, "a press near the left edge finishes inside the same slot")
+        expect(drag(4, 0, from: 16) == nil, "tiny slip across gap cannot reorder")
+        expect(drag(9, 0, from: 13) == .reorder(column: 1, row: 0), "target relative to slot center")
+        expect(drag(38, -38) == .reorder(column: 1, row: 1), "diagonal move into second row")
+        expect(drag(0, 11, command: true) == .pin, "command drag up")
+        expect(drag(0, 11) == nil, "small move without command")
+        expect(drag(0, 35) == .pin, "drag well above the panel")
+
+        let vm = MenuBarCapsuleViewModel()
+        vm.items = items
+        vm.columns = 2
+        var moves: [Int] = []
+        var pinned: [String] = []
+        vm.onReorder = { _, index in
+            expect(!vm.dragging && vm.dropID == nil, "remove drop highlight before reordering")
+            moves.append(index)
+        }
+        vm.onPinToMainBar = { item in pinned.append(item.id) }
+        let right = drag(38, 0)
+        vm.updateDrag(right, item: items[0], ended: false)
+        expect(vm.dropID == items[1].id && vm.dragging, "highlight actual target")
+        vm.updateDrag(nil, item: items[0], ended: true)
+        expect(vm.dropID == nil && !vm.dragging && moves.isEmpty, "drag back cancels without selection")
+        vm.updateDrag(right, item: items[0], ended: true)
+        vm.updateDrag(right, item: items[1], ended: true)
+        vm.updateDrag(right, item: items[2], ended: true)
+        expect(moves == [1], "no wrap or drop into empty slot")
+        vm.updateDrag(.pin, item: items[0], ended: false)
+        expect(vm.pinningToMainBarID == items[0].id && vm.dropID == nil, "pin preview")
+        vm.updateDrag(.pin, item: items[0], ended: true)
+        expect(pinned == [items[0].id] && !vm.dragging && vm.pinningToMainBarID == nil, "pin once and clear")
+        vm.items.removeFirst()
+        vm.updateDrag(.pin, item: items[0], ended: true)
+        expect(pinned.count == 1, "cannot pin a vanished icon")
+
+        let frame = CGRect(x: 0, y: 0, width: 278, height: 88)
+        for point in [CGPoint(x: 136, y: -6), CGPoint(x: 285, y: 47), CGPoint(x: 180, y: 93)] {
+            expect(CapsuleAutoHide.decision(point: point, panel: frame, overTrigger: false, allowGrace: true) == .recheck,
+                   "allow diagonal movement once")
+            expect(CapsuleAutoHide.decision(point: point, panel: frame, overTrigger: false, allowGrace: false) == .hide,
+                   "margin cannot prevent auto hide indefinitely")
+        }
+        for allow in [true, false] {
+            expect(CapsuleAutoHide.decision(point: center, panel: frame, overTrigger: false, allowGrace: allow) == .keep, "inside")
+            expect(CapsuleAutoHide.decision(point: CGPoint(x: 240, y: 101), panel: frame, overTrigger: true,
+                                            allowGrace: allow) == .keep, "top trigger stays open")
+            expect(CapsuleAutoHide.decision(point: CGPoint(x: 136, y: -60), panel: frame, overTrigger: false,
+                                            allowGrace: allow) == .hide, "leave the margin")
+        }
+
+        let upper = CGRect(x: -223, y: 982, width: 1920, height: 1080)
+        let offscreen = CGRect(x: 1128.5, y: 2097, width: 22, height: 24)
+        let capsule = CGRect(x: 890, y: 1969, width: 278, height: 88)
+        let origin = MenuBarOrganizerLogic.menuOrigin(icon: nil, divider: offscreen, capsule: capsule,
+                                                      visible: upper, rightInsetX: nil)
+        expect(upper.contains(origin) && capsule.contains(origin), "hidden arrow anchors menu to visible panel")
+        let icon = CGPoint(x: 1084, y: 2038)
+        expect(MenuBarOrganizerLogic.menuOrigin(icon: icon, divider: offscreen, capsule: capsule,
+              visible: upper, rightInsetX: nil) == CGPoint(x: 1084, y: 2036), "prefer exposed icon")
+        let lower = CGRect(x: 0, y: 0, width: 1512, height: 949)
+        let keyboard = MenuBarOrganizerLogic.menuOrigin(icon: nil, divider: offscreen,
+            capsule: CGRect(x: 568, y: 855, width: 278, height: 88), visible: lower, rightInsetX: 852)
+        expect(lower.contains(keyboard) && keyboard.x > 852, "keyboard invocation stays on its own screen beside notch")
+    }
+
     static func testIndicatorAndDisplayChange(items: [MenuBarAppItem]) {
         func status(_ value: String, app: String = "QQ", id: String = "com.tencent.qq") -> StatusIndicator? {
             StatusIndicator.parse(bundleID: id, appName: app, values: [value])
@@ -1222,6 +1348,26 @@ struct TestRunner {
         expect(status("4 unread messages", id: "example.test") == .unread("4"), "English unread metadata")
         expect(status("85", id: "example.test") == nil && status("3.4 MB/s") == nil && status("85%") == nil, "no metrics as unread")
         expect(status("connected") == .connected && status("未连接") == .disconnected, "connection is a separate state")
+        expect(status("5", app: "钉钉", id: "com.alibaba.dingtalkmac") == .unread("5"), "DingTalk unread badge")
+        expect(status("12", app: "Telegram", id: "ru.keepcoder.telegram") == .unread("12"), "Telegram unread badge")
+        expect(status("3", app: "Discord", id: "com.hnc.discord") == .unread("3"), "Discord unread badge")
+        expect(status("8", app: "邮件", id: "com.apple.mail") == .unread("8"), "Apple Mail unread badge")
+        let multiStatItem = MenuBarAppItem(
+            id: "eu.exelban.Stats#0", pid: 88, bundleID: "eu.exelban.Stats", appName: "Stats",
+            detailTitle: "Stats · CPU 34% · 52°C · ↑1.2 MB/s", indexInApp: 0,
+            cgFrame: CGRect(x: -3800, y: 4, width: 42, height: 24), section: .capsule, hasAXPress: true
+        )
+        expect(multiStatItem.statusSubtitle == "CPU 34% · 52°C · ↑1.2 MB/s", "preserve full monitoring status up to 42 chars")
+        expect(multiStatItem.displayLabel == "Stats · CPU 34% · 52°C · ↑1.2 MB/s", "displayLabel includes rich subtitle")
+        var networkItem = multiStatItem
+        networkItem.detailTitle = "Stats · 2.6.0\r\n状态  正常\n\t流量 123 MB\n"
+        expect(networkItem.statusSubtitle == "2.6.0 · 状态 正常 · 流量 123 MB", "multi-line status collapses to one detail row")
+        expect(networkItem.tooltipTitle == "Stats", "title stays separate from a multiline detail")
+        networkItem.detailTitle = "Stats\n  \t  \n"
+        expect(networkItem.statusSubtitle == nil, "empty detail uses the compact single-line tooltip")
+        networkItem.detailTitle = String(repeating: "长状态\n", count: 24)
+        expect(networkItem.statusSubtitle?.count == 42 && networkItem.statusSubtitle?.last == "…", "long multi-line status truncated after joining")
+        expect(!networkItem.displayLabel.contains("\n"), "accessible name has no embedded line breaks")
         expect(status("同步中") == .syncing && status("paused") == .paused, "sync states")
         expect(!StatusIndicator.connected.isUnread && StatusIndicator.unread(nil).isUnread, "only chat badges light the arrow")
         expect(StatusIndicator.parse(bundleID: "com.tencent.qq", appName: "QQ", values: ["0 条未读", "已断开"]) == .disconnected, "zero unread count does not swallow subsequent disconnected state")
@@ -1234,15 +1380,186 @@ struct TestRunner {
         let filtered = MenuBarOrganizerLogic.visibleCapsuleItems(from: sample, config: config)
         expect(!filtered.contains { $0.indicator?.isUnread == true }, "pinned and permanently hidden don't light the arrow")
         let main = CGRect(x: 850, y: 0, width: 660, height: 48)
-        let upper = CGRect(x: -221, y: -1080, width: 1916, height: 48)
-        let mainItem = CGRect(x: -4158, y: 4.5, width: 35, height: 24)
-        let upperItem = mainItem.offsetBy(dx: 183.5, dy: -1081.5)
-        for (live, stale, track) in [(mainItem,upperItem,main),(upperItem,mainItem,upper)] {
-            expect(MenuBarOrganizerLogic.canReveal(live: live, spacerWidth: 5002, track: track), "current display can expose icon")
-            expect(!MenuBarOrganizerLogic.canReveal(live: stale, spacerWidth: 5002, track: track), "stale display coordinates must be discarded")
-        }
+        let clipped = CGRect(x: 842, y: 4.5, width: 25, height: 24)
+        expect(!MenuBarOrganizerLogic.canClick(frame: clipped, previous: clipped, track: main), "center visible, left edge under notch")
+        let clear = clipped.offsetBy(dx: 8, dy: 0)
+        expect(MenuBarOrganizerLogic.canClick(frame: clear, previous: clear, track: main), "whole icon clear of notch")
+        let panel = CGRect(x: 733, y: 33, width: 338, height: 479)
+        expect(MenuBarOrganizerLogic.isAnchoredPanel(panel, at: clear), "WPS custom panel below icon")
+        expect(!MenuBarOrganizerLogic.isAnchoredPanel(panel.offsetBy(dx: 500, dy: 0), at: clear), "unrelated window beside icon")
+        expect(!MenuBarOrganizerLogic.isAnchoredPanel(panel.offsetBy(dx: 0, dy: 80), at: clear), "ordinary document window")
+        expect(MenuBarOrganizerLogic.isAnchoredPanel(panel.offsetBy(dx: 981, dy: -1440), at: clear.offsetBy(dx: 981, dy: -1440)), "panel on upper display")
         let spacer = CGRect(x: -4096, y: 0, width: 5002, height: 24)
         expect(MenuBarOrganizerLogic.revealRange(items: items, spacer: spacer, dividerX: 1093, offsetX: 183.5) == 882.5...1093, "cover migrates even before the scan finishes")
+    }
+
+    // 只把合成事件收进数组。不能向用户桌面发送任何鼠标或键盘事件。
+    static func testOrganizerMoves() {
+        func icon(_ name: String, _ pid: pid_t, _ x: CGFloat, _ section: MenuBarAppItem.Section) -> MenuBarAppItem {
+            MenuBarAppItem(id: name, pid: pid, bundleID: name, appName: name, detailTitle: "", indexInApp: 0,
+                cgFrame: CGRect(x: x, y: -1077, width: 24, height: 24), section: section, hasAXPress: true)
+        }
+        let wps = icon("WPS", 1, 1036, .capsule)
+        let clash = icon("Clash", 2, 1065, .capsule)
+        let chat = icon("chat", 3, 1194, .mainBar)
+        let other = icon("other", 4, 1221, .mainBar)
+        let original = [wps, clash, chat, other]
+        let shifted = icon("WPS", 1, 1400, .capsule)
+        for scan in [[wps, clash], [clash, shifted]] {
+            let sorted = MenuBarOrganizerLogic.sortCapsuleItems(scan, customOrderKeys: [])
+            expect(sorted.map(\.id) == ["Clash", "WPS"], "unranked icons ignore sliding window positions")
+        }
+        var manual = ["WPS", "offline", "Clash"]
+        expect(MenuBarOrganizerLogic.moveItem(id: "WPS", offset: 1, currentItems: [clash, shifted], customOrderKeys: &manual)
+               && manual == ["Clash", "offline", "WPS"], "manual reorder keeps offline icons in their slots")
+        let initial = MenuBarInputStamp(keys: 1, left: 1, right: 0, other: 0)
+        expect(initial != MenuBarInputStamp(keys: 2, left: 1, right: 0, other: 0), "intervening key press")
+        expect(initial != MenuBarInputStamp(keys: 1, left: 2, right: 0, other: 0), "intervening mouse press")
+        let pinned = icon("WPS", 1, 1167, .mainBar)
+        // 设置页的两栏都从尾部补入，不能让系统把新常驻项插到最左侧的坐标打乱界面。
+        let legacy = try? JSONDecoder().decode(MenuBarOrganizerConfig.self, from: Data("{}".utf8))
+        expect(legacy != nil && legacy?.mainBarOrderKeys == nil, "old settings keep system pin order")
+        let scanned = [other, pinned, chat, clash]
+        func mainIDs(_ scan: [MenuBarAppItem], _ order: [String]?) -> [String] {
+            MenuBarOrganizerLogic.mainItemsForSettings(from: scan, order: order).map(\.id)
+        }
+        expect(mainIDs(scanned, nil) == ["WPS", "chat", "other"], "initial main column follows menu bar")
+        let beforePin = mainIDs(original, nil)
+        let pinOrder = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: beforePin + mainIDs(scanned, nil), moving: pinned.id, stored: [])
+        expect(mainIDs(scanned, pinOrder) == ["chat", "other", "WPS"], "left column appends after existing pins")
+        expect(mainIDs([pinned, other], pinOrder) == ["other", "WPS"], "removal closes the gap without swapping")
+        expect(mainIDs([other, chat, pinned], pinOrder) == ["chat", "other", "WPS"], "rescan preserves positions")
+        let secondPin = icon("Clash", 2, 1100, .mainBar)
+        let nextOrder = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: pinOrder, moving: secondPin.id, stored: pinOrder)
+        expect(mainIDs([secondPin, pinned, other, chat], nextOrder) == ["chat", "other", "WPS", "Clash"],
+               "two pins at the left of the real menu bar append in click order in settings")
+        let twoColumns = MenuBarOrganizerConfig(customOrderKeys: ["Clash", "WPS"], mainBarOrderKeys: nextOrder)
+        let decoded = try? JSONDecoder().decode(MenuBarOrganizerConfig.self, from: JSONEncoder().encode(twoColumns))
+        expect(decoded == twoColumns, "both column orders survive a settings round trip")
+        let moved = [pinned, clash, chat, other]
+        let wrong = icon("Clash", 2, 1248, .mainBar)
+        func success(_ current: [MenuBarAppItem], anchor: MenuBarAppItem? = nil, after: Bool = false) -> Bool {
+            MenuBarOrganizerLogic.moveConfirmed(before: original, current: current, moving: wps,
+                to: .mainBar, neighbor: anchor, after: after)
+        }
+        func needsRecheck(_ items: [MenuBarAppItem], collapsed: Bool = true, width: CGFloat = 5002) -> Bool {
+            MenuBarOrganizerLogic.needsLayoutRecheck(previous: original, scanned: items, collapsed: collapsed,
+                spacerWidth: width, hiddenWidth: 5000)
+        }
+        let low = MenuBarAppItem(id: "other", pid: 4, bundleID: "other", appName: "other", detailTitle: "",
+            indexInApp: 0, cgFrame: CGRect(x: 1221, y: 4.5, width: 24, height: 24), section: .mainBar, hasAXPress: true)
+        expect(MenuBarOrganizerLogic.mixedPinnedRows([chat, low]), "different display rows should not be sorted together")
+        expect(!MenuBarOrganizerLogic.mixedPinnedRows(original), "matching pinned row")
+        expect(!success([pinned, clash, chat, low]), "do not verify a move with mixed display positions")
+        expect(needsRecheck([wps, clash, chat, icon("other", 4, 1120, .mainBar)]), "verify unexpected reordering after display switch")
+        expect(!needsRecheck([wps, clash, chat, icon("other", 4, 1240, .mainBar)]), "badge width change keeps order")
+        expect(!needsRecheck([wps, clash, chat]), "app exit preserves remaining order")
+        expect(needsRecheck([pinned, wrong, chat, other]), "ignore all-visible frame during collapse")
+        expect(!needsRecheck(moved), "normal placement needs no additional scan")
+        expect(needsRecheck(moved, width: 1), "wait for spacer to expand")
+        expect(!needsRecheck([pinned, wrong, chat, other], collapsed: false), "explicit manual expansion")
+        expect(!needsRecheck([chat, other]), "apps really exited")
+        let eleven = (0..<11).map { icon("app\($0)", pid_t(10 + $0), CGFloat($0 * 25), .capsule) }
+        let running = Set(eleven.map(\.pid))
+        let two = Array(eleven.prefix(2))
+        func loss(_ scan: [MenuBarAppItem], alive: Set<pid_t>, failed: Set<pid_t> = []) -> MenuBarOrganizerLogic.ScanLoss {
+            MenuBarOrganizerLogic.scanLoss(previous: eleven, scanned: scan, runningPIDs: alive, unreadablePIDs: failed)
+        }
+        let partial = loss(two, alive: running)
+        expect(partial.requiresConfirmation && !partial.canPublish(after: nil), "11 to 2 keeps the last complete panel")
+        expect(!partial.canPublish(after: loss(Array(eleven.suffix(2)), alive: running)), "equal counts do not confirm different missing icons")
+        expect(loss(eleven, alive: running).canPublish(after: partial), "a recovered scan replaces the panel immediately")
+        expect(partial.canPublish(after: partial), "confirmed removal accepted after clean full scans")
+        let timeout = loss(two, alive: running, failed: running.subtracting(two.map(\.pid)))
+        expect(!timeout.canPublish(after: timeout), "repeated AX timeouts cannot confirm icon removal")
+        expect(timeout.retainedIcons(previous: eleven, scanned: two).count == 9, "keep the unreadable icons only")
+        let oneTimeout = loss(two, alive: [10,11,12], failed: [12])
+        expect(oneTimeout.retainedIcons(previous: eleven, scanned: two).map(\.pid) == [12], "do not resurrect exited apps")
+        expect(oneTimeout.retainedIcons(previous: eleven, scanned: two + [eleven[2]]).isEmpty, "no duplicate after recovery")
+        expect(loss(two, alive: Set(two.map(\.pid))).canPublish(after: nil), "nine real exits do not leave stale icons")
+        let duringCollapse = two + eleven.dropFirst(2).map { icon($0.id, $0.pid, $0.cgFrame.minX + 5000, .mainBar) }
+        let singleShift = loss([icon("app0", 10, 985, .mainBar)] + eleven.dropFirst(), alive: running)
+        expect(!singleShift.canPublish(after: nil), "one late icon must not jump groups after a click")
+        expect(singleShift.canPublish(after: singleShift), "confirmed manual change still applies")
+        let shiftedGroup = loss(duringCollapse, alive: running)
+        expect(shiftedGroup.reclassified.count == 9 && !shiftedGroup.canPublish(after: nil), "recheck nonempty partial collapse")
+        expect(!shiftedGroup.canPublish(after: partial), "missing and shifted are different observations")
+        expect(loss(Array(eleven.dropFirst()), alive: running, failed: [10]).requiresConfirmation, "one unreadable app retries")
+
+        expect(success(moved), "single tap crosses the divider")
+        expect(!success([wps, wrong, chat, other]), "moving Clash instead of WPS fails")
+        expect(!success([pinned, wrong, chat, other]), "two icons moved cannot count as success")
+        expect(!success([pinned, chat, other]), "missing sibling during rescan")
+        expect(!success([icon("WPS", 5, 1167, .mainBar), clash, chat, other]), "same app restarted")
+        expect(!success([pinned, clash, icon("chat", 3, 1222, .mainBar), other]), "other pinned apps cannot swap order")
+        expect(success(moved, anchor: chat), "explicit sort before chat")
+        expect(!success(moved, anchor: chat, after: true), "wrong drop order")
+        expect(MenuBarOrganizerLogic.moveConfirmed(before: moved, current: original, moving: pinned,
+            to: .capsule, neighbor: nil, after: false), "undo a cross-group move")
+        let source = CGPoint(x: 1048, y: -1065)
+        expect(MenuBarOrganizerLogic.uniqueDragSource(wps, at: source, items: original), "verified WPS")
+        expect(!MenuBarOrganizerLogic.uniqueDragSource(wps, at: CGPoint(x: 1077, y: -1065), items: original), "reject adjacent icon")
+        expect(!MenuBarOrganizerLogic.uniqueDragSource(wps, at: source, items: original + [icon("temp", 6, 1035, .capsule)]), "reject overlap")
+        expect(!MenuBarOrganizerLogic.uniqueDragSource(wps, at: source, items: [icon("WPS", 1, 1039, .capsule)]), "reject shifting source")
+        expect(!MenuBarOrganizerLogic.uniqueDragSource(wps, at: source, items: [icon("WPS", 1, 1036, .mainBar)]), "reject stale source group")
+        let screens = [CGRect(x: 0, y: 0, width: 1512, height: 982),
+                       CGRect(x: -220, y: -1080, width: 1920, height: 1080)]
+        for y: CGFloat in [0, -1142, -1080] {
+            let bar = MenuBarSlot(number: 13, owner: 9, frame: CGRect(x: -4044, y: y, width: 5005, height: 33))
+            let toggle = MenuBarSlot(number: 14, owner: 9, frame: CGRect(x: 961, y: y, width: 27, height: 33))
+            let slot = MenuBarSlot(number: 15, owner: 9, frame: CGRect(x: 988, y: y, width: 21, height: 33))
+            let ax = slot.frame.insetBy(dx: 1.5, dy: 4.5)
+            let all = [bar, toggle, slot]
+            expect(MenuBarSlot.match(ax, pid: 9, host: nil, in: all) == slot, "direct window owner")
+            expect(MenuBarSlot.match(ax, pid: 1, host: 9, in: all) == slot, "Control Center host")
+            expect(MenuBarSlot.match(ax, pid: 1, host: 2, in: all) == nil, "foreign window")
+            expect(MenuBarSlot.match(ax, pid: 9, host: nil, in: all + [slot]) == nil, "ambiguous window")
+            expect(MenuBarSlot.match(bar.frame, pid: 9, host: nil, in: all) == bar, "folded spacer")
+            let tuck = MenuBarTransfer(source: slot, destination: bar, after: false)
+            expect(tuck.isStable(in: all), "stable menu bar windows")
+            expect(!tuck.isStable(in: [slot, toggle]), "destination disappeared")
+            let replaced = MenuBarSlot(number: 15, owner: 10, frame: slot.frame)
+            expect(!tuck.isStable(in: [replaced, bar]), "window owner changed just before drag")
+            let sliding = MenuBarSlot(number: 13, owner: 9, frame: bar.frame.offsetBy(dx: 3, dy: 0))
+            expect(!tuck.isStable(in: [slot, sliding]), "moving divider invalidates drag")
+            let pair = tuck.events(primaryHeight: 982)
+            expect(pair?.down.type == .leftMouseDown && pair?.down.location == tuck.start, "press source")
+            expect(pair?.up.type == .leftMouseUp && pair?.up.location == CGPoint(x: -4044, y: y + 4), "offscreen drop")
+            expect(pair?.down.flags.contains(.maskCommand) == true && pair?.up.flags.contains(.maskCommand) == false, "release command")
+            expect(pair?.down.getIntegerValueField(.mouseEventWindowUnderMousePointer) == 15, "source window")
+            expect(pair?.up.getIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent) == 13, "target window")
+            expect(pair?.down.getIntegerValueField(.eventTargetUnixProcessID) == 9, "target owner")
+            let hidden = MenuBarSlot(number: 15, owner: 9, frame: slot.frame.offsetBy(dx: -5053, dy: 0))
+            let track = CGRect(x: 850, y: y, width: 600, height: 48)
+            let show = MenuBarTransfer.Purpose.showIcon(track)
+            let hide = MenuBarTransfer.Purpose.hideIcon
+            let preview = show.temporaryMove(source: hidden, spacer: bar, arrow: toggle)
+            expect(preview?.destination == toggle && preview?.after == false, "preview stays left of arrow")
+            expect(preview?.end.x == toggle.frame.minX, "only expose the requested item")
+            let exposed = MenuBarSlot(number: 15, owner: 9, frame: slot.frame.offsetBy(dx: -48, dy: 0))
+            let shiftedBar = MenuBarSlot(number: 13, owner: 9, frame: bar.frame.offsetBy(dx: -21, dy: 0))
+            let restore = hide.temporaryMove(source: exposed, spacer: shiftedBar, arrow: toggle)
+            expect(restore?.destination == shiftedBar && restore?.after == false, "restore into folded section")
+            expect(hide.temporaryMove(source: slot, spacer: shiftedBar, arrow: toggle) == nil, "respect a manual pin")
+            expect(hide.temporaryMove(source: hidden, spacer: shiftedBar, arrow: toggle) == nil, "do not drag twice")
+            expect(show.temporaryMove(source: hidden, spacer: shiftedBar, arrow: toggle) == nil, "occupied preview gap")
+            expect(show.temporaryMove(source: slot, spacer: bar, arrow: toggle) == nil, "never expose a pinned item")
+            let narrow = MenuBarTransfer.Purpose.showIcon(track.offsetBy(dx: 100, dy: 0))
+            expect(narrow.temporaryMove(source: hidden, spacer: bar, arrow: toggle) == nil, "under notch")
+            let otherTrack = MenuBarTransfer.Purpose.showIcon(track.offsetBy(dx: 0, dy: -1080))
+            expect(otherTrack.temporaryMove(source: hidden, spacer: bar, arrow: toggle) == nil, "wrong screen")
+            let pin = MenuBarTransfer(source: hidden, destination: toggle, after: true)
+            expect(pin.events(primaryHeight: 982)?.up.location == CGPoint(x: 988, y: y + 4), "pin beside divider")
+            expect(MenuBarTransfer(source: bar, destination: slot, after: true).events(primaryHeight: 982) == nil, "never move spacer")
+            expect(MenuBarTransfer(source: slot, destination: slot, after: true).events(primaryHeight: 982) == nil, "reject self")
+            let otherScreen = MenuBarSlot(number: 42, owner: 9, frame: toggle.frame.offsetBy(dx: 0, dy: -1080))
+            expect(MenuBarTransfer(source: slot, destination: otherScreen, after: true).events(primaryHeight: 982) == nil, "reject different screen")
+            expect(MenuBarTransfer.canRestore(tuck.end, end: tuck.end, screens: screens), "exact pointer")
+            expect(MenuBarTransfer.canRestore(CGPoint(x: 0, y: max(0, y + 4)), end: tuck.end, screens: screens), "clipped pointer")
+            expect(!MenuBarTransfer.canRestore(CGPoint(x: 55, y: 108), end: tuck.end, screens: screens), "user moved pointer")
+        }
     }
 
     static func testStatusMenu() {
@@ -1289,13 +1606,79 @@ struct TestRunner {
         expect(FileInspectorWindowController.computeSHA256(for: hashFile)?.count == 64, "SHA256 returns 64 hex chars")
         expect(FileInspectorWindowController.computeMD5(for: hashFile)?.count == 32, "MD5 returns 32 hex chars")
 
-        // 4. ProGate 统一门禁：6 项 PRO 功能在预览阶段全部开放并统一带 PRO 标
+        // 4. ProGate 统一门禁：6 项 PRO 功能在预览阶段全部开放并统一带 PRO 标（付费买断后自动隐藏）
         expect(ProFeature.allCases.count == 6, "ProFeature defines all 6 first-batch Pro tools")
         for feature in ProFeature.allCases {
             expect(ProGate.isAvailable(feature), "ProGate previewOpen unlocks \(feature.rawValue)")
             expect(ProGate.canUse(feature), "ProGate.canUse allows \(feature.rawValue)")
         }
-        expect(ProGate.menuTitle("菜单栏收纳").hasSuffix("PRO"), "ProGate.menuTitle appends PRO badge")
-        expect(ProGate.buttonTitle("长截图").hasSuffix("PRO"), "ProGate.buttonTitle appends PRO badge")
+        expect(ProGate.shared.showsProBadge, "previewOpen displays clear PRO badge")
+        expect(ProGate.menuTitle("菜单栏收纳").hasSuffix("PRO"), "ProGate.menuTitle appends PRO badge in preview")
+        expect(ProGate.buttonTitle("长截图").hasSuffix("PRO"), "ProGate.buttonTitle appends PRO badge in preview")
+
+        // 顶栏左侧空白菜单栏安全唤醒热区测试（避开刘海黑槽与左侧前台应用主菜单）
+        let notchHotZone = MenuBarOrganizerLogic.safeBlankHotZone(
+            toggleFrame: NSRect(x: 930, y: 950, width: 20, height: 32),
+            screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982),
+            auxiliaryTopRight: NSRect(x: 848, y: 950, width: 664, height: 32)
+        )
+        expect(notchHotZone.minX == 854 && notchHotZone.maxX == 950,
+               "MacBook notch display expands hot zone across safe blank bar up to notch edge without entering notch")
+        let ultrawideHotZone = MenuBarOrganizerLogic.safeBlankHotZone(
+            toggleFrame: NSRect(x: 1946, y: 2390, width: 20, height: 32),
+            screenFrame: NSRect(x: -910, y: 982, width: 3440, height: 1440),
+            auxiliaryTopRight: nil
+        )
+        expect(ultrawideHotZone.minX == 1816 && ultrawideHotZone.width == 150,
+               "external display expands 130pt left of toggle while staying far right of app menus")
+        let crowdedToggleZone = MenuBarOrganizerLogic.safeBlankHotZone(
+            toggleFrame: NSRect(x: 851, y: 950, width: 20, height: 32),
+            screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982),
+            auxiliaryTopRight: NSRect(x: 848, y: 950, width: 664, height: 32)
+        )
+        expect(crowdedToggleZone.minX == 851 && crowdedToggleZone.width == 20,
+               "toggle right beside notch never extends hot zone into the notch")
+
+        let pinnedLeft = MenuBarAppItem(id: "a", pid: 1, bundleID: "a", appName: "A", detailTitle: "", indexInApp: 0,
+                                        cgFrame: CGRect(x: 910, y: 4, width: 24, height: 24), section: .mainBar, hasAXPress: true)
+        let pinnedRight = MenuBarAppItem(id: "b", pid: 2, bundleID: "b", appName: "B", detailTitle: "", indexInApp: 0,
+                                         cgFrame: CGRect(x: 942, y: 4, width: 24, height: 24), section: .mainBar, hasAXPress: true)
+        let tuckedItem = MenuBarAppItem(id: "c", pid: 3, bundleID: "c", appName: "C", detailTitle: "", indexInApp: 0,
+                                        cgFrame: CGRect(x: -3900, y: 4, width: 24, height: 24), section: .capsule, hasAXPress: true)
+        expect(MenuBarOrganizerLogic.rightmostPinnedItem(in: [pinnedRight, tuckedItem, pinnedLeft])?.id == "b",
+               "rightmostPinnedItem picks physical rightmost mainBar icon")
+        expect(MenuBarOrganizerLogic.rightmostPinnedItem(in: [pinnedLeft, pinnedRight], excluding: "b")?.id == "a",
+               "rightmostPinnedItem excludes moving item")
+
+        // 5. MenuBarScanner 进程过滤：跳过无图标网页渲染/XPC辅助进程，保留常规菜单栏软件
+        expect(MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.apple.WebKit.WebContent", localizedName: "Clash Verge Web Content"), "Skip WebKit WebContent")
+        expect(MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.apple.appkit.xpc.ThemeWidgetControlViewService", localizedName: "ThemeWidget"), "Skip XPC ViewService")
+        expect(MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.electron.app.helper", localizedName: "Cursor Helper (Renderer)"), "Skip Electron Renderer Helper")
+        expect(!MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.tencent.qq", localizedName: "QQ"), "Keep QQ")
+        expect(!MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.tencent.xinWeChat", localizedName: "微信"), "Keep WeChat")
+        expect(!MenuBarScanner.shouldSkipProcessForScan(bundleID: "io.github.clash-verge-rev.clash-verge-rev", localizedName: "Clash Verge"), "Keep Clash Verge")
+        expect(!MenuBarScanner.shouldSkipProcessForScan(bundleID: "com.electron.dockerdesktop", localizedName: "Docker Desktop"), "Keep Docker Desktop")
+
+        // 6. MenuBarOrganizerLogic.appendingToEnd：移入收纳清掉旧坑位并追加末尾，不打乱原有顺序
+        let appended = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: ["clash", "qq", "docker", "openvpn"],
+            moving: "lemon",
+            stored: ["clash", "lemon", "qq", "offlineApp", "docker", "openvpn"]
+        )
+        expect(appended == ["clash", "qq", "offlineApp", "docker", "openvpn", "lemon"],
+               "appendingToEnd clears stale slot, keeps existing order and offline app, appends moving item at end")
+        let appendedFresh = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: ["a", "b"],
+            moving: "c",
+            stored: []
+        )
+        expect(appendedFresh == ["a", "b", "c"], "appendingToEnd works with empty stored order")
+        let merged = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: ["a", "b", "b", "a", "c", "new"],
+            moving: "c", stored: ["a", "offline", "b", "c", "c"])
+        expect(merged == ["a", "offline", "b", "new", "c"], "merge before and confirmed scans once, then append")
+        let again = MenuBarOrganizerLogic.appendingToEnd(
+            existingVisibleIDs: ["a", "new", "c", "b"], moving: "b", stored: merged)
+        expect(again == ["a", "offline", "new", "c", "b"], "consecutive returns keep the latest one last")
     }
 }
