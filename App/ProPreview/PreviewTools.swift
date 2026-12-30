@@ -1,11 +1,42 @@
 import Cocoa
 import SwiftUI
+import UniformTypeIdentifiers
 
 final class PreviewTools: NSObject, NSWindowDelegate {
     static let shared = PreviewTools()
     private var windows: [String: NSWindow] = [:]
 
-    func bindMenuItems(recentItem: NSMenuItem, batchItem: NSMenuItem, to menu: NSMenu, button: NSStatusBarButton?) {
+    /// 主程序注入的剪贴板联动回调（保持与独立单测零耦合）
+    var onOCRImage: ((NSImage) -> Void)?
+    var onTranslateImage: ((NSImage) -> Void)?
+    var onTranslateText: ((String) -> Void)?
+
+    func runShelfOCR(_ image: NSImage) {
+        onOCRImage?(image)
+    }
+    func runShelfTranslateImage(_ image: NSImage) {
+        onTranslateImage?(image)
+    }
+    func runShelfTranslateText(_ text: String) {
+        onTranslateText?(text)
+    }
+    func saveShelfPNG(_ data: Data) {
+        quick.suppressAutoHide = true
+        defer { quick.suppressAutoHide = false }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "SparkDot-\(ScreenshotManager.makeTimestampedFileName()).png"
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try data.write(to: url, options: .atomic)
+                ToastHUD.shared.show(message: L("已保存图片", "Image Saved"), subtitle: url.lastPathComponent, symbol: "checkmark.circle.fill", tint: .systemGreen)
+            } catch {
+                ToastHUD.shared.show(message: L("保存失败", "Save Failed"), subtitle: error.localizedDescription, symbol: "exclamationmark.triangle.fill", tint: .systemOrange)
+            }
+        }
+    }
+
+    func bindMenuItems(recentItem: NSMenuItem, batchItem: NSMenuItem, button: NSStatusBarButton?) {
         _ = ProShelf.shared
         trigger = button
         button?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
@@ -13,12 +44,10 @@ final class PreviewTools: NSObject, NSWindowDelegate {
         recentItem.target = self
         recentItem.action = #selector(openRecent)
         recentItem.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
-        menu.addItem(recentItem)
 
         batchItem.target = self
         batchItem.action = #selector(openBatch)
         batchItem.image = NSImage(systemSymbolName: "photo.stack", accessibilityDescription: nil)
-        menu.addItem(batchItem)
     }
     private weak var trigger: NSStatusBarButton?
     private let quick = QuickPanel()
@@ -67,11 +96,11 @@ final class PreviewTools: NSObject, NSWindowDelegate {
         guard ProGate.canUse(.batchImage) else { return }
         showBatch([])
     }
-    func showShelf() {
+    func showShelf(persistent requestedTab: Bool? = nil) {
         if quick.isVisible {
             let toggle = shelfOpen
             quick.hide()
-            if toggle { return }
+            if toggle && requestedTab == nil { return }
         }
         let shelf = ProShelf.shared
         shelf.poll()
@@ -79,8 +108,10 @@ final class PreviewTools: NSObject, NSWindowDelegate {
         temporary.poll()
         shelfOpen = true
         quick.onHide = { [weak self] in self?.shelfOpen = false }
-        let usePersistent = ProGate.isAvailable(.superClipboard) && (shelf.enabled || !temporary.enabled)
-        quick.show(ShelfView(shelf: shelf, temporary: temporary, panel: quick, destination: PasteDestination.current(),
+        let usePersistent = ProGate.isAvailable(.superClipboard) && (requestedTab ?? (shelf.enabled || !temporary.enabled))
+        // 从设置里查看记录时只复制，不向其他窗口发送粘贴。
+        let target = requestedTab == nil ? PasteDestination.current() : nil
+        quick.show(ShelfView(shelf: shelf, temporary: temporary, recording: shelf.recording, panel: quick, destination: target,
             persistent: usePersistent))
     }
     func showBatch(_ urls: [URL]) {

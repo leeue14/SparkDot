@@ -942,6 +942,10 @@ struct UserPreferences: Codable, Equatable {
         if let binding = customHotkeys?[action.rawValue] { return binding.combo }
         // 只有主动指定后才占用剪贴板快捷键。
         if action == .clipboard { return nil }
+        // 菜单栏收纳开启时默认启用 ⌃⌘B 一键呼出，未开启收纳时不额外占用全局热键
+        if action == .menuBar {
+            return effectiveMenuBarOrganizer.enabled ? action.defaultCombo : nil
+        }
         // 老用户在旧版下拉框里选过的截图快捷键继续有效
         if action == .capture { return effectiveCaptureShortcut.combo }
         // 旧版选“关闭”会把提字、翻译一起关掉，升级后不能偷偷重新占用 ⌃⌘S / ⌃⌥T

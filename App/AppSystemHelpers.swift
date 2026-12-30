@@ -408,7 +408,6 @@ extension AppDelegate {
         updateToolMenuSummary(tools, syncPreferences: false)
         refreshCaptureTitles()
         setupWindowSubmenu()
-        refreshAIEngineMenuTitle()
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
         windowHotkeysToggleItem.state = WindowManager.shared.hotkeysEnabled ? .on : .off
     }

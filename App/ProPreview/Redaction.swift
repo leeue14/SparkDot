@@ -87,6 +87,7 @@ struct ImageReview: View {
     @State private var undoStack: [[CGRect]] = []
     @State private var draft: CGRect?
     @State private var crop: CGRect?
+    @State private var cropMode = false
     @State private var fit = false
     @State private var note = ""
     @State private var scanning = false
@@ -137,8 +138,15 @@ struct ImageReview: View {
                     exporting = false
                     if copy {
                         NSPasteboard.general.clearContents()
-                        note = NSPasteboard.general.setData(png, forType: .png) ? L("已复制图片", "Copied") : L("复制失败", "Copy failed")
-                    } else { note = L("已保存", "Saved") }
+                        let ok = NSPasteboard.general.setData(png, forType: .png)
+                        note = ok ? L("已复制图片", "Copied") : L("复制失败", "Copy failed")
+                        if ok {
+                            ToastHUD.shared.show(message: L("已复制图片", "Copied"), symbol: "checkmark.circle.fill", tint: .systemGreen)
+                        }
+                    } else {
+                        note = L("已保存", "Saved")
+                        ToastHUD.shared.show(message: L("已保存图片", "Saved"), symbol: "checkmark.circle.fill", tint: .systemGreen)
+                    }
                 }
             } catch {
                 DispatchQueue.main.async { exporting = false; note = error.localizedDescription }
@@ -184,13 +192,15 @@ struct ImageReview: View {
                     .offset(x: size.width * region.minX, y: size.height * region.minY)
             }
         }.frame(width: size.width, height: size.height).contentShape(Rectangle())
-        .gesture(gesture(size)).allowsHitTesting(!scanning && !exporting)
+        .gesture(gesture(size), including: (redact || cropMode) ? .all : .none)
+        .allowsHitTesting(!scanning && !exporting)
     }
     var body: some View {
         VStack(spacing: 12) {
             HStack {
                 Text(redact ? L("拖动补遮 · 点黑块取消", "Drag to cover · Click a block to remove")
-                            : L("拖动框选要保留的部分","Drag to select the area to keep"))
+                            : (cropMode ? L("拖动框选要保留的区域（关闭裁剪即可自由滚动）", "Drag to crop (toggle off to scroll)")
+                                        : L("滚轮浏览整张长图 · 点击「框选裁剪」再裁切", "Scroll to inspect · Turn on Crop to trim")))
                 Spacer()
                 Text("\(original.width) × \(original.height)").font(.caption).foregroundStyle(.secondary)
                 if redact {
@@ -204,9 +214,15 @@ struct ImageReview: View {
                     checked = false
                 }.disabled(boxes.isEmpty || exporting)
                 } else {
+                    Toggle(L("框选裁剪", "Crop"), isOn: $cropMode).toggleStyle(.button)
                     Toggle(L("查看全图","Fit image"),isOn:$fit).toggleStyle(.button)
                     Button(L("清除裁剪","Reset crop")) { crop = nil; note = "" }
                         .disabled(crop == nil || exporting)
+                    Button(ProGate.buttonTitle(L("自动打码", "Redact"))) {
+                        let source = ScrollCrop.apply(crop, to: original) ?? original
+                        let nsImg = NSImage(cgImage: source, size: NSSize(width: source.width, height: source.height))
+                        PreviewTools.shared.review(nsImg, redact: true)
+                    }.disabled(exporting)
                 }
             }
             GeometryReader { geo in
@@ -224,7 +240,10 @@ struct ImageReview: View {
                 if redact { Toggle(L("已核对", "Reviewed"), isOn: $checked).disabled(scanning) }
                 Group {
                     Button(L("保存…", "Save…")) { export(false) }
-                    Button(L("复制图片", "Copy image")) { export(true) }.buttonStyle(.borderedProminent)
+                        .keyboardShortcut("s", modifiers: .command)
+                    Button(L("复制图片", "Copy image")) { export(true) }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut("c", modifiers: .command)
                 }.disabled(scanning || exporting || (redact && !checked))
             }
         }.padding(16).onAppear(perform: scan)

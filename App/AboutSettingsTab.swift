@@ -56,8 +56,17 @@ struct AboutSettingsTab: View {
                         Image(nsImage: NSApp.applicationIconImage)
                             .resizable().interpolation(.high).frame(width: 86, height: 86)
                             .accessibilityHidden(true)
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .center, spacing: 8) {
                             Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
+                            if ProGate.shared.isPaid {
+                                Text("PRO")
+                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                    .tracking(0.6)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.8))
+                            }
                             Text("v\(UpdateChecker.currentVersion)").font(.body.monospacedDigit())
                                 .foregroundStyle(.secondary).textSelection(.enabled)
                         }

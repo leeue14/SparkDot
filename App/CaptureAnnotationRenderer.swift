@@ -95,50 +95,51 @@ extension CaptureFreezeCanvasView {
     func drawInitialHint() {
         let hint: String
         switch startMode {
+        case .standard:
+            // 日常高频普通截图保持画面纯粹零横幅干扰（对齐微信截图与 CleanShot X，避免顶部提示条像被截进画面）
+            return
         case .scrolling:
             hint = L("框选后上下滚动 · 回车复制 · Esc 取消", "Select an area and scroll up or down · Return to copy · Esc to cancel")
         case .instantTranslate:
             hint = L(
-                "✦ 拖选需要翻译的区域 · 松手即原位覆译 · Esc 或右键取消",
-                "✦ Drag to select text area · Release for instant in-place translation · Esc to cancel"
+                "拖选需要翻译的区域 · 松手即原位覆译 · Esc 取消",
+                "Drag to select text area · Release for instant translation · Esc to cancel"
             )
         case .instantOCR where WeChatStyleCaptureController.shared.instantOCRCopyOnly:
             hint = L(
-                "✦ 拖选需要提字的区域 · 松手即识别并复制 · Esc 或右键取消",
-                "✦ Drag to select text area · Release to extract & copy · Esc to cancel"
+                "拖选需要提字的区域 · 松手即识别并复制 · Esc 取消",
+                "Drag to select text area · Release to extract & copy · Esc to cancel"
             )
         case .instantOCR:
             hint = L(
-                "✦ 拖选需要提字的区域 · 松手即离线识别 · Esc 或右键取消",
-                "✦ Drag to select text area · Release for instant offline OCR · Esc to cancel"
-            )
-        case .standard:
-            hint = L(
-                "拖动框选区域 · 单击选中当前窗口 · 框选后按 T 原位覆译 · Esc 取消",
-                "Drag to select · Click window · Press T to translate in-place · Esc to cancel"
+                "拖选需要提字的区域 · 松手即离线识别 · Esc 取消",
+                "Drag to select text area · Release for offline OCR · Esc to cancel"
             )
         }
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+            .font: NSFont.systemFont(ofSize: 12.5, weight: .medium),
             .foregroundColor: NSColor.white
         ]
         let str = NSAttributedString(string: hint, attributes: attrs)
         let sz = str.size()
-        let pillW = sz.width + 28
-        let pillH = sz.height + 14
+        let pillW = sz.width + 24
+        let pillH = sz.height + 12
+        // 鼠标靠近屏幕顶部时自动避让到屏幕偏下位置，绝不挡顶部菜单栏区域
+        let mouseNearTop = (magnifierPoint?.y ?? 0) > bounds.height - 150
+        let posY = mouseNearTop ? round(bounds.minY + 64) : round(bounds.maxY - pillH - 42)
         let rect = NSRect(
             x: round(bounds.midX - pillW / 2),
-            y: round(bounds.maxY - pillH - 42),
+            y: posY,
             width: pillW,
             height: pillH
         )
-        NSColor(calibratedWhite: 0.08, alpha: 0.78).setFill()
+        NSColor(calibratedWhite: 0.08, alpha: 0.76).setFill()
         NSBezierPath(roundedRect: rect, xRadius: pillH / 2, yRadius: pillH / 2).fill()
-        NSColor.white.withAlphaComponent(0.22).setStroke()
+        NSColor.white.withAlphaComponent(0.18).setStroke()
         let stroke = NSBezierPath(roundedRect: rect, xRadius: pillH / 2, yRadius: pillH / 2)
-        stroke.lineWidth = 0.8
+        stroke.lineWidth = 0.7
         stroke.stroke()
-        str.draw(at: NSPoint(x: rect.minX + 14, y: rect.minY + 7))
+        str.draw(at: NSPoint(x: rect.minX + 12, y: rect.minY + 6))
     }
 
     func drawSizePill() {

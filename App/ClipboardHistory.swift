@@ -1,9 +1,31 @@
 import Cocoa
 import SwiftUI
+import Combine
+
+/// 两份历史共用暂停状态，保留各自的开关。重新打开闪点也不自动恢复记录。
+final class ClipboardRecording: ObservableObject {
+    static let shared = ClipboardRecording(defaults: .standard)
+    private let defaults: UserDefaults
+    private static let key = "sparkdot.clipboardPaused"
+    @Published private(set) var paused: Bool
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        paused = defaults.bool(forKey: Self.key)
+    }
+
+    func setPaused(_ value: Bool) {
+        guard value != paused else { return }
+        defaults.set(value, forKey: Self.key)
+        paused = value
+    }
+}
 
 /// 不持久化文本。不开历史也不摘录时，没有定时器，不读取剪贴板。
 final class ClipboardHistory: ObservableObject {
-    static let shared = ClipboardHistory()
+    static let shared = ClipboardHistory(recording: .shared)
+    let recording: ClipboardRecording
+    private var pauseObserver: AnyCancellable?
     private let board: NSPasteboard
     private let defaults: UserDefaults
     private var timer: Timer?
@@ -12,12 +34,15 @@ final class ClipboardHistory: ObservableObject {
     @Published private(set) var items: [String] = []
     @Published private(set) var enabled: Bool
 
-    init(board: NSPasteboard = .general, defaults: UserDefaults = .standard) {
+    init(board: NSPasteboard = .general, defaults: UserDefaults = .standard,
+         recording: ClipboardRecording? = nil) {
+        self.recording = recording ?? ClipboardRecording(defaults: defaults)
         self.board = board
         self.defaults = defaults
         enabled = defaults.bool(forKey: "sparkdot.textHistory")
-        lastChange = enabled ? board.changeCount : 0
-        updateTimer()
+        pauseObserver = self.recording.$paused.sink { [weak self] paused in
+            self?.updateTimer(paused: paused)
+        }
     }
 
     deinit { timer?.invalidate() }
@@ -29,7 +54,7 @@ final class ClipboardHistory: ObservableObject {
         enabled = value
         defaults.set(value, forKey: "sparkdot.textHistory")
         if !value { clear() }
-        updateTimer()
+        updateTimer(paused: recording.paused)
     }
 
     func matches(_ query: String) -> [String] {
@@ -49,13 +74,15 @@ final class ClipboardHistory: ObservableObject {
         if enabled { poll() }
         sink = callback
         lastChange = board.changeCount
-        updateTimer()
+        updateTimer(paused: recording.paused)
     }
 
-    private func updateTimer() {
+    private func updateTimer(paused: Bool) {
         timer?.invalidate()
         timer = nil
-        guard enabled || sink != nil else { return }
+        guard !paused, enabled || sink != nil else { return }
+        // 从这次变更之后开始记录，不补记暂停期间的内容。
+        lastChange = board.changeCount
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.poll() }
         timer.tolerance = 0.04
         RunLoop.main.add(timer, forMode: .common)
@@ -69,7 +96,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     func poll() {
-        guard enabled || sink != nil else { return }
+        guard !recording.paused, enabled || sink != nil else { return }
         let change = board.changeCount
         guard lastChange != change else { return }
         lastChange = change
@@ -93,7 +120,7 @@ final class ClipboardHistory: ObservableObject {
     }
 
     private func record(_ text: String) {
-        guard enabled, Self.eligible(text) else { return }
+        guard !recording.paused, enabled, Self.eligible(text) else { return }
         items = [text] + items.filter { $0 != text }.prefix(19)
     }
 
@@ -116,134 +143,169 @@ final class ClipboardHistory: ObservableObject {
     }
 }
 
-struct ClipboardHistorySwitch: View {
-    @ObservedObject private var history = ClipboardHistory.shared
+struct ClipboardPauseButton: View {
+    @ObservedObject var recording: ClipboardRecording
+    @ObservedObject var history: ClipboardHistory
+    @ObservedObject var shelf: ProShelf
 
     var body: some View {
-        Toggle(L("文字历史", "Text history"),
-               isOn: Binding(get: { history.enabled }, set: { history.enable($0) }))
-            .toggleStyle(.switch)
+        HStack(spacing: 10) {
+            if recording.paused {
+                Text(L("记录已暂停", "Paused")).foregroundStyle(.secondary)
+            }
+            Button {
+                recording.setPaused(!recording.paused)
+            } label: {
+                Label(recording.paused ? L("继续记录", "Resume") : L("暂停全部记录", "Pause All Recording"),
+                      systemImage: recording.paused ? "play.fill" : "pause.fill")
+            }
+            .disabled(!recording.paused && !history.enabled && !shelf.enabled)
+            .help(recording.paused
+                  ? L("只恢复原先开启的记录，跳过暂停期间复制的内容", "Resume previously enabled histories without importing paused copies")
+                  : L("保留已有记录，直到你点继续才会记录新内容", "Keep your history and stop recording until you resume"))
+        }
+    }
+}
+
+/// 设置页和浮窗共用同一套开关、清空范围和确认提示。
+struct ClipboardSourceSwitch: View {
+    let persistent: Bool
+    @ObservedObject var history: ClipboardHistory
+    @ObservedObject var shelf: ProShelf
+    @ObservedObject var recording: ClipboardRecording
+    var compact = false
+    @State private var consent = false
+    @State private var confirmOff = false
+
+    private var enabled: Binding<Bool> {
+        Binding(get: { persistent ? shelf.enabled : history.enabled }, set: { value in
+            guard !recording.paused else { return }
+            if persistent {
+                if value { consent = true } else { shelf.enable(false) }
+            } else if !value && !history.items.isEmpty {
+                confirmOff = true
+            } else {
+                history.enable(value)
+            }
+        })
+    }
+
+    var body: some View {
+        Toggle(isOn: enabled) {
+            if compact { Text(L("记录本栏", "Record tab")) }
+        }
+        .toggleStyle(.switch)
+        .disabled(recording.paused)
+        .accessibilityLabel(persistent ? L("记录到超级剪贴板", "Record to Clipboard Plus") : L("记录临时文字", "Record temporary text"))
+        .help(persistent ? L("关闭后保留已有记录和收藏", "Turning off keeps history and favorites") :
+                L("关闭后清空临时文字", "Turning off clears temporary text"))
+        .alert(L("开启超级剪贴板？", "Enable Clipboard Plus?"), isPresented: $consent) {
+            Button(L("取消", "Cancel"), role: .cancel) {}
+            Button(L("开启", "Enable")) { shelf.enable(true) }
+        } message: {
+            Text(L("文字、图片和文件路径会保存在本机，最多 300 条，不加密。普通文本中的密码也可能被记录。关闭后保留历史和收藏。",
+                   "Store up to 300 text items, images and file paths on this Mac without encryption. Plain-text passwords may be recorded. Turning off keeps history and favorites."))
+        }
+        .alert(L("关闭并清空临时文字？", "Turn off and clear temporary text?"), isPresented: $confirmOff) {
+            Button(L("取消", "Cancel"), role: .cancel) {}
+            Button(L("关闭并清空", "Turn Off and Clear"), role: .destructive) { history.enable(false) }
+        } message: {
+            Text(shelf.enabled
+                 ? L("超级剪贴板仍会记录。要保留历史并停止两边的记录，请在设置里点「暂停全部记录」。",
+                     "Clipboard Plus will keep recording. To keep your history and pause both, choose Pause All Recording in Settings.")
+                 : L("临时文字会被删除，系统剪贴板保持不变。", "This deletes temporary history and leaves the system clipboard unchanged."))
+        }
+    }
+}
+
+struct ClipboardClearButton: View {
+    let persistent: Bool
+    @ObservedObject var history: ClipboardHistory
+    @ObservedObject var shelf: ProShelf
+    @State private var confirm = false
+
+    var body: some View {
+        Button(persistent ? L("清空记录和收藏…", "Clear History and Favorites…") : L("清空临时文字…", "Clear Temporary Text…")) {
+            confirm = true
+        }
+        .disabled(persistent ? shelf.entries.isEmpty : history.items.isEmpty)
+        .alert(persistent ? L("清空超级剪贴板的全部记录和收藏？", "Clear all Clipboard Plus history and favorites?") :
+               L("清空全部临时文字？", "Clear all temporary text?"), isPresented: $confirm) {
+            Button(L("取消", "Cancel"), role: .cancel) {}
+            Button(L("清空", "Clear"), role: .destructive) {
+                if persistent { shelf.clear() } else { history.clear() }
+            }
+        } message: {
+            Text(persistent
+                 ? L("临时文字和原文件会保留。清空后无法恢复。", "Temporary text and original files stay intact. This cannot be undone.")
+                 : L("超级剪贴板的记录和收藏会保留。清空后无法恢复。", "Clipboard Plus history and favorites stay intact. This cannot be undone."))
+        }
     }
 }
 
 struct ClipboardSettingsTab<Shortcut: View>: View {
     @ViewBuilder var shortcut: () -> Shortcut
-    @State private var confirmClear = false
-    @State private var confirmClearShelf = false
-    @State private var confirmEnableShelf = false
     @ObservedObject var history = ClipboardHistory.shared
     @ObservedObject var shelf = ProShelf.shared
-    @State private var search = ""
+    @ObservedObject var recording = ClipboardRecording.shared
 
     var body: some View {
-        VStack(spacing: 12) {
-            proShelfCard
-            historyView
-        }.padding(.horizontal, 28).padding(.bottom, 20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var proShelfCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label(ProGate.menuTitle(L("超级剪贴板", "Super Clipboard")), systemImage: "tray.full")
-                    .fontWeight(.semibold)
-                Spacer()
-                Button(L("打开浮窗", "Open Panel")) { PreviewTools.shared.showShelf() }
-                if !shelf.entries.isEmpty {
-                    Button(L("清空", "Clear")) { confirmClearShelf = true }
-                        .alert(L("清空全部超级剪贴板记录和收藏？", "Clear all Super Clipboard history and favorites?"),
-                               isPresented: $confirmClearShelf) {
-                            Button(L("取消", "Cancel"), role: .cancel) {}
-                            Button(L("清空", "Clear"), role: .destructive) { shelf.clear() }
-                        }
-                }
-                Toggle("", isOn: Binding(get: { shelf.enabled }, set: { value in
-                    if value { confirmEnableShelf = true } else { shelf.enable(false) }
-                }))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .alert(L("开启超级剪贴板？", "Enable Super Clipboard?"), isPresented: $confirmEnableShelf) {
-                    Button(L("取消", "Cancel"), role: .cancel) {}
-                    Button(L("开启", "Enable")) {
-                        if ProGate.canUse(.superClipboard) { shelf.enable(true) }
-                    }
-                } message: {
-                    Text(L("开启后会在本机保存最近 300 条文字、图片和文件路径（不加密，跳过密码管理器），关闭后原有记录仍保留，点清空才会删除。",
-                           "Stores up to 300 text, image, and file items locally (unencrypted, skipping password managers). Existing entries remain when paused until cleared."))
-                }
-            }
-            Text(L("支持文字、图片、文件搜索与收藏（当前 \(shelf.entries.count) 条）。与下方仅存内存的免费文字历史独立开关。",
-                   "Search and favorite text, images, and files (\(shelf.entries.count) saved). Independent from the free in-memory text history below."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if !shelf.notice.isEmpty {
-                Text(shelf.notice).font(.caption).foregroundStyle(.orange)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .settingsCard()
-    }
-
-    private var historyView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(L("保留最近 20 条文字", "Keep the last 20 entries"), systemImage: "clock.arrow.circlepath")
-                    .fontWeight(.medium)
-                Text(L("历史只存在内存里，关闭功能或退出闪点就会清空。标为保密的内容会跳过，普通文本里的密码仍可能被记录。",
-                   "Cleared when disabled or when you quit. Items marked confidential are skipped, but passwords copied as plain text may be recorded."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(17).settingsCard()
-            VStack(alignment: .leading, spacing: 7) {
-                shortcut()
-                Text(L("点按键框自定义，按删除键停用。开启历史后可用 ↑ ↓ 选择，回车复制。",
-                           "Record a shortcut or press Delete to disable it. Use ↑ ↓ and Return to copy."))
-                        .font(.caption).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(15).settingsCard()
-            if history.enabled {
-                HStack {
-                    TextField(L("搜索文字", "Search text"), text: $search)
-                        .textFieldStyle(.roundedBorder)
-                    Button(L("清空", "Clear")) { confirmClear = true }.disabled(history.items.isEmpty)
-                        .alert(L("清空全部文字历史？", "Clear all text history?"), isPresented: $confirmClear) {
-                            Button(L("取消", "Cancel"), role: .cancel) {}
-                            Button(L("清空", "Clear"), role: .destructive) { history.clear(); search = "" }
-                        }
-                }
-                let matches = history.matches(search)
-                if matches.isEmpty {
-                    ClipboardHint(icon: "doc.on.clipboard", text: search.isEmpty
-                        ? L("新复制的文字会出现在这里", "New copies will appear here")
-                        : L("没有匹配的文字", "No matches"))
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 6) {
-                            ForEach(matches, id: \.self) { text in
-                                HStack {
-                                    Button {
-                                        if history.copy(text) {
-                                            ToastHUD.shared.show(message: L("已复制", "Copied"), symbol: "checkmark.circle", tint: .systemGreen)
-                                        }
-                                    } label: {
-                                        Text(verbatim: String(text.prefix(200))).lineLimit(2)
-                                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                                    }.buttonStyle(.plain).help(L("点按复制", "Click to copy"))
-                                    Button { history.remove(text) } label: { Image(systemName: "xmark.circle") }
-                                        .buttonStyle(.borderless).help(L("移除", "Remove"))
-                                }.padding(14).settingsCard()
-                            }
-                        }
-                    }
-                }
-            } else {
-                VStack(spacing: 10) {
-                    Image(systemName: "doc.on.clipboard").font(.system(size: 29)).foregroundStyle(.secondary)
-                    Text(L("文字历史已关闭", "History is off")).font(.headline)
-                    Text(L("开启后，只记录接下来复制的文字。", "Only text copied after you turn it on is recorded."))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if recording.paused {
+                    Label(L("已暂停两栏记录。恢复时会跳过这段时间复制的内容。", "Both histories are paused. Copies made now won’t be added later."),
+                          systemImage: "pause.circle")
                         .foregroundStyle(.secondary)
-                    Button(L("开启文字历史", "Enable text history")) { history.enable(true) }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                sourceCard(persistent: true)
+                sourceCard(persistent: false)
+                Label(L("两栏分别记录。以纯文本复制的密码也可能被记下。", "Both histories work independently. Passwords copied as plain text may be recorded."),
+                      systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 9) {
+                    shortcut()
+                    Text(L("点按键框可录制快捷键，按删除键停用。打开浮窗后，用方向键选择，空格预览，回车粘贴或复制。",
+                           "Both tabs share this shortcut. Click to record or press Delete to disable. Use arrows to select, Space to preview and Return to paste or copy."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(16).settingsCard()
             }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 28).padding(.top, 2).padding(.bottom, 18)
+        }
+    }
+
+    private func sourceCard(persistent: Bool) -> some View {
+        let count = persistent ? shelf.entries.count : history.items.count
+        let title = persistent ? ProGate.menuTitle(L("超级剪贴板", "Clipboard Plus")) : L("临时文字 · 免费", "Temporary Text · Free")
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(title, systemImage: persistent ? "tray.full" : "clock.arrow.circlepath")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                ClipboardSourceSwitch(persistent: persistent, history: history, shelf: shelf, recording: recording)
+            }
+            Text(persistent
+                 ? L("在本机保存文字、图片和文件路径，最多 300 条，不加密。关闭后保留记录和收藏。",
+                     "Save up to 300 text items, images and file paths locally without encryption. Turning off keeps history and favorites.")
+                 : L("只在内存里保留最近 20 条文字。关闭此项或退出闪点就会清空。",
+                     "Keep the last 20 text items in memory. Turning this off or quitting SparkDot clears them."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if persistent && !shelf.notice.isEmpty {
+                Text(shelf.notice).font(.callout).foregroundStyle(.orange)
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Text(L("已有 \(count) 条", "\(count) items")).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                ClipboardClearButton(persistent: persistent, history: history, shelf: shelf)
+                Button(L("查看记录", "View History")) {
+                    PreviewTools.shared.showShelf(persistent: persistent)
+                }
+                .accessibilityLabel(persistent ? L("查看超级剪贴板记录", "View Clipboard Plus history") : L("查看临时文字", "View temporary text"))
+            }
+            .controlSize(.small)
+        }
+        .padding(16).settingsCard()
     }
 }
 

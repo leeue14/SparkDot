@@ -82,6 +82,7 @@ APP_SOURCES=(
     "$ROOT_DIR/App/NewFileWindowController.swift"
     "$ROOT_DIR/App/AppURLRouter.swift"
     "$ROOT_DIR/App/MenuBarScanner.swift"
+    "$ROOT_DIR/App/MenuBarMove.swift"
     "$ROOT_DIR/App/MenuBarSettingsTab.swift"
     "$ROOT_DIR/App/MenuBarCapsulePanel.swift"
     "$ROOT_DIR/App/MenuBarOrganizerController.swift"

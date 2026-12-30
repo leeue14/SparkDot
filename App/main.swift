@@ -25,14 +25,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let undoLastRenameMenuItem = NSMenuItem(title: "", action: #selector(undoLastAIRenameAction), keyEquivalent: "")
     let organizerMenuItem = NSMenuItem(title: "", action: #selector(openOrganizerPreferences), keyEquivalent: "")
     let prefsMenuItem = NSMenuItem(title: "", action: #selector(openPreferencesWindow), keyEquivalent: ",")
-    let aiEngineMenuItem = NSMenuItem(title: "", action: #selector(openAIEnginePreferences), keyEquivalent: "")
+    let captureRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    let toolsRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let windowMenu = NSMenu(title: "")
     let windowRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let favoritesMenu = NSMenu(title: "")
     let favoritesRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toggleHiddenFilesMenuItem = NSMenuItem(title: "", action: #selector(toggleHiddenFilesAction), keyEquivalent: "")
     let windowHotkeysToggleItem = NSMenuItem(title: "", action: #selector(toggleWindowHotkeysAction), keyEquivalent: "")
-    let helpMenuItem = NSMenuItem(title: "", action: #selector(openAboutPreferences), keyEquivalent: "")
     let quitMenuItem = NSMenuItem(title: "", action: #selector(quitAppAction), keyEquivalent: "q")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -85,6 +85,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         // 快捷键显示按当前键盘布局翻译键名
         KeyboardLayoutKeyNames.install()
 
+        // 注入超级剪贴板的图片提字 / 原位翻译 / 文字翻译联动
+        let desktopDir = AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
+        PreviewTools.shared.onOCRImage = { [weak self] img in
+            WeChatStyleCaptureController.shared.runDetailedOCROnImage(img) { result in
+                switch result {
+                case .success(let detail):
+                    let placeholder = desktopDir.appendingPathComponent("\(ScreenshotManager.makeTimestampedFileName()).png")
+                    self?.presentOCRResultDialog(
+                        text: detail.primaryText,
+                        sourceURLs: [placeholder],
+                        detectedBarcodes: detail.barcodePayloads,
+                        didAutoCopy: false
+                    )
+                case .failure(let err):
+                    ToastHUD.shared.show(
+                        message: L("未识别到文字", "No Text Found"),
+                        subtitle: err.localizedDescription,
+                        symbol: "exclamationmark.triangle.fill",
+                        tint: .systemOrange
+                    )
+                }
+            }
+        }
+        PreviewTools.shared.onTranslateImage = { [weak self] img in
+            WeChatStyleCaptureController.shared.runOCROnImage(img, includeBarcodes: false) { result in
+                switch result {
+                case .success(let blocks):
+                    let text = blocks.map(\.text).joined(separator: "\n")
+                    self?.presentFastTranslateDialog(
+                        sourceLabel: L("剪贴板图片", "Clipboard Image"),
+                        image: img,
+                        blocks: blocks,
+                        fallbackText: text,
+                        saveDirectory: desktopDir
+                    )
+                case .failure(let err):
+                    ToastHUD.shared.show(
+                        message: L("未识别到可翻译文字", "No Translatable Text Found"),
+                        subtitle: err.localizedDescription,
+                        symbol: "exclamationmark.triangle.fill",
+                        tint: .systemOrange
+                    )
+                }
+            }
+        }
+        PreviewTools.shared.onTranslateText = { [weak self] text in
+            self?.presentFastTranslateDialog(
+                sourceLabel: L("剪贴板文字", "Clipboard Text"),
+                image: nil,
+                blocks: [],
+                fallbackText: text,
+                saveDirectory: desktopDir
+            )
+        }
+
         // 绑定全局截图与设置热键回调（不依赖辅助功能权限）
         WindowManager.shared.onHistoryShortcut = { [weak self] in
             guard self != nil, NSApp.modalWindow == nil,
@@ -100,6 +155,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         }
         WindowManager.shared.onCaptureTranslateShortcut = { [weak self] in
             self?.captureAndTranslateAction()
+        }
+        WindowManager.shared.onMenuBarShortcut = {
+            guard NSApp.modalWindow == nil,
+                  !WeChatStyleCaptureController.shared.isActive,
+                  !ScrollSession.shared.running else { return }
+            MenuBarOrganizerController.shared.toggleCapsuleFromShortcut()
         }
         WindowManager.shared.onOpenPreferencesShortcut = { [weak self] in
             self?.openPreferencesWindow()

@@ -47,6 +47,7 @@ final class WindowManager {
     var onCaptureShortcut: (() -> Void)?
     var onCaptureOCRShortcut: (() -> Void)?
     var onCaptureTranslateShortcut: (() -> Void)?
+    var onMenuBarShortcut: (() -> Void)?
     var onOpenPreferencesShortcut: (() -> Void)?
 
     private init() {}
@@ -212,6 +213,7 @@ final class WindowManager {
         case .capture:   onCaptureShortcut?()
         case .ocr:       onCaptureOCRShortcut?()
         case .translate: onCaptureTranslateShortcut?()
+        case .menuBar:   onMenuBarShortcut?()
         }
     }
 

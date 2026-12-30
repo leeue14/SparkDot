@@ -13,10 +13,19 @@ private final class FastScreenGrabber {
     private var cachedDisplays: [CGDirectDisplayID: SCDisplay] = [:]
     private var isWarming = false
     private var screenObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
 
     init() {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.invalidateCache()
+            self?.prewarmIfAuthorized()
+        }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: nil
         ) { [weak self] _ in
@@ -28,6 +37,9 @@ private final class FastScreenGrabber {
     deinit {
         if let observer = screenObserver {
             NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
     }
 
@@ -114,28 +126,40 @@ private final class FastScreenGrabber {
         targets: [(screen: NSScreen, displayID: CGDirectDisplayID, widthPx: Int, heightPx: Int)],
         displays: [CGDirectDisplayID: SCDisplay]
     ) async -> [CGDirectDisplayID: CGImage] {
-        await withTaskGroup(of: (CGDirectDisplayID, CGImage?).self) { group in
-            for target in targets {
-                guard let display = displays[target.displayID] else { continue }
-                group.addTask {
-                    let filter = SCContentFilter(display: display, excludingWindows: [])
-                    let cfg = SCStreamConfiguration()
-                    cfg.width = max(1, target.widthPx)
-                    cfg.height = max(1, target.heightPx)
-                    cfg.showsCursor = false
-                    cfg.capturesAudio = false
-                    cfg.scalesToFit = true
-                    let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
-                    return (target.displayID, cg)
+        // 1.2 秒硬超时兜底：防止极少数系统睡眠唤醒或驱动卡顿时 ScreenCaptureKit 挂起导致截图永久锁死
+        await withTaskGroup(of: [CGDirectDisplayID: CGImage]?.self) { outer in
+            outer.addTask {
+                await withTaskGroup(of: (CGDirectDisplayID, CGImage?).self) { group in
+                    for target in targets {
+                        guard let display = displays[target.displayID] else { continue }
+                        group.addTask {
+                            let filter = SCContentFilter(display: display, excludingWindows: [])
+                            let cfg = SCStreamConfiguration()
+                            cfg.width = max(1, target.widthPx)
+                            cfg.height = max(1, target.heightPx)
+                            cfg.showsCursor = false
+                            cfg.capturesAudio = false
+                            cfg.scalesToFit = true
+                            let cg = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+                            return (target.displayID, cg)
+                        }
+                    }
+                    var result: [CGDirectDisplayID: CGImage] = [:]
+                    for await (id, cg) in group {
+                        if let cg = cg {
+                            result[id] = cg
+                        }
+                    }
+                    return result
                 }
             }
-            var result: [CGDirectDisplayID: CGImage] = [:]
-            for await (id, cg) in group {
-                if let cg = cg {
-                    result[id] = cg
-                }
+            outer.addTask {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                return nil
             }
-            return result
+            let first = await outer.next() ?? nil
+            outer.cancelAll()
+            return first ?? [:]
         }
     }
 }
@@ -180,6 +204,16 @@ final class WeChatStyleCaptureController: NSObject {
     private var escapeMonitor: Any?
     private var captureID = UUID()
     private var globalMouseMonitor: Any?
+    /// 抓屏异步耗时期间（第 0ms 到窗口弹出之间）捕获提前按下/快速滑动手势，彻底消除“滑得快没出现”
+    private var prePresentGlobalMonitor: Any?
+    private var prePresentLocalMonitor: Any?
+    private var earlyDragStartGlobal: NSPoint?
+    private var earlyDragLastGlobal: NSPoint?
+    private var earlyDragReleased = false
+    /// 接管“抓屏前已按下鼠标”或“快速甩出屏幕边界”的拖动兜底监听器
+    private var externalDragMonitor: Any?
+    private var externalDragLocalMonitor: Any?
+    private weak var externalDragWindow: CaptureFreezeWindow?
     /// 存储 FastScreenGrabber（使用 AnyObject 以兼容 macOS 13 部署目标）
     private var fastGrabberStorage: AnyObject?
 
@@ -202,6 +236,7 @@ final class WeChatStyleCaptureController: NSObject {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.isActive else { return }
             guard !ScrollSession.shared.running else { return }
+            ToastHUD.shared.dismissImmediately()
             self.isActive = true
             self.captureID = UUID()
             // Escape can arrive while the screenshots are in flight or before
@@ -217,8 +252,9 @@ final class WeChatStyleCaptureController: NSObject {
             let prefs = ExternalToolManager.loadPreferences()
             self.instantOCRCopyOnly = mode == .instantOCR && prefs.effectiveOCRCopyOnly
             self.ocrShortcutBadge = prefs.effectiveHotkey(.ocr)?.displayString ?? ""
-            // 第 0 ms 立刻切换十字准星，消除视觉等待感
+            // 第 0 ms 立刻切换十字准星，并监听抓屏期间的提前按下/快滑手势
             NSCursor.crosshair.set()
+            self.installPrePresentMouseMonitors()
             self.captureAllScreensAndPresent()
         }
     }
@@ -312,6 +348,7 @@ final class WeChatStyleCaptureController: NSObject {
             (activeMouseWin ?? self.overlayWindows.first)?.makeKeyAndOrderFront(nil)
             NSCursor.crosshair.set()
             self.installMouseMonitors()
+            self.replayEarlyDragIfNeeded()
 
             let tPresented = CFAbsoluteTimeGetCurrent()
             let totalMs = (tPresented - tStart) * 1000.0
@@ -456,10 +493,122 @@ final class WeChatStyleCaptureController: NSObject {
         }
     }
 
+    private func installPrePresentMouseMonitors() {
+        removePrePresentMouseMonitors()
+        earlyDragStartGlobal = nil
+        earlyDragLastGlobal = nil
+        earlyDragReleased = false
+
+        let handleEvent: (NSEvent) -> Void = { [weak self] event in
+            guard let self, self.isActive, self.overlayWindows.isEmpty else { return }
+            let loc = NSEvent.mouseLocation
+            switch event.type {
+            case .leftMouseDown:
+                self.earlyDragStartGlobal = loc
+                self.earlyDragLastGlobal = loc
+                self.earlyDragReleased = false
+            case .leftMouseDragged:
+                if self.earlyDragStartGlobal == nil {
+                    self.earlyDragStartGlobal = loc
+                }
+                self.earlyDragLastGlobal = loc
+            case .leftMouseUp:
+                if self.earlyDragStartGlobal != nil {
+                    self.earlyDragLastGlobal = loc
+                    self.earlyDragReleased = true
+                }
+            default:
+                break
+            }
+        }
+        prePresentGlobalMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        ) { event in
+            DispatchQueue.main.async { handleEvent(event) }
+        }
+        prePresentLocalMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
+        ) { event in
+            handleEvent(event)
+            return event
+        }
+    }
+
+    private func removePrePresentMouseMonitors() {
+        if let m = prePresentGlobalMonitor { NSEvent.removeMonitor(m); prePresentGlobalMonitor = nil }
+        if let m = prePresentLocalMonitor { NSEvent.removeMonitor(m); prePresentLocalMonitor = nil }
+    }
+
+    private func removeExternalDragMonitor() {
+        if let m = externalDragMonitor { NSEvent.removeMonitor(m); externalDragMonitor = nil }
+        if let m = externalDragLocalMonitor { NSEvent.removeMonitor(m); externalDragLocalMonitor = nil }
+        externalDragWindow = nil
+    }
+
+    /// 如果用户在抓屏异步完成的几十毫秒内已经按下左键开拖（甚至极快划完松手），无缝续接本次选框
+    private func replayEarlyDragIfNeeded() {
+        let start = earlyDragStartGlobal
+        let last = earlyDragLastGlobal ?? NSEvent.mouseLocation
+        let released = earlyDragReleased
+        removePrePresentMouseMonitors()
+        earlyDragStartGlobal = nil
+        earlyDragLastGlobal = nil
+        earlyDragReleased = false
+
+        guard let start else { return }
+        guard let win = overlayWindows.first(where: { NSMouseInRect(start, $0.canvasView.screenFrame, false) })
+                ?? overlayWindows.first else { return }
+        let localStart = NSPoint(x: start.x - win.canvasView.screenFrame.minX, y: start.y - win.canvasView.screenFrame.minY)
+        let localCurrent = NSPoint(x: last.x - win.canvasView.screenFrame.minX, y: last.y - win.canvasView.screenFrame.minY)
+
+        if released || (NSEvent.pressedMouseButtons & 1) == 0 {
+            if abs(localCurrent.x - localStart.x) >= 6 && abs(localCurrent.y - localStart.y) >= 6 {
+                win.makeKeyAndOrderFront(nil)
+                win.canvasView.completeExternalSelection(from: localStart, to: localCurrent)
+            }
+            return
+        }
+
+        // 左键仍然按着：让对应屏幕立即进入框选态，并用全局拖动监听接管直到松手
+        win.makeKeyAndOrderFront(nil)
+        win.canvasView.beginExternalSelection(from: localStart, current: localCurrent)
+        externalDragWindow = win
+        externalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            DispatchQueue.main.async {
+                guard let self, self.isActive, let targetWin = self.externalDragWindow else { return }
+                let loc = NSEvent.mouseLocation
+                let pt = NSPoint(x: loc.x - targetWin.canvasView.screenFrame.minX, y: loc.y - targetWin.canvasView.screenFrame.minY)
+                if event.type == .leftMouseUp {
+                    self.removeExternalDragMonitor()
+                    targetWin.canvasView.finishExternalSelection(at: pt)
+                } else {
+                    targetWin.canvasView.updateExternalSelection(to: pt)
+                }
+            }
+        }
+        externalDragLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            if let self, self.isActive, let targetWin = self.externalDragWindow {
+                let loc = NSEvent.mouseLocation
+                let pt = NSPoint(x: loc.x - targetWin.canvasView.screenFrame.minX, y: loc.y - targetWin.canvasView.screenFrame.minY)
+                if event.type == .leftMouseUp {
+                    self.removeExternalDragMonitor()
+                    targetWin.canvasView.finishExternalSelection(at: pt)
+                    return nil
+                } else {
+                    targetWin.canvasView.updateExternalSelection(to: pt)
+                    return nil
+                }
+            }
+            return event
+        }
+    }
+
     func dismissOverlays() {
         captureID = UUID()
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
+        removePrePresentMouseMonitors()
+        removeExternalDragMonitor()
         removeMouseMonitors()
         for win in overlayWindows {
             win.releaseBackdrop()
@@ -1099,6 +1248,65 @@ final class CaptureFreezeCanvasView: NSView {
             return
         }
         onCancel()
+    }
+
+    /// 供提前按下手势无缝续接框选（避免抓屏窗口弹出前按下左键导致整个拖动丢失）
+    func beginExternalSelection(from anchor: NSPoint, current: NSPoint) {
+        let a = clampToBounds(anchor)
+        let b = clampToBounds(current)
+        onSelectionStarted?()
+        cancelActiveTextAnnotation()
+        annotations.removeAll()
+        draftAnnotation = nil
+        activeTool = .none
+        for (_, btn) in toolButtons { btn.setSelected(false) }
+        selectionRect = normalizedRect(from: a, to: b)
+        dragMode = .creating(anchor: a)
+        toolbarView.isHidden = true
+        colorBarView.isHidden = true
+        if startMode == .standard { updateMagnifierView(at: b) }
+        needsDisplay = true
+    }
+
+    func updateExternalSelection(to current: NSPoint) {
+        guard case .creating(let anchor) = dragMode else { return }
+        let b = clampToBounds(current)
+        selectionRect = normalizedRect(from: anchor, to: b)
+        if startMode == .standard { updateMagnifierView(at: b) }
+        needsDisplay = true
+    }
+
+    func finishExternalSelection(at end: NSPoint) {
+        guard case .creating(let anchor) = dragMode else { return }
+        dragMode = .none
+        completeExternalSelection(from: anchor, to: end)
+    }
+
+    func completeExternalSelection(from anchor: NSPoint, to end: NSPoint) {
+        let a = clampToBounds(anchor)
+        let b = clampToBounds(end)
+        selectionRect = normalizedRect(from: a, to: b)
+        hideMagnifier()
+        if selectionRect.width >= 4 && selectionRect.height >= 4 {
+            hoveredWindowRect = .zero
+            if startMode == .scrolling {
+                finish(with: .scrollImage)
+                return
+            }
+            if startMode == .instantTranslate {
+                finish(with: .fastTranslate)
+                return
+            }
+            if startMode == .instantOCR {
+                finish(with: WeChatStyleCaptureController.shared.instantOCRCopyOnly ? .extractOCR : .expandOCR)
+                return
+            }
+            positionToolbar()
+        } else {
+            selectionRect = .zero
+            toolbarView.isHidden = true
+        }
+        needsDisplay = true
     }
 
     override func mouseDown(with event: NSEvent) {

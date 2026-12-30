@@ -36,7 +36,7 @@ extension AppDelegate {
         NSApp.mainMenu = mainMenu
     }
 
-    // MARK: - Status Bar Menu（极简高频直达，低频运维收入「维护与工具 ▸」）
+    // MARK: - Status Bar Menu
 
     /// 与「闪点 · SparkDot」App 图标同源的 18×18 实心圆角方盾镂空闪点矢量图标（在菜单栏一眼醒目，自动适配深浅色模式）
     func makeMenuBarSparkIcon() -> NSImage {
@@ -107,18 +107,22 @@ extension AppDelegate {
         updateBannerItem.isHidden = true
         statusMenu.addItem(updateBannerItem)
 
-        // 1. 高频核心直达动作（第一层精简到 5–7 项，快捷键全部原生右对齐）
+        let captureMenu = NSMenu()
+        captureRootItem.image = menuSymbol("camera.viewfinder")
+        captureRootItem.submenu = captureMenu
+        statusMenu.addItem(captureRootItem)
+
         smartCaptureMenuItem.target = self
         smartCaptureMenuItem.image = menuSymbol("camera.viewfinder")
-        statusMenu.addItem(smartCaptureMenuItem)
+        captureMenu.addItem(smartCaptureMenuItem)
 
         longCaptureMenuItem.target = self
         longCaptureMenuItem.image = menuSymbol("arrow.down.to.line.compact")
-        statusMenu.addItem(longCaptureMenuItem)
+        captureMenu.addItem(longCaptureMenuItem)
 
         captureOCRMenuItem.target = self
         captureOCRMenuItem.image = menuSymbol("text.viewfinder")
-        statusMenu.addItem(captureOCRMenuItem)
+        captureMenu.addItem(captureOCRMenuItem)
 
         _ = ClipboardHistory.shared
         clipboardItem.target = self
@@ -128,40 +132,40 @@ extension AppDelegate {
         PreviewTools.shared.bindMenuItems(
             recentItem: recentFilesMenuItem,
             batchItem: batchImagesMenuItem,
-            to: statusMenu,
             button: statusItem.button
         )
-        refreshClipboardMenu()
+        statusMenu.addItem(recentFilesMenuItem)
 
         statusMenu.addItem(.separator())
         organizerMenuItem.target = self
-        organizerMenuItem.image = OrganizerGlyph.expand
+        organizerMenuItem.image = OrganizerGlyph.sidebar
         statusMenu.addItem(organizerMenuItem)
 
         windowRootItem.image = menuSymbol("rectangle.split.2x1")
         windowRootItem.submenu = windowMenu
         statusMenu.addItem(windowRootItem)
 
+        let toolsMenu = NSMenu()
+        toolsRootItem.image = menuSymbol("wrench.and.screwdriver")
+        toolsRootItem.submenu = toolsMenu
+        statusMenu.addItem(toolsRootItem)
+        toolsMenu.addItem(batchImagesMenuItem)
+
         favoritesRootItem.image = menuSymbol("star")
         favoritesRootItem.submenu = favoritesMenu
-        statusMenu.addItem(favoritesRootItem)
+        toolsMenu.addItem(favoritesRootItem)
 
         toggleHiddenFilesMenuItem.target = self
         toggleHiddenFilesMenuItem.image = menuSymbol("eye")
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
-        statusMenu.addItem(toggleHiddenFilesMenuItem)
+        toolsMenu.addItem(toggleHiddenFilesMenuItem)
 
         undoLastRenameMenuItem.target = self
         undoLastRenameMenuItem.image = menuSymbol("arrow.uturn.backward")
         undoLastRenameMenuItem.isHidden = true
-        statusMenu.addItem(undoLastRenameMenuItem)
+        toolsMenu.addItem(undoLastRenameMenuItem)
 
         statusMenu.addItem(.separator())
-
-        // 2. AI 状态（仅开启就绪时显示）、设置与退出
-        aiEngineMenuItem.target = self
-        aiEngineMenuItem.image = menuSymbol("sparkles")
-        statusMenu.addItem(aiEngineMenuItem)
 
         prefsMenuItem.target = self
         prefsMenuItem.image = menuSymbol("gearshape")
@@ -169,10 +173,6 @@ extension AppDelegate {
         prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
 
-        helpMenuItem.target = self
-        helpMenuItem.image = menuSymbol("info.circle")
-        statusMenu.addItem(helpMenuItem)
-        statusMenu.addItem(.separator())
         quitMenuItem.target = self
         quitMenuItem.image = menuSymbol("power")
         quitMenuItem.keyEquivalent = "q"
@@ -183,7 +183,6 @@ extension AppDelegate {
         refreshCaptureTitles()
         setupWindowSubmenu()
         setupFavoritesSubmenu()
-        refreshAIEngineMenuTitle()
 
         statusItem.menu = statusMenu
     }
@@ -197,7 +196,7 @@ extension AppDelegate {
     }
 
     func refreshClipboardMenu() {
-        clipboardItem.title = ProGate.menuTitle(L("剪贴板", "Clipboard"))
+        clipboardItem.title = L("剪贴板", "Clipboard")
     }
 
     func refreshLocalizedStaticMenuTitles() {
@@ -206,10 +205,14 @@ extension AppDelegate {
             "\(L10n.brandFullName) — macOS 访达右键与桌面效率伴侣",
             "\(L10n.brandFullName) — macOS Finder & Desktop Companion"
         )
-        longCaptureMenuItem.title = ProGate.menuTitle(L("长截图", "Scrolling Capture"))
-        recentFilesMenuItem.title = ProGate.menuTitle(L("最近文件", "Recent Files"))
-        batchImagesMenuItem.title = ProGate.menuTitle(L("批量处理图片", "Process Images"))
-        organizerMenuItem.title = ProGate.menuTitle(L("菜单栏收纳…", "Menu Bar Organizer…"))
+        captureRootItem.title = L("截图", "Capture")
+        captureRootItem.submenu?.title = captureRootItem.title
+        toolsRootItem.title = L("更多工具", "More Tools")
+        toolsRootItem.submenu?.title = toolsRootItem.title
+        longCaptureMenuItem.title = L("长截图", "Scrolling Capture")
+        recentFilesMenuItem.title = L("最近文件", "Recent Files")
+        batchImagesMenuItem.title = L("批量处理图片", "Process Images")
+        organizerMenuItem.title = L("菜单栏收纳…", "Menu Bar Organizer…")
         prefsMenuItem.title = L("设置…", "Settings…")
         windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
@@ -217,7 +220,6 @@ extension AppDelegate {
         favoritesMenu.title = favoritesRootItem.title
         toggleHiddenFilesMenuItem.title = L("显示隐藏文件", "Show Hidden Files")
         windowHotkeysToggleItem.title = L("启用全局窗口快捷键", "Enable Global Window Hotkeys")
-        helpMenuItem.title = L("关于\(L10n.brandName)", "About \(L10n.brandName)")
         quitMenuItem.title = L("退出 \(L10n.brandName)", "Quit \(L10n.brandName)")
         if let info = availableUpdate {
             updateBannerItem.title = L("发现新版本 v\(info.version)…", "Update Available: v\(info.version)…")
@@ -231,19 +233,8 @@ extension AppDelegate {
         refreshCaptureTitles()
         setupWindowSubmenu()
         setupFavoritesSubmenu()
-        refreshAIEngineMenuTitle()
         toggleHiddenFilesMenuItem.state = FinderHiddenFilesHelper.readSystemStateAndSyncCache() ? .on : .off
         windowHotkeysToggleItem.state = WindowManager.shared.hotkeysEnabled ? .on : .off
-    }
-
-    func refreshAIEngineMenuTitle() {
-        let cfg = ExternalToolManager.loadPreferences().effectiveAIConfig
-        if cfg.isReady {
-            aiEngineMenuItem.title = L("AI 已开启", "AI Enabled")
-            aiEngineMenuItem.isHidden = false
-        } else {
-            aiEngineMenuItem.isHidden = true
-        }
     }
 
     func refreshCaptureTitles() {

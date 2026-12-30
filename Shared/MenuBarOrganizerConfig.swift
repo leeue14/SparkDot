@@ -6,10 +6,33 @@ struct CapsuleClick {
     let itemID: String
     let rightButton: Bool
     let controlDown: Bool
+    let optionDown: Bool
+
+    init(itemID: String, rightButton: Bool, controlDown: Bool, optionDown: Bool = false) {
+        self.itemID = itemID
+        self.rightButton = rightButton
+        self.controlDown = controlDown
+        self.optionDown = optionDown
+    }
 
     func resolve(itemID: String, rightButton: Bool, inside: Bool, dragged: Bool) -> Bool? {
         guard inside, !dragged, self.itemID == itemID, self.rightButton == rightButton else { return nil }
         return rightButton || controlDown
+    }
+}
+
+/// 顶部菜单栏触发图标样式（支持原生细箭头、极简圆点、透明隐形）
+enum MenuBarToggleIconStyle: String, Codable, CaseIterable {
+    case chevron
+    case dot
+    case invisible
+
+    var title: String {
+        switch self {
+        case .chevron:   return L("细箭头", "Chevron")
+        case .dot:       return L("圆点", "Dot")
+        case .invisible: return L("隐形", "Invisible")
+        }
     }
 }
 
@@ -40,13 +63,18 @@ enum MenuBarRowMode: String, Codable, CaseIterable {
         }
     }
 
-    // 给两侧留白和齿轮预留空间。单排也要在超出屏幕时换行。
+    // 两侧边距、齿轮和图标间距合计预留 80 点。自动模式按行数均分，避免末尾单独一项。
     func columns(count: Int, availableWidth: CGFloat) -> Int {
         let fit = max(1, Int((availableWidth - 80) / 40))
-        let limit = self == .automatic ? min(16, fit) : fit
-        if self == .automatic { return max(1, min(limit, count)) }
-        let rows = max(self == .double && count > 1 ? 2 : 1, (count + limit - 1) / limit)
+        let limit = self == .automatic ? min(8, fit) : fit
+        let minimumRows = self == .double && count > 1 ? 2 : 1
+        let rows = max(minimumRows, (count + limit - 1) / limit)
+        if (self == .automatic && rows > 3) || self == .single { return max(1, min(count, limit)) }
         return max(1, (count + rows - 1) / rows)
+    }
+
+    func visibleRows(_ rows: Int) -> Int {
+        self == .automatic ? min(3, rows) : rows
     }
 }
 
@@ -54,40 +82,55 @@ enum MenuBarRowMode: String, Codable, CaseIterable {
 struct MenuBarOrganizerConfig: Codable, Equatable {
     /// 总开关：默认关闭，老用户升级不打扰；打开后顶部出现极简 ‹ 触发位与隐藏隔离条
     var enabled: Bool
-    /// 是否支持鼠标悬停在 ‹ 触发位上自动展开第二排胶囊
+    /// 是否支持鼠标悬停在 ‹ 触发位上自动展开第二排胶囊（默认开启，对齐 iBar 顺手直觉）
     var hoverToExpand: Bool
     var rowMode: MenuBarRowMode
+    /// 顶部菜单栏触发位图标样式
+    var iconStyle: MenuBarToggleIconStyle
     /// 鼠标移开后的自动收起延迟（秒），0 表示仅手动收起
     var autoHideDelaySeconds: Double
     /// 胶囊内用户手动调整过的排序（存储 itemKey）
     var customOrderKeys: [String]
+    /// 设置页常驻栏的显示顺序。旧版没有此字段，首次仍按系统菜单栏顺序展示。
+    var mainBarOrderKeys: [String]?
     /// 彻底隐藏的菜单栏项（连第二排胶囊里也不显示，存储 itemKey 或 bundleID）
     var alwaysHiddenKeys: [String]
+    /// 已经进过收纳区的已知应用标识（用于仅在全新软件首次被收进收纳区时轻提示一次）
+    var knownCapsuleBundleIDs: [String]
 
     init(
         enabled: Bool = false,
-        hoverToExpand: Bool = false,
+        hoverToExpand: Bool = true,
         rowMode: MenuBarRowMode = .automatic,
+        iconStyle: MenuBarToggleIconStyle = .chevron,
         autoHideDelaySeconds: Double = MenuBarAutoHideDelay.normal.rawValue,
         customOrderKeys: [String] = [],
-        alwaysHiddenKeys: [String] = []
+        mainBarOrderKeys: [String]? = nil,
+        alwaysHiddenKeys: [String] = [],
+        knownCapsuleBundleIDs: [String] = []
     ) {
         self.enabled = enabled
         self.rowMode = rowMode
+        self.iconStyle = iconStyle
         self.hoverToExpand = hoverToExpand
         self.autoHideDelaySeconds = autoHideDelaySeconds
         self.customOrderKeys = customOrderKeys
+        self.mainBarOrderKeys = mainBarOrderKeys
         self.alwaysHiddenKeys = alwaysHiddenKeys
+        self.knownCapsuleBundleIDs = knownCapsuleBundleIDs
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
-        hoverToExpand = try c.decodeIfPresent(Bool.self, forKey: .hoverToExpand) ?? false
+        hoverToExpand = try c.decodeIfPresent(Bool.self, forKey: .hoverToExpand) ?? true
         rowMode = (try? c.decode(MenuBarRowMode.self, forKey: .rowMode)) ?? .automatic
+        iconStyle = (try? c.decode(MenuBarToggleIconStyle.self, forKey: .iconStyle)) ?? .chevron
         autoHideDelaySeconds = try c.decodeIfPresent(Double.self, forKey: .autoHideDelaySeconds) ?? MenuBarAutoHideDelay.normal.rawValue
         customOrderKeys = try c.decodeIfPresent([String].self, forKey: .customOrderKeys) ?? []
+        mainBarOrderKeys = try c.decodeIfPresent([String].self, forKey: .mainBarOrderKeys)
         alwaysHiddenKeys = try c.decodeIfPresent([String].self, forKey: .alwaysHiddenKeys) ?? []
+        knownCapsuleBundleIDs = try c.decodeIfPresent([String].self, forKey: .knownCapsuleBundleIDs) ?? []
     }
 
     var effectiveAutoHideDelay: MenuBarAutoHideDelay {
@@ -126,7 +169,11 @@ enum StatusIndicator: Equatable {
 
     private static let chats: Set<String> = [
         "com.tencent.qq", "com.tencent.xinwechat", "com.bytedance.macos.feishu",
-        "com.bytedance.macos.lark", "com.tencent.wework", "com.tinyspeck.slackmacgap"
+        "com.bytedance.macos.lark", "com.tencent.wework", "com.tinyspeck.slackmacgap",
+        "com.alibaba.dingtalkmac", "ru.keepcoder.telegram", "org.telegram.desktop",
+        "com.hnc.discord", "net.whatsapp.whatsapp", "com.microsoft.teams",
+        "com.microsoft.teams2", "com.apple.mail", "com.readdle.smartemail-mac",
+        "com.tencent.foxmail", "com.netease.mailmaster"
     ]
 
     static func parse(bundleID: String, appName: String, values: [String]) -> StatusIndicator? {
@@ -209,16 +256,35 @@ struct MenuBarAppItem: Identifiable, Equatable {
         self.hostAppURL = hostAppURL
     }
 
+    var statusSubtitle: String? {
+        if let indicator { return indicator.label }
+        var trimmed = detailTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !appName.isEmpty, trimmed.lowercased().hasPrefix(appName.lowercased()) {
+            trimmed = String(trimmed.dropFirst(appName.count))
+                .trimmingCharacters(in: CharacterSet(charactersIn: " \t\n·:：-–—,，"))
+        }
+        // 状态栏辅助功能文本可能包含多行。名称另占一行，状态只保留一行。
+        trimmed = trimmed.split(whereSeparator: { $0.isNewline })
+            .map { $0.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        let looksInternalID = trimmed.contains(".") && !trimmed.contains(" ") && !trimmed.contains("%") && !trimmed.contains("/")
+        guard !trimmed.isEmpty, !looksInternalID, trimmed.lowercased() != appName.lowercased() else {
+            return nil
+        }
+        if trimmed.count > 42 {
+            return String(trimmed.prefix(41)) + "…"
+        }
+        return trimmed
+    }
+
+    var tooltipTitle: String {
+        appName.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
     var displayLabel: String {
-        if let indicator { return "\(appName) · \(indicator.label)" }
-        let trimmed = detailTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 过滤掉类似 apple.passwords、com.xxx.yyy 的内部标识符，只保留人类可读副标题
-        let looksInternalID = trimmed.contains(".") && !trimmed.contains(" ")
-        if !trimmed.isEmpty,
-           !looksInternalID,
-           trimmed.lowercased() != appName.lowercased(),
-           trimmed.count <= 16 {
-            return "\(appName) · \(trimmed)"
+        if let sub = statusSubtitle {
+            return "\(appName) · \(sub)"
         }
         return appName
     }
@@ -226,16 +292,16 @@ struct MenuBarAppItem: Identifiable, Equatable {
 
 /// 菜单栏收纳纯算法工具（无 UI/系统状态副作用，便于单元测试完整覆盖）
 enum MenuBarOrganizerLogic {
-    static func canReveal(live: CGRect, spacerWidth: CGFloat, track: CGRect) -> Bool {
-        guard !live.isEmpty, spacerWidth > 0 else { return false }
-        // 收起占位条时系统还会重新分配图标间距，边缘图标要等真实落点再决定是否点击。
-        return track.intersects(live.offsetBy(dx: spacerWidth, dy: 0))
+    static func isAnchoredPanel(_ panel: CGRect, at icon: CGRect) -> Bool {
+        !panel.isEmpty && !icon.isEmpty && panel.minY >= icon.minY - 5 &&
+            panel.minY <= icon.maxY + 32 && panel.minX - 16 <= icon.midX && icon.midX <= panel.maxX + 16
     }
 
     static func canClick(frame: CGRect, previous: CGRect, track: CGRect) -> Bool {
         guard !frame.isEmpty, frame == previous, frame.width < 1500 else { return false }
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        return track.contains(center) && center.y >= track.minY + 4
+        return frame.minX >= track.minX && frame.maxX <= track.maxX &&
+            track.contains(center) && center.y >= track.minY + 4
     }
 
     static func canRestorePointer(current: CGPoint, target: CGPoint, idle: TimeInterval) -> Bool {
@@ -346,6 +412,16 @@ enum MenuBarOrganizerLogic {
             && rect.midY >= screen.minY && rect.midY < screen.minY + 48
     }
 
+    // 使用 AppKit 屏幕坐标。真图标没有露出时，浮窗的右上角比隐藏的箭头可靠。
+    static func menuOrigin(icon: CGPoint?, divider: CGRect, capsule: CGRect?,
+                           visible: CGRect, rightInsetX: CGFloat?) -> CGPoint {
+        let preferred = icon ?? capsule.map { CGPoint(x: $0.maxX - 44, y: $0.maxY) }
+            ?? CGPoint(x: divider.minX - 6, y: divider.minY)
+        let left = max(visible.minX, rightInsetX ?? visible.minX) + 6
+        return CGPoint(x: min(visible.maxX - 6, max(left, preferred.x)),
+                       y: min(visible.maxY - 2, max(visible.minY + 2, preferred.y - 2)))
+    }
+
     // 以分隔按钮所在屏为准。自动隐藏时优先在操作所在屏唤出菜单栏。
     static func displayIndex(for divider: CGRect, screens: [CGRect], pointer: CGPoint?) -> Int? {
         if let active = screens.firstIndex(where: { isOnMenuBar(divider, screen: $0) }) { return active }
@@ -370,6 +446,94 @@ enum MenuBarOrganizerLogic {
     static func otherSectionsUnchanged(_ original: [MenuBarAppItem], _ current: [MenuBarAppItem], moving id: String) -> Bool {
         original.allSatisfy { old in
             old.id == id || current.contains { $0.id == old.id && $0.section == old.section }
+        }
+    }
+
+    // 移动前后都核对进程和状态项。菜单栏重排时坐标相同不代表是同一个应用。
+    static func sameItem(_ a: MenuBarAppItem, _ b: MenuBarAppItem) -> Bool {
+        a.id == b.id && a.pid == b.pid && a.indexInApp == b.indexInApp
+    }
+
+    static func moveConfirmed(before: [MenuBarAppItem], current: [MenuBarAppItem], moving item: MenuBarAppItem,
+                              to section: MenuBarAppItem.Section, neighbor: MenuBarAppItem?, after: Bool) -> Bool {
+        guard !mixedPinnedRows(current),
+              before.contains(where: { sameItem($0, item) && $0.section == item.section }),
+              current.contains(where: { sameItem($0, item) }),
+              otherSectionsUnchanged(before, current, moving: item.id),
+              matchesPlacement(current, id: item.id, section: section, adjacentTo: neighbor?.id, after: after)
+        else { return false }
+        if let neighbor, !current.contains(where: { sameItem($0, neighbor) }) { return false }
+        // 忽略新启动的程序，但原有常驻图标不能被挤乱。
+        let pinned = before.filter { $0.section == .mainBar && $0.id != item.id }
+        let ids = Set(pinned.map(\.id))
+        return pinned.sorted { $0.cgFrame.minX < $1.cgFrame.minX }.map(\.id)
+            == current.filter { ids.contains($0.id) }.sorted { $0.cgFrame.minX < $1.cgFrame.minX }.map(\.id)
+    }
+
+    static func uniqueDragSource(_ item: MenuBarAppItem, at point: CGPoint, items: [MenuBarAppItem]) -> Bool {
+        let hits = items.filter { $0.cgFrame.contains(point) }
+        guard hits.count == 1, let hit = hits.first, sameItem(hit, item), hit.section == item.section else { return false }
+        return abs(hit.cgFrame.midX - point.x) <= 1 && abs(hit.cgFrame.midY - point.y) <= 1
+    }
+
+    // 切换显示器时，各应用的辅助功能坐标不会同时更新。不能把两行图标按横坐标混排。
+    static func mixedPinnedRows(_ items: [MenuBarAppItem]) -> Bool {
+        let centers = items.filter { $0.section == .mainBar }.map { $0.cgFrame.midY }
+        guard let low = centers.min(), let high = centers.max() else { return false }
+        return high - low > 12
+    }
+
+    static func pinnedOrderChanged(_ previous: [MenuBarAppItem], _ current: [MenuBarAppItem]) -> Bool {
+        func pinned(_ items: [MenuBarAppItem]) -> [String] {
+            items.filter { $0.section == .mainBar }.sorted { $0.cgFrame.minX < $1.cgFrame.minX }.map(\.id)
+        }
+        let before = pinned(previous), after = pinned(current)
+        let shared = Set(before).intersection(after)
+        return before.filter(shared.contains) != after.filter(shared.contains)
+    }
+
+    // 带进程身份比较，退出或重启的应用不需要保留。只用于后台刷新，不拦截已验证的主动换组。
+    struct ScanLoss: Equatable {
+        var missing = Set<String>()
+        var reclassified = Set<String>()
+        var unreadable = Set<String>()
+        var readFailed: Bool { !unreadable.isEmpty }
+        var requiresConfirmation: Bool { readFailed || !reclassified.isEmpty || missing.count >= 2 }
+
+        func canPublish(after last: ScanLoss?) -> Bool {
+            !requiresConfirmation || (!readFailed && self == last)
+        }
+
+        // 单个应用持续超时时，只保留它自己的旧图标。其他应用仍可正常加入或退出。
+        func retainedIcons(previous: [MenuBarAppItem], scanned: [MenuBarAppItem]) -> [MenuBarAppItem] {
+            previous.filter { old in
+                unreadable.contains(old.id) && !scanned.contains { $0.pid == old.pid || $0.id == old.id }
+            }
+        }
+    }
+
+    static func scanLoss(previous: [MenuBarAppItem], scanned: [MenuBarAppItem],
+                         runningPIDs: Set<pid_t>, unreadablePIDs: Set<pid_t>) -> ScanLoss {
+        var loss = ScanLoss()
+        for old in previous where runningPIDs.contains(old.pid) {
+            if let live = scanned.first(where: { sameItem(old, $0) }) {
+                if old.section == .capsule && live.section == .mainBar { loss.reclassified.insert(old.id) }
+            } else {
+                loss.missing.insert(old.id)
+                if unreadablePIDs.contains(old.pid) { loss.unreadable.insert(old.id) }
+            }
+        }
+        return loss
+    }
+
+    // 临时展开时辅助功能会把收纳项全部报在主栏。收起后再读，不能直接用这一帧。
+    static func needsLayoutRecheck(previous: [MenuBarAppItem], scanned: [MenuBarAppItem],
+                                   collapsed: Bool, spacerWidth: CGFloat, hiddenWidth: CGFloat) -> Bool {
+        guard collapsed else { return false }
+        if spacerWidth < hiddenWidth - 8 || pinnedOrderChanged(previous, scanned) { return true }
+        guard !scanned.contains(where: { $0.section == .capsule }) else { return false }
+        return previous.contains { old in
+            old.section == .capsule && scanned.contains { sameItem(old, $0) }
         }
     }
 
@@ -413,15 +577,49 @@ enum MenuBarOrganizerLogic {
         return sortCapsuleItems(capsuleOnly, customOrderKeys: customOrderKeys)
     }
 
-    static func sortCapsuleItems(_ items: [MenuBarAppItem], customOrderKeys: [String]) -> [MenuBarAppItem] {
-        guard !customOrderKeys.isEmpty else {
-            return items.sorted {
-                if abs($0.cgFrame.minX - $1.cgFrame.minX) > 1 {
-                    return $0.cgFrame.minX > $1.cgFrame.minX
-                }
-                return $0.appName.localizedStandardCompare($1.appName) == .orderedAscending
-            }
+    static func mainItemsForSettings(from items: [MenuBarAppItem], order: [String]?) -> [MenuBarAppItem] {
+        let pinned = items.filter { $0.section == .mainBar }
+        guard let order, !order.isEmpty else {
+            return pinned.sorted { $0.cgFrame.minX < $1.cgFrame.minX }
         }
+        return orderedItems(pinned, customOrderKeys: order)
+    }
+
+    /// 返回当前真实顶部菜单栏最右侧的一枚常驻图标，用于将新移到顶部的图标稳稳放到常驻区最右末尾
+    static func rightmostPinnedItem(in items: [MenuBarAppItem], excluding movingID: String? = nil) -> MenuBarAppItem? {
+        items
+            .filter { $0.section == .mainBar && $0.id != movingID && !$0.cgFrame.isEmpty }
+            .max(by: { $0.cgFrame.minX < $1.cgFrame.minX })
+    }
+
+    /// 计算顶栏触发图标及其紧邻左侧空白菜单栏的安全唤醒热区（避开刘海黑槽与左侧前台应用主菜单，告别瞄准 20pt 小针眼）
+    static func safeBlankHotZone(
+        toggleFrame: NSRect,
+        screenFrame: NSRect,
+        auxiliaryTopRight: NSRect?,
+        maxReachLeft: CGFloat = 130
+    ) -> NSRect {
+        guard !toggleFrame.isEmpty, !screenFrame.isEmpty else { return toggleFrame }
+        let hardLeftBound: CGFloat
+        if let auxRight = auxiliaryTopRight, auxRight.width > 80 {
+            hardLeftBound = auxRight.minX + 6
+        } else {
+            hardLeftBound = screenFrame.minX + min(440, round(screenFrame.width * 0.34))
+        }
+        let leftX = min(toggleFrame.minX, max(toggleFrame.minX - maxReachLeft, hardLeftBound))
+        return NSRect(
+            x: leftX,
+            y: toggleFrame.minY,
+            width: max(toggleFrame.width, toggleFrame.maxX - leftX),
+            height: toggleFrame.height
+        )
+    }
+
+    static func sortCapsuleItems(_ items: [MenuBarAppItem], customOrderKeys: [String]) -> [MenuBarAppItem] {
+        orderedItems(items, customOrderKeys: customOrderKeys)
+    }
+
+    private static func orderedItems(_ items: [MenuBarAppItem], customOrderKeys: [String]) -> [MenuBarAppItem] {
         var rankMap: [String: Int] = [:]
         for (idx, key) in customOrderKeys.enumerated() where rankMap[key] == nil {
             rankMap[key] = idx
@@ -431,10 +629,9 @@ enum MenuBarOrganizerLogic {
             let lr = rankMap[lhs.id] ?? fallbackBase
             let rr = rankMap[rhs.id] ?? fallbackBase
             if lr != rr { return lr < rr }
-            if abs(lhs.cgFrame.minX - rhs.cgFrame.minX) > 1 {
-                return lhs.cgFrame.minX > rhs.cgFrame.minX
-            }
-            return lhs.appName.localizedStandardCompare(rhs.appName) == .orderedAscending
+            // 没排过序的图标放在已保存项之后，不能拿正在滑动的系统窗口坐标排序。
+            let nameOrder = lhs.appName.localizedStandardCompare(rhs.appName)
+            return nameOrder == .orderedSame ? lhs.id < rhs.id : nameOrder == .orderedAscending
         }
     }
 
@@ -460,21 +657,46 @@ enum MenuBarOrganizerLogic {
         return order
     }
 
+    // 只移除本次点击的旧位置。隐藏、离线项保留位置，新发现的项排在本次点击之前。
+    static func appendingToEnd(existingVisibleIDs: [String], moving id: String, stored: [String]) -> [String] {
+        var seen: Set<String> = [id]
+        let visible = existingVisibleIDs.filter { seen.insert($0).inserted }
+        let visibleSet = Set(visible)
+        var queue = visible.makeIterator()
+        seen = [id]
+        var order = stored.filter { seen.insert($0).inserted }.compactMap {
+            visibleSet.contains($0) ? queue.next() : $0
+        }
+        order.append(contentsOf: queue)
+        order.append(id)
+        return order
+    }
+
     /// 在胶囊自定义顺序中移动某一项（offset = -1 前移，+1 后移）
     static func moveItem(id: String, offset: Int, currentItems: [MenuBarAppItem], customOrderKeys: inout [String]) -> Bool {
-        var ordered = sortCapsuleItems(currentItems, customOrderKeys: customOrderKeys).map(\.id)
+        let ordered = sortCapsuleItems(currentItems, customOrderKeys: customOrderKeys).map(\.id)
         guard let idx = ordered.firstIndex(of: id) else { return false }
         let target = idx + offset
         guard target >= 0 && target < ordered.count && target != idx else { return false }
-        let moved = ordered.remove(at: idx)
-        ordered.insert(moved, at: target)
-        customOrderKeys = ordered
+        customOrderKeys = reordered(ordered, moving: id, to: target, stored: customOrderKeys)
         return true
     }
 
-    /// 计算第二排毛玻璃胶囊在 Cocoa 屏幕坐标系（原点左下角）下的安全展示矩形：
-    /// - 紧贴触发按钮下方，自动避开刘海/顶部安全区
-    /// - 左右严格钳位在屏幕可见安全区内，不溢出双屏边界
+    // 菜单栏自动隐藏后，箭头可能位于屏幕上沿的外侧，恰好落在上方显示器底部。
+    static func toggleScreenIndex(anchor: CGRect, screens: [CGRect]) -> Int? {
+        guard !anchor.isEmpty else { return nil }
+        return screens.indices.filter { i in
+            let screen = screens[i]
+            return anchor.midX >= screen.minX && anchor.midX < screen.maxX &&
+                abs(screen.maxY - anchor.midY) <= max(48, anchor.height)
+        }.min { abs(screens[$0].maxY - anchor.midY) < abs(screens[$1].maxY - anchor.midY) }
+    }
+
+    // 系统按逻辑点安排菜单栏，超宽屏在原始缩放下可能超过 5000 点。
+    static func foldedWidth(screens: [CGRect]) -> CGFloat {
+        max(5000, ceil(screens.map(\.width).max() ?? 0) + 64)
+    }
+
     static func computeCapsuleFrame(
         capsuleSize: NSSize,
         anchorRectInCocoa: NSRect,
@@ -487,31 +709,34 @@ enum MenuBarOrganizerLogic {
         let menuBarBottomY: CGFloat
         if safeTopInset > 0 {
             menuBarBottomY = min(screenFrame.maxY - safeTopInset, screenVisibleFrame.maxY)
-        } else if anchorRectInCocoa.height > 0 && anchorRectInCocoa.minY > screenFrame.minY {
+        } else if toggleScreenIndex(anchor: anchorRectInCocoa, screens: [screenFrame]) != nil {
             menuBarBottomY = min(anchorRectInCocoa.minY, screenVisibleFrame.maxY)
         } else {
             menuBarBottomY = screenVisibleFrame.maxY
         }
 
         // 胶囊顶部紧贴菜单栏下方 verticalGap 处
-        var originY = menuBarBottomY - verticalGap - capsuleSize.height
-        let minAllowedY = screenVisibleFrame.minY + 12
+        // 给下方的应用名留出 24 点和间距。图标过多时由浮窗内部滚动。
+        let minAllowedY = screenVisibleFrame.minY + 36
+        let height = min(ceil(capsuleSize.height), max(1, floor(menuBarBottomY - verticalGap - minAllowedY)))
+        let width = min(ceil(capsuleSize.width), max(1, floor(screenVisibleFrame.width - 2 * horizontalMargin)))
+        var originY = menuBarBottomY - verticalGap - height
         if originY < minAllowedY {
             originY = minAllowedY
         }
 
         // 水平方向优先让胶囊右侧略微对齐触发按钮右侧，更贴近人眼注视点
-        let preferredX = anchorRectInCocoa.maxX - capsuleSize.width + 18
+        let preferredX = anchorRectInCocoa.maxX - width + 18
         let minAllowedX = screenVisibleFrame.minX + horizontalMargin
-        let maxAllowedX = screenVisibleFrame.maxX - horizontalMargin - capsuleSize.width
+        let maxAllowedX = screenVisibleFrame.maxX - horizontalMargin - width
         let originX: CGFloat
         if maxAllowedX < minAllowedX {
-            originX = screenFrame.midX - capsuleSize.width / 2
+            originX = screenVisibleFrame.midX - width / 2
         } else {
             originX = min(max(preferredX, minAllowedX), maxAllowedX)
         }
 
-        return NSRect(x: round(originX), y: round(originY), width: ceil(capsuleSize.width), height: ceil(capsuleSize.height))
+        return NSRect(x: round(originX), y: round(originY), width: width, height: height)
     }
 
     /// 识别是否存在其他菜单栏隐藏工具的超宽透明占位条（纯行为判断，不硬编码竞品商标）

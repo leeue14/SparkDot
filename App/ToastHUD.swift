@@ -21,6 +21,21 @@ final class ToastHUD: NSObject {
     private var dismissWorkItem: DispatchWorkItem?
     private var currentActionHandler: (() -> Void)?
 
+    func dismissImmediately() {
+        let cleanup = {
+            self.dismissWorkItem?.cancel()
+            self.dismissWorkItem = nil
+            self.currentActionHandler = nil
+            self.panel?.orderOut(nil)
+            self.panel = nil
+        }
+        if Thread.isMainThread {
+            cleanup()
+        } else {
+            DispatchQueue.main.async(execute: cleanup)
+        }
+    }
+
     private override init() { super.init() }
 
     func show(
@@ -49,14 +64,6 @@ final class ToastHUD: NSObject {
         let handler = currentActionHandler
         dismissImmediately()
         handler?()
-    }
-
-    private func dismissImmediately() {
-        dismissWorkItem?.cancel()
-        dismissWorkItem = nil
-        currentActionHandler = nil
-        panel?.orderOut(nil)
-        panel = nil
     }
 
     private func presentOnMain(
@@ -172,6 +179,7 @@ final class ToastHUD: NSObject {
         hudPanel.backgroundColor = .clear
         hudPanel.hasShadow = true
         hudPanel.level = .statusBar
+        hudPanel.sharingType = .none
         hudPanel.ignoresMouseEvents = !hasAction
         hudPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         hudPanel.contentView = effectView

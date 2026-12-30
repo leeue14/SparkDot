@@ -74,35 +74,86 @@ struct ScrollJoin {
             if right-end >= 5, detail[(end+1)..<right].reduce(0,+) > middle.count/8 { right = end+1 }
         }
         // Shift the verification band away from fixed title and input bars.
+        // 支持最高占视口 1/3 的现代网页吸顶导航栏与聊天输入栏（涵盖 #F3F5F7 等浅灰导航底色）。
         func fixedRows(fromTop: Bool) -> Int {
             var edge = 0
-            for i in 0..<(rows/5) {
-                let base = (fromTop ? i : rows-1-i)*columns
-                let range = (base+left)..<(base+right)
+            let limit = rows / 3
+            for i in 0..<limit {
+                let base = (fromTop ? i : rows - 1 - i) * columns
+                let range = (base + left)..<(base + right)
                 guard previous[range].elementsEqual(next[range]) else { break }
-                if next[range].contains(where: { $0 < 242 }) { edge = i+1 }
+                if next[range].contains(where: { $0 < 250 }) { edge = i + 1 }
             }
             return edge
         }
-        let header = fixedRows(fromTop:true), footer = fixedRows(fromTop:false)
+        let header = fixedRows(fromTop: true), footer = fixedRows(fromTop: false)
+
+        // 仅在严格匹配失败时用于检测正文区域内的局部静止悬浮物（如右侧悬浮工具条、回到顶部/客服按钮），
+        // 要求为较高对比度（灰度 < 220，避开浅灰聊天气泡背景）的垂直连续静止块，且占正文面积不超过 12%。
+        func buildFloatingMask() -> [Bool]? {
+            let bodyStart = header
+            let bodyEnd = rows - footer
+            guard bodyEnd - bodyStart >= 40 else { return nil }
+            var mask = [Bool](repeating: false, count: columns * rows)
+            var count = 0
+            let minRun = max(10, (bodyEnd - bodyStart) / 30)
+            for x in left..<right {
+                var run = 0
+                for y in bodyStart..<bodyEnd {
+                    let i = y * columns + x
+                    let still = abs(Int(previous[i]) - Int(next[i])) <= 6
+                    let hasSolidContent = next[i] < 220
+                    if still && hasSolidContent {
+                        run += 1
+                    } else {
+                        if run >= minRun {
+                            for ry in (y - run)..<y { mask[ry * columns + x] = true }
+                            count += run
+                        }
+                        run = 0
+                    }
+                }
+                if run >= minRun {
+                    for ry in (bodyEnd - run)..<bodyEnd { mask[ry * columns + x] = true }
+                    count += run
+                }
+            }
+            let bodyArea = max(1, (right - left) * (bodyEnd - bodyStart))
+            guard count > 0, count * 100 <= bodyArea * 12 else { return nil }
+            return mask
+        }
+
         // Search a middle band first. Verify the best candidates using all pixels
         // of the sampled lines and reject ambiguous matches, including blank pages.
-        func score(_ origin: Int, fine: Bool) -> Double {
-            let top = max(0,-origin)
-            let overlap = min(rows,height-origin) - top
+        func score(_ origin: Int, fine: Bool, floatingMask: [Bool]?, minBand: Int) -> Double {
+            let top = max(0, -origin)
+            let overlap = min(rows, height - origin) - top
             let pad = min(rows / 5, overlap / 3)
-            let shift = header+footer <= pad*2 ? max(0,header-pad)-max(0,footer-pad) : 0
-            let start = top + pad + shift
-            let end = top + overlap - pad + shift
-            let maxErrors = (overlap-pad*2)*(right-left)/500
-            let step = fine ? 1 : max(1,(end-start)/44)
-            let budget = 4 * ((end-start+step-1)/step) * ((right-left+3)/4)
+            let shift = header + footer <= pad * 2 ? max(0, header - pad) - max(0, footer - pad) : 0
+            var start = top + pad + shift
+            var end = top + overlap - pad + shift
+            // 当顶栏/底栏超过 20% 视口高度时，强制避开固定栏区域，防止污染正文比对
+            if header > rows / 5 {
+                start = max(start, max(header, header - origin))
+            }
+            if footer > rows / 5 {
+                end = min(end, min(rows - footer, height - footer - origin))
+            }
+            guard end - start >= minBand else { return .infinity }
+            let maxErrors = (end - start) * (right - left) / 500
+            let step = fine ? 1 : max(1, (end - start) / 44)
+            let budget = 4 * ((end - start + step - 1) / step) * ((right - left + 3) / 4)
             var cost = 0, count = 0, ink = 0, wrong = 0
             for y in stride(from: start, to: end, by: step) {
                 if !fine && cost >= budget { return .infinity }
-                let a = (y+origin)*columns, b = y*columns
+                let a = (y + origin) * columns, b = y * columns
                 for x in stride(from: left, to: right, by: fine ? 1 : 4) {
-                    let diff = abs(Int(page[a+x])-Int(next[b+x]))
+                    if let fm = floatingMask {
+                        if fm[b + x] { continue }
+                        let py = y + origin - offset
+                        if py >= 0 && py < rows && fm[py * columns + x] { continue }
+                    }
+                    let diff = abs(Int(page[a + x]) - Int(next[b + x]))
                     cost += diff
                     count += 1
                     if fine {
@@ -110,39 +161,70 @@ struct ScrollJoin {
                             wrong += 1
                             if wrong > maxErrors { return .infinity }
                         }
-                        if abs(Int(next[b+x])-Int(next[b+x-1])) > 6 { ink += 1 }
+                        if abs(Int(next[b + x]) - Int(next[b + x - 1])) > 6 { ink += 1 }
                     }
                 }
             }
+            guard count > 0 else { return .infinity }
             // Horizontal stripes have vertical detail but no horizontal edges.
             if fine && ink < count / 600 {
-                for y in (start+1)..<end {
-                    let i = y*columns+(left+right)/2
-                    if abs(Int(next[i])-Int(next[i-columns])) > 6 { ink += right-left }
+                for y in (start + 1)..<end {
+                    let i = y * columns + (left + right) / 2
+                    if abs(Int(next[i]) - Int(next[i - columns])) > 6 { ink += right - left }
                 }
             }
-            if fine && (ink < max(5,count/600) || wrong * 500 > count || wrong * 20 > ink) { return .infinity }
-            return Double(cost)/Double(max(1,count))
+            if fine && (ink < max(5, count / 600) || wrong * 500 > count || wrong * 20 > ink) { return .infinity }
+            return Double(cost) / Double(max(1, count))
         }
         let bottom = height - rows
-        let reach = rows*3/5
-        func match(_ range: ClosedRange<Int>) -> Int? {
-            var candidates = [(Int,Double)]()
+        let reach = rows * 3 / 5
+        let wideReach = rows * 3 / 4
+        enum MatchOutcome { case hit(Int), ambiguous, none }
+        func match(_ range: ClosedRange<Int>, floatingMask: [Bool]? = nil, minBand: Int = 16) -> MatchOutcome {
+            var candidates = [(Int, Double)]()
             for y in range {
-                let cost = score(y,fine:false)
-                if cost < 4 { candidates.append((y,cost)) }
+                let cost = score(y, fine: false, floatingMask: floatingMask, minBand: minBand)
+                if cost < 4 { candidates.append((y, cost)) }
             }
             let bestFew = candidates.sorted { $0.1 < $1.1 }.prefix(20)
-            let verified = bestFew.map { ($0.0,score($0.0,fine:true)) }.sorted { $0.1 < $1.1 }
-            guard let best = verified.first, best.1 < 0.45,
-                  !verified.contains(where: { abs($0.0-best.0)>2 && $0.1 < best.1+0.08 }) else { return nil }
-            return best.0
+            let verified = bestFew.map { ($0.0, score($0.0, fine: true, floatingMask: floatingMask, minBand: minBand)) }.sorted { $0.1 < $1.1 }
+            guard let best = verified.first, best.1 < 0.45 else { return .none }
+            if verified.contains(where: { abs($0.0 - best.0) > 2 && $0.1 < best.1 + 0.08 }) {
+                return .ambiguous
+            }
+            return .hit(best.0)
         }
-        let local = (offset-reach)...(offset+reach)
-        let full = (-reach)...(bottom+reach)
-        // A large jump through already captured rows can still land on a known
-        // part of the page. No unverified space is ever inserted between frames.
-        guard let y = match(local) ?? (local == full ? nil : match(full)) else { return .mismatch }
+        let local = (offset - reach)...(offset + reach)
+        let full = (-reach)...(bottom + reach)
+        // 主通道：严格全像素匹配；遇歧义直接拒接；仅在完全未命中时走增强兜底（完整宽跨度快滑 / 局部悬浮工具条掩码）
+        let matchedY: Int? = {
+            switch match(local) {
+            case .hit(let y): return y
+            case .ambiguous: return nil
+            case .none: break
+            }
+            if local != full {
+                switch match(full) {
+                case .hit(let y): return y
+                case .ambiguous: return nil
+                case .none: break
+                }
+            }
+            let wideMinBand = max(36, rows / 10)
+            let wideLocal = (offset - wideReach)...(offset + wideReach)
+            switch match(wideLocal, minBand: wideMinBand) {
+            case .hit(let y): return y
+            case .ambiguous: return nil
+            case .none: break
+            }
+            if let fm = buildFloatingMask() {
+                if case .hit(let y) = match(local, floatingMask: fm, minBand: max(32, rows / 10)) {
+                    return y
+                }
+            }
+            return nil
+        }()
+        guard let y = matchedY else { return .mismatch }
         guard abs(y-offset) >= 2 else { return .same }
         if (0...bottom).contains(y) {
             offset = y

@@ -45,7 +45,7 @@ enum PreferencesTab: Int, CaseIterable {
         switch self {
         case .about: Image(systemName: "info.circle")
         case .general: Image(systemName: "gearshape.fill")
-        case .menuBar: Image(nsImage: OrganizerGlyph.expand).renderingMode(.template)
+        case .menuBar: Image(nsImage: OrganizerGlyph.sidebar).renderingMode(.template)
         case .windows: Image(systemName: "rectangle.split.2x1.fill")
         case .capture: Image(systemName: "camera.viewfinder")
         case .clipboard: Image(systemName: "list.clipboard.fill")
@@ -148,12 +148,14 @@ final class PreferencesViewModel: ObservableObject {
 
     // Menu Bar Capsule Organizer
     @Published var menuBarEnabled: Bool = false
-    @Published var menuBarHoverToExpand: Bool = false
+    @Published var menuBarHoverToExpand: Bool = true
     @Published var menuBarRowMode: MenuBarRowMode = .automatic
+    @Published var menuBarIconStyle: MenuBarToggleIconStyle = .chevron
     struct PreviousPlacement {
         let itemID: String
         let placement: MenuBarItemPlacement
         let order: [String]
+        let mainOrder: [String]?
         let neighbor: String?
         let after: Bool
     }
@@ -181,10 +183,23 @@ final class PreferencesViewModel: ObservableObject {
     @Published var menuBarAutoHideDelay: MenuBarAutoHideDelay = .normal
     @Published var menuBarAlwaysHiddenKeys: [String] = []
     @Published var menuBarCustomOrderKeys: [String] = []
+    @Published var menuBarMainOrderKeys: [String]?
+    private var menuBarKnownBundleIDs: [String] = []
     @Published var menuBarScannedItems: [MenuBarAppItem] = []
     @Published var menuBarHasConflict: Bool = false
     @Published var menuBarScanning: Bool = false
     @Published var menuBarMovingItemID: String? = nil
+    struct PendingTap {
+        let item: MenuBarAppItem
+        let from: MenuBarItemPlacement
+        let deadline: TimeInterval
+    }
+    @Published private(set) var pendingTaps: [PendingTap] = []
+    private var nextTapTime: TimeInterval = 0
+    private var tapWork: DispatchWorkItem?
+    private var queuedInput: MenuBarInputStamp?
+    var canContinueOrganizerTaps: () -> Bool = { true }
+    @Published var menuBarQueueNotice: String?
 
     // AI
     @Published var aiEnabled: Bool = false
@@ -357,11 +372,14 @@ final class PreferencesViewModel: ObservableObject {
         let barCfg = prefs.effectiveMenuBarOrganizer
         if menuBarEnabled != barCfg.enabled { menuBarEnabled = barCfg.enabled }
         if menuBarHoverToExpand != barCfg.hoverToExpand { menuBarHoverToExpand = barCfg.hoverToExpand }
-        menuBarRowMode = barCfg.rowMode
+        if menuBarRowMode != barCfg.rowMode { menuBarRowMode = barCfg.rowMode }
+        if menuBarIconStyle != barCfg.iconStyle { menuBarIconStyle = barCfg.iconStyle }
         let nextDelay = barCfg.effectiveAutoHideDelay
         if menuBarAutoHideDelay != nextDelay { menuBarAutoHideDelay = nextDelay }
         if menuBarAlwaysHiddenKeys != barCfg.alwaysHiddenKeys { menuBarAlwaysHiddenKeys = barCfg.alwaysHiddenKeys }
         if menuBarCustomOrderKeys != barCfg.customOrderKeys { menuBarCustomOrderKeys = barCfg.customOrderKeys }
+        if menuBarMainOrderKeys != barCfg.mainBarOrderKeys { menuBarMainOrderKeys = barCfg.mainBarOrderKeys }
+        menuBarKnownBundleIDs = barCfg.knownCapsuleBundleIDs
         if selectedTab == .menuBar {
             refreshMenuBarItems()
         }
@@ -948,10 +966,16 @@ final class PreferencesViewModel: ObservableObject {
         )
     }
 
+    /// 常驻栏始终以真实屏幕顶部菜单栏从左到右的物理坐标为准，彻底杜绝设置页顺序与真顶栏左右相反
     var menuBarMainItems: [MenuBarAppItem] {
         menuBarScannedItems
             .filter { $0.section == .mainBar }
-            .sorted { $0.cgFrame.minX < $1.cgFrame.minX }
+            .sorted { lhs, rhs in
+                if abs(lhs.cgFrame.minX - rhs.cgFrame.minX) > 0.5 {
+                    return lhs.cgFrame.minX < rhs.cgFrame.minX
+                }
+                return lhs.id < rhs.id
+            }
     }
 
     func refreshMenuBarItems() {
@@ -959,6 +983,7 @@ final class PreferencesViewModel: ObservableObject {
         MenuBarOrganizerController.shared.refreshScanForSettings { [weak self] items, conflict in
             guard let self = self else { return }
             self.menuBarScanning = false
+            guard self.menuBarMovingItemID == nil else { return }
             self.menuBarScannedItems = items
             self.menuBarHasConflict = conflict
             self.accessibilityEnabled = WindowManager.hasAccessibilityPermission
@@ -967,9 +992,15 @@ final class PreferencesViewModel: ObservableObject {
 
     func setMenuBarEnabled(_ enabled: Bool) {
         guard !isReloading else { return }
+        if !enabled { cancelPendingTaps() }
         placementFailure = nil
         menuBarEnabled = enabled
         saveAndApplyMenuBarConfig(showCapsulePreview: enabled)
+        let updatedPrefs = ExternalToolManager.loadPreferences()
+        let combos = updatedPrefs.effectiveHotkeys
+        hotkeys = combos
+        WindowManager.shared.applyCaptureHotkeys(combos)
+        hotkeyStatuses = currentHotkeyStatuses()
         if enabled {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
                 self?.refreshMenuBarItems()
@@ -996,7 +1027,7 @@ final class PreferencesViewModel: ObservableObject {
             self?.refreshMenuBarItems()
         }
         ToastHUD.shared.show(
-            message: L("已将 ‹ 复位到主栏可见位置", "Reset ‹ Position to Main Bar"),
+            message: L("已重置收纳入口的位置", "Tray icon position reset"),
             symbol: "arrow.counterclockwise",
             tint: .systemBlue
         )
@@ -1012,6 +1043,61 @@ final class PreferencesViewModel: ObservableObject {
         return menuBarCapsuleItems.filter { placement(of: $0) == section }
     }
 
+    // 只暂存明确点中的图标。拖动、重试和撤销仍然需要最新布局。
+    func tapMenuBarItem(_ item: MenuBarAppItem, from: MenuBarItemPlacement) {
+        guard menuBarEnabled, !isReloading, menuBarMovingItemID != item.id,
+              !pendingTaps.contains(where: { $0.item.id == item.id }),
+              let live = menuBarScannedItems.first(where: { MenuBarOrganizerLogic.sameItem($0, item) }),
+              placement(of: live) == from else { return }
+        if menuBarMovingItemID != nil || tapWork != nil || nextTapTime > ProcessInfo.processInfo.systemUptime {
+            guard pendingTaps.count < 2 else { return }
+            queuedInput = .current()
+            pendingTaps.append(PendingTap(item: live, from: from, deadline: ProcessInfo.processInfo.systemUptime + 1.5))
+            if menuBarMovingItemID == nil && tapWork == nil { continuePendingTaps() }
+            return
+        }
+        setMenuBarItemPlacement(live, to: from == .capsule ? .mainBar : .capsule, tapped: true)
+    }
+
+    func cancelPendingTaps(showNotice: Bool = false) {
+        if showNotice, !pendingTaps.isEmpty {
+            let names = pendingTaps.map { $0.item.appName }.joined(separator: "、")
+            menuBarQueueNotice = L("已取消移动「\(names)」，需要时请重新点击。", "Move canceled for \(names). Click again to move.")
+        }
+        queuedInput = nil
+        tapWork?.cancel()
+        tapWork = nil
+        if !pendingTaps.isEmpty { pendingTaps.removeAll() }
+    }
+
+    private func continuePendingTaps() {
+        guard !pendingTaps.isEmpty else { return }
+        let wait = nextTapTime - ProcessInfo.processInfo.systemUptime
+        if wait > 0 {
+            let work = DispatchWorkItem { [weak self] in
+                self?.tapWork = nil
+                self?.continuePendingTaps()
+            }
+            tapWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+            return
+        }
+        // 系统重排菜单栏也会让窗口失焦。只有出现新的用户输入或窗口状态变化才中断。
+        let tap = pendingTaps[0]
+        guard queuedInput == .current(), canContinueOrganizerTaps(),
+              ProcessInfo.processInfo.systemUptime <= tap.deadline, !menuBarHasConflict,
+              let live = menuBarScannedItems.first(where: { MenuBarOrganizerLogic.sameItem($0, tap.item) }),
+              placement(of: live) == tap.from else {
+            cancelPendingTaps(showNotice: true)
+            return
+        }
+        pendingTaps.removeFirst()
+        if pendingTaps.isEmpty { queuedInput = nil }
+        setMenuBarItemPlacement(live, to: tap.from == .capsule ? .mainBar : .capsule, tapped: true)
+        // 解除隐藏只改本地配置，不会收到系统移动回调。
+        if menuBarMovingItemID == nil { continuePendingTaps() }
+    }
+
     func undoLastPlacement() {
         guard let undo = undoPlacement, let item = menuBarScannedItems.first(where: { $0.id == undo.itemID }) else {
             undoPlacement = nil
@@ -1021,23 +1107,36 @@ final class PreferencesViewModel: ObservableObject {
     }
 
     func setMenuBarItemPlacement(_ item: MenuBarAppItem, to destination: MenuBarItemPlacement,
-                                 at anchor: String? = nil, restoring: PreviousPlacement? = nil) {
+                                 at anchor: String? = nil, restoring: PreviousPlacement? = nil, tapped: Bool = false) {
         guard !isReloading, menuBarEnabled, menuBarMovingItemID == nil else { return }
+        if !tapped { cancelPendingTaps() }
+        menuBarQueueNotice = nil
         placementFailure = nil
         let from = placement(of: item)
         let current = items(in: from)
         guard let index = current.firstIndex(where: { $0.id == item.id }) else { return }
+        // 撤销要还原系统菜单栏的实际位置。设置页的左栏可能已按点击顺序排列。
+        let original = from == .mainBar ? current.sorted { $0.cgFrame.minX < $1.cgFrame.minX } : current
+        let originalIndex = original.firstIndex { $0.id == item.id } ?? index
         let previous = PreviousPlacement(itemID: item.id, placement: from, order: menuBarCustomOrderKeys,
-            neighbor: current.count < 2 ? nil : current[index == 0 ? 1 : index - 1].id, after: index != 0)
+            mainOrder: menuBarMainOrderKeys,
+            neighbor: original.count < 2 ? nil : original[originalIndex == 0 ? 1 : originalIndex - 1].id,
+            after: originalIndex != 0)
         let target: MenuBarAppItem.Section = destination == .mainBar ? .mainBar : .capsule
         let destItems = items(in: destination)
-        let neighbor = destItems.first { $0.id == anchor && $0.id != item.id }
-        let destIndex = destItems.firstIndex { $0.id == neighbor?.id }
+        let explicitNeighbor = destItems.first { $0.id == anchor && $0.id != item.id }
+        // 点按只换组。只有明确拖到某一项或撤销时，才指定相邻图标。
+        if anchor != nil && explicitNeighbor == nil && restoring == nil {
+            placementFailure = PlacementFailure(itemID: item.id, destination: destination,
+                anchor: nil, restoring: nil, message: L("原来的落点已消失，请重新选择位置。", "The destination disappeared. Choose a new position."))
+            return
+        }
+        let destIndex = destItems.firstIndex { $0.id == explicitNeighbor?.id }
         let after = restoring?.after ?? (from == destination && index < (destIndex ?? index))
-        guard restoring != nil || from != destination || neighbor != nil else { return }
+        guard restoring != nil || from != destination || explicitNeighbor != nil else { return }
 
         // 跨分组时，等系统确认图标已经移动后再保存隐藏状态，避免失败后留下错误配置。
-        let commit = { [weak self] in
+        let commit = { [weak self] (confirmedItems: [MenuBarAppItem]) in
             guard let self else { return }
             if from != destination {
                 self.menuBarAlwaysHiddenKeys.removeAll { $0 == item.id || $0 == item.bundleID }
@@ -1045,43 +1144,114 @@ final class PreferencesViewModel: ObservableObject {
             }
             if let restoring {
                 self.menuBarCustomOrderKeys = restoring.order
-            } else if destination == .capsule || (destination == .hidden && neighbor != nil) {
-                // 只重排拖动开始时的那一组，重扫找不到的图标也不应丢失位置。
-                let ids = destItems.map(\.id) + (from == destination ? [] : [item.id])
-                if let to = MenuBarOrganizerLogic.dropIndex(ids, moving: item.id, anchor: neighbor?.id, after: after) {
-                    self.menuBarCustomOrderKeys = MenuBarOrganizerLogic.reordered(ids, moving: item.id, to: to, stored: self.menuBarCustomOrderKeys)
+                self.menuBarMainOrderKeys = restoring.mainOrder
+            } else if destination != .hidden || explicitNeighbor != nil {
+                // 移出栏按原顺序自然前移。移入栏沿用点击前的格子，忽略系统把新图标插到最左端的坐标。
+                let pinned = destination == .mainBar
+                let stored = pinned ? (self.menuBarMainOrderKeys ?? []) : self.menuBarCustomOrderKeys
+                let order: [String]
+                if explicitNeighbor == nil && from != destination {
+                    let visible = pinned
+                        ? MenuBarOrganizerLogic.mainItemsForSettings(from: confirmedItems, order: stored)
+                        : MenuBarOrganizerLogic.allCapsuleItemsForSettings(
+                            from: confirmedItems, customOrderKeys: stored
+                        ).filter { self.placement(of: $0) == .capsule }
+                    order = MenuBarOrganizerLogic.appendingToEnd(
+                        existingVisibleIDs: destItems.map(\.id) + visible.map(\.id),
+                        moving: item.id, stored: stored)
+                } else {
+                    let ids = destItems.map(\.id) + (from == destination ? [] : [item.id])
+                    guard let to = MenuBarOrganizerLogic.dropIndex(ids, moving: item.id,
+                        anchor: explicitNeighbor?.id, after: after) else { return }
+                    order = MenuBarOrganizerLogic.reordered(ids, moving: item.id, to: to, stored: stored)
+                }
+                if pinned {
+                    // 常驻栏顺序直接同步为已确认扫描中屏幕顶栏的真实从左到右物理顺序
+                    self.menuBarMainOrderKeys = confirmedItems
+                        .filter { $0.section == .mainBar }
+                        .sorted { $0.cgFrame.minX < $1.cgFrame.minX }
+                        .map(\.id)
+                } else {
+                    self.menuBarCustomOrderKeys = order
                 }
             }
             self.undoPlacement = restoring == nil ? previous : nil
             self.saveAndApplyMenuBarConfig()
         }
-        if item.section == target && (target == .capsule || neighbor == nil) {
-            commit()
+        if item.section == target && (target == .capsule || explicitNeighbor == nil) {
+            commit(menuBarScannedItems)
             return
         }
         menuBarMovingItemID = item.id
-        MenuBarOrganizerController.shared.moveItem(item, to: target, adjacentTo: target == .mainBar ? neighbor : nil, after: after) { [weak self] result in
+        let applyMoveResult: (MenuBarScanner.MoveResult) -> Void = { [weak self] result in
             guard let self else { return }
             self.menuBarMovingItemID = nil
-            self.menuBarScannedItems = MenuBarOrganizerController.shared.latestScannedItems
-            guard self.menuBarEnabled else { return }
-            if result == .moved {
-                commit()
+            let skipped = self.pendingTaps.map { $0.item.appName }.joined(separator: "、")
+            if result != .moved || !self.menuBarEnabled { self.cancelPendingTaps() }
+            guard self.menuBarEnabled else {
+                self.menuBarScannedItems = MenuBarOrganizerController.shared.latestScannedItems
                 return
             }
-            let message: String
+            if result == .moved {
+                // 先写入新排序再刷新扫描列表，消除移入瞬间先闪到前排再跳到末尾的视觉抖动
+                let confirmedItems = MenuBarOrganizerController.shared.latestScannedItems
+                commit(confirmedItems)
+                self.menuBarScannedItems = confirmedItems
+                // 系统已更新分组，但其余图标可能仍在滑动。首个点击不等待，只有连续换组需要留出间隔。
+                self.nextTapTime = ProcessInfo.processInfo.systemUptime + 0.10
+                self.continuePendingTaps()
+                return
+            }
+            self.menuBarScannedItems = MenuBarOrganizerController.shared.latestScannedItems
+            var message: String
             switch result {
             case .notPermitted:
                 self.accessibilityEnabled = false
                 return
-            case .itemNotVisible:
-                message = L("「\(item.appName)」被挡住了。请腾出菜单栏空间或换屏重试。", "Make room in the menu bar or try another display for \(item.appName).")
+            case .layoutChanged:
+                message = L("菜单栏位置有变化，已重新读取图标。", "Menu bar changed. Icons have been refreshed.")
+            case .interrupted:
+                message = L("鼠标正在使用，已停止移动。", "Pointer in use. Move stopped.")
             case .failed, .dragSent, .moved:
-                message = L("「\(item.appName)」没移到目标位置。", "Couldn’t move \(item.appName).")
+                if let actual = self.menuBarScannedItems.first(where: { MenuBarOrganizerLogic.sameItem($0, item) }) {
+                    let position = self.placement(of: actual).title
+                    message = L("「\(item.appName)」仍在「\(position)」，未确认目标位置。", "Could not confirm the move. \(item.appName) is in \(position).")
+                } else {
+                    message = L("没有找到「\(item.appName)」，请刷新列表。", "Could not find \(item.appName). Refresh the list.")
+                }
             }
+            if !skipped.isEmpty { message += L("已取消移动「\(skipped)」。", " Canceled move for \(skipped).") }
             self.placementFailure = PlacementFailure(itemID: item.id, destination: destination,
                 anchor: anchor, restoring: restoring, message: message)
         }
+
+        // 点击移到顶部（无显式拖拽锚点）时，优先放到当前真顶栏最右侧常驻图标之后，保证真顶栏与设置页都在末尾追加
+        let resolvedNeighbor: MenuBarAppItem?
+        let resolvedAfter: Bool
+        if target == .mainBar {
+            if let explicitNeighbor {
+                resolvedNeighbor = explicitNeighbor
+                resolvedAfter = after
+            } else if restoring == nil,
+                      let rightmost = MenuBarOrganizerLogic.rightmostPinnedItem(in: menuBarScannedItems, excluding: item.id) {
+                resolvedNeighbor = rightmost
+                resolvedAfter = true
+            } else {
+                resolvedNeighbor = nil
+                resolvedAfter = after
+            }
+        } else {
+            resolvedNeighbor = nil
+            resolvedAfter = after
+        }
+
+        MenuBarOrganizerController.shared.moveItem(
+            item,
+            to: target,
+            adjacentTo: resolvedNeighbor,
+            after: resolvedAfter,
+            completion: applyMoveResult
+        )
     }
 
     func setMenuBarHoverToExpand(_ enabled: Bool) {
@@ -1102,15 +1272,27 @@ final class PreferencesViewModel: ObservableObject {
         saveAndApplyMenuBarConfig()
     }
 
+    func setMenuBarIconStyle(_ style: MenuBarToggleIconStyle) {
+        guard !isReloading, menuBarIconStyle != style else { return }
+        menuBarIconStyle = style
+        saveAndApplyMenuBarConfig()
+    }
+
     private func saveAndApplyMenuBarConfig(showCapsulePreview: Bool = false) {
         var prefs = ExternalToolManager.loadPreferences()
+        // 保留控制器在后台可能刚刚更新过的已知收纳应用基线
+        let latestKnown = prefs.menuBarOrganizer?.knownCapsuleBundleIDs ?? menuBarKnownBundleIDs
+        menuBarKnownBundleIDs = latestKnown
         let cfg = MenuBarOrganizerConfig(
             enabled: menuBarEnabled,
             hoverToExpand: menuBarHoverToExpand,
             rowMode: menuBarRowMode,
+            iconStyle: menuBarIconStyle,
             autoHideDelaySeconds: menuBarAutoHideDelay.rawValue,
             customOrderKeys: menuBarCustomOrderKeys,
-            alwaysHiddenKeys: menuBarAlwaysHiddenKeys
+            mainBarOrderKeys: menuBarMainOrderKeys,
+            alwaysHiddenKeys: menuBarAlwaysHiddenKeys,
+            knownCapsuleBundleIDs: latestKnown
         )
         prefs.menuBarOrganizer = cfg
         ExternalToolManager.savePreferences(prefs)
@@ -1145,14 +1327,18 @@ final class PreferencesWindowController: NSWindowController {
             win?.orderOut(nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { WindowManager.shared.perform(action) }
         }
+        viewModel.canContinueOrganizerTaps = { [weak win, weak viewModel] in
+            guard let win, viewModel?.selectedTab == .menuBar else { return false }
+            return win.isVisible && !win.isMiniaturized && win.isOnActiveSpace
+        }
         let organizer = MenuBarOrganizerController.shared
         organizer.onScanUpdated = { [weak viewModel] items, conflict in
             guard let vm = viewModel, vm.selectedTab == .menuBar else { return }
             if let failure = vm.placementFailure, !items.contains(where: { $0.id == failure.itemID }) {
                 vm.placementFailure = nil
             }
-            vm.menuBarScannedItems = items
             vm.menuBarHasConflict = conflict
+            if vm.menuBarMovingItemID == nil { vm.menuBarScannedItems = items }
         }
         organizer.onOrderChanged = { [weak viewModel] order in
             viewModel?.menuBarCustomOrderKeys = order
@@ -1163,6 +1349,9 @@ final class PreferencesWindowController: NSWindowController {
             viewModel?.menuBarEnabled = enabled
             viewModel?.undoPlacement = nil
             viewModel?.placementFailure = nil
+        }
+        organizer.onConfigMutatedFromCapsule = { [weak self] in
+            self?.reloadData()
         }
         win.center()
     }
@@ -1218,12 +1407,24 @@ private struct ProMark: View {
 
     var body: some View {
         let dark = scheme == .dark
+        let fg = selected
+            ? Color(red: 1.0, green: 0.94, blue: 0.78)
+            : (dark ? Color(red: 0.98, green: 0.82, blue: 0.45) : Color(red: 0.56, green: 0.35, blue: 0.03))
+        let bg = selected
+            ? Color.white.opacity(0.18)
+            : (dark ? Color(red: 0.95, green: 0.72, blue: 0.24).opacity(0.16) : Color(red: 0.95, green: 0.74, blue: 0.24).opacity(0.20))
+        let border = selected
+            ? Color.white.opacity(0.26)
+            : (dark ? Color(red: 0.98, green: 0.80, blue: 0.40).opacity(0.30) : Color(red: 0.72, green: 0.48, blue: 0.08).opacity(0.24))
+
         Text("PRO")
-            .font(.system(size: 10, weight: .bold)).tracking(0.45)
-            .foregroundStyle(selected ? .white : (dark ? Color(red: 1, green: 0.87, blue: 0.60) : Color(red: 0.49, green: 0.27, blue: 0)))
-            .padding(.horizontal, 5).frame(height: 17)
-            .background(selected ? Color.white.opacity(0.18) : (dark ? Color(red: 0.37,green: 0.27,blue: 0.14) : Color(red: 1,green: 0.90,blue: 0.69)),
-                        in: RoundedRectangle(cornerRadius: 5))
+            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .tracking(0.5)
+            .foregroundStyle(fg)
+            .padding(.horizontal, 5.5)
+            .frame(height: 16)
+            .background(bg, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(border, lineWidth: 0.6))
             .fixedSize()
     }
 }
@@ -1336,7 +1537,7 @@ private struct PreferencesRootView: View {
         case .windows:
             Toggle(L("全局快捷键", "Global shortcuts"), isOn: Binding(get: { vm.windowHotkeysEnabled }, set: vm.setWindowHotkeys))
         case .clipboard:
-            ClipboardHistorySwitch()
+            ClipboardPauseButton(recording: .shared, history: .shared, shelf: .shared)
         case .ai:
             Toggle(L("启用助手", "Enable AI"), isOn: Binding(get: { vm.aiEnabled }, set: vm.setAIEnabled))
         default: EmptyView()
@@ -1554,7 +1755,7 @@ private struct CaptureSettingsTab: View {
 
     var body: some View {
         Form {
-            Section(L("截图工具条", "Capture toolbar")) {
+            Section(L("截图工具条预览", "Capture Toolbar Preview")) {
                 let ready = vm.currentAIConfigSnapshot.isReady
                 GeometryReader { geo in
                     CaptureToolbarPreview(aiReady: ready, width: geo.size.width - 18)
@@ -1574,7 +1775,7 @@ private struct CaptureSettingsTab: View {
             }
 
             Section {
-                ForEach(HotkeyAction.allCases.filter { $0 != .clipboard }, id: \.self) { action in
+                ForEach(HotkeyAction.allCases.filter { $0 != .clipboard && $0 != .menuBar }, id: \.self) { action in
                     HotkeySettingRow(vm: vm, action: action)
                 }
             } header: {
@@ -2199,6 +2400,21 @@ struct HotkeySettingRow: View {
     }
 }
 
+/// 布局图会直接操作窗口。悬停和按下时给出与侧栏一致的反馈。
+private struct WindowLayoutButtonStyle: ButtonStyle {
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.accentColor.opacity(configuration.isPressed ? 0.20 : (hovered ? 0.10 : 0)))
+                    .padding(.vertical, -4)
+            )
+            .onHover { hovered = $0 }
+    }
+}
+
 private struct WindowsSettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
 
@@ -2228,6 +2444,7 @@ private struct WindowsSettingsTab: View {
             } header: {
                 HStack {
                     Text(L("窗口布局", "Window Layout"))
+                    Text(L("点按布局立即生效", "Click a layout to apply it")).font(.callout).foregroundStyle(.secondary)
                     Spacer()
                     Button(L("撤销整理", "Undo")) { vm.onTriggerWindowAction?(.undoLastArrange) }.buttonStyle(.link)
                 }
@@ -2242,7 +2459,7 @@ private struct WindowsSettingsTab: View {
                 }.padding(.vertical, 5)
             } header: {
                 HStack {
-                    Text(L("移动上一个窗口", "Move previous window"))
+                    Text(L("点击移动上一个窗口", "Click to move the previous window"))
                     Spacer()
                     if NSScreen.screens.count > 1 {
                         Button(WindowAction.nextScreen.title) { vm.onTriggerWindowAction?(.nextScreen) }.buttonStyle(.link)
@@ -2295,7 +2512,7 @@ private struct WindowsSettingsTab: View {
                 }.frame(width: 48, height: 30.4)
                 Text(title).font(.callout).lineLimit(1).minimumScaleFactor(0.8)
             }.frame(maxWidth: .infinity).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(action.title)
+        }.buttonStyle(WindowLayoutButtonStyle()).accessibilityLabel(action.title)
             .help(action.title + (vm.windowHotkeysEnabled ? "  " + action.shortcutHint : ""))
     }
 
@@ -2323,7 +2540,8 @@ private struct WindowsSettingsTab: View {
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(WindowLayoutButtonStyle())
+            .help(L("立即应用", "Apply now") + " · " + name)
     }
 
     private func shortcutRow(_ label: String, _ keys: String) -> some View {

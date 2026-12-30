@@ -75,14 +75,35 @@ private struct ScrollTarget: Equatable {
         return nil
     }
 
+    static func cgPoint(fromCocoa point: CGPoint) -> CGPoint? {
+        if let screen = NSScreen.screens.first(where: { $0.frame.insetBy(dx: -1, dy: -1).contains(point) }),
+           let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value {
+            let bounds = CGDisplayBounds(id)
+            return CGPoint(
+                x: bounds.minX + (point.x - screen.frame.minX),
+                y: bounds.minY + (screen.frame.maxY - point.y)
+            )
+        }
+        guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        return CGPoint(x: point.x, y: top - point.y)
+    }
+
     func scroll(_ amount: Int) -> Bool {
-        guard AXIsProcessTrusted(), Self.at(point) == self,
-              let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+        guard AXIsProcessTrusted(), Self.at(point) == self else { return false }
+        // Chrome / Electron / 微信大多只响应当前真实鼠标指针所在区域的滚轮，
+        // 点击小窗“自动滚动 / 补上这段”后把指针轻轻移入选区中心再投递连续像素滚轮事件。
+        if let cur = Self.cgPoint(fromCocoa: NSEvent.mouseLocation),
+           hypot(cur.x - point.x, cur.y - point.y) > 48 {
+            CGWarpMouseCursorPosition(point)
+        }
+        let src = CGEventSource(stateID: .combinedSessionState)
+        guard let event = CGEvent(scrollWheelEvent2Source: src, units: .pixel, wheelCount: 1,
                                   wheel1: Int32(-amount), wheel2: 0, wheel3: 0) else { return false }
         event.setIntegerValueField(.eventSourceUserData, value: Self.scrollMarker)
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
         event.location = point
         event.flags = []
-        event.postToPid(pid)
+        event.post(tap: .cgSessionEventTap)
         return true
     }
 }
@@ -104,6 +125,9 @@ final class ScrollSession: ObservableObject {
     private var displayObserver: NSObjectProtocol?
     private var inputObserver: Any?
     private var escapeObserver: Any?
+    private var globalKeyObserver: Any?
+    private var keyEventTap: CFMachPort?
+    private var keyEventTapSource: CFRunLoopSource?
     private var rect = CGRect.zero
     private var screen: NSScreen?
     private var backdrop: CGImage?
@@ -165,6 +189,7 @@ final class ScrollSession: ObservableObject {
                   badge.shortcut?(event) == true else { return event }
             return nil
         }
+        installSessionKeyInterceptor()
         badge.contentView = NSHostingView(rootView: ScrollBadge(session:self))
         for side in [CGRectEdge.minXEdge,.maxXEdge,.minYEdge,.maxYEdge] {
             let line = NSPanel(contentRect:.zero,styleMask:[.nonactivatingPanel,.borderless],backing:.buffered,defer:false)
@@ -364,11 +389,10 @@ final class ScrollSession: ObservableObject {
         guard task != nil else { return }
         let location = NSEvent.mouseLocation
         if !rect.contains(location) {
-            guard let target, let top = NSScreen.screens.first?.frame.maxY,
-                  let hovered = ScrollTarget.at(CGPoint(x:location.x, y:top-location.y)),
+            guard let target, let cgLoc = ScrollTarget.cgPoint(fromCocoa: location),
+                  let hovered = ScrollTarget.at(cgLoc),
                   hovered.pid == target.pid, hovered.window == target.window else { return }
         }
-        if panel?.isKeyWindow == false { panel?.makeKey() }
         wheels += 1
         requestFrame?()
         // Direction is only a hint for recovery. Inertia and event delivery
@@ -512,7 +536,6 @@ final class ScrollSession: ObservableObject {
                 return
             }
             if !review, let png = encoded.png, Self.copyPNG(png, to: .general) {
-                ProShelf.shared.ignoreCurrentChange()
                 ToastHUD.shared.show(message: L("已复制长截图", "Screenshot copied"), symbol: "checkmark.circle.fill")
                 return
             }
@@ -520,7 +543,6 @@ final class ScrollSession: ObservableObject {
             if review || !Self.copy(result, to: .general) {
                 PreviewTools.shared.review(result, redact: false)
             } else {
-                ProShelf.shared.ignoreCurrentChange()
                 ToastHUD.shared.show(message: L("已复制长截图", "Screenshot copied"), symbol: "checkmark.circle.fill")
             }
         }
@@ -540,9 +562,96 @@ final class ScrollSession: ObservableObject {
         return board.writeObjects([image])
     }
 
+    /// 在目标应用内滚动时也能可靠响应 Esc / 回车 / ⌘C / ⌘Z，避免焦点离开小窗导致热键失灵或误发聊天消息
+    private func installSessionKeyInterceptor() {
+        removeSessionKeyInterceptor()
+        if AXIsProcessTrusted() {
+            let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            let refcon = Unmanaged.passUnretained(self).toOpaque()
+            if let tap = CGEvent.tapCreate(
+                tap: .cgSessionEventTap,
+                place: .headInsertEventTap,
+                options: .defaultTap,
+                eventsOfInterest: mask,
+                callback: { _, type, event, userInfo in
+                    guard let userInfo else { return Unmanaged.passUnretained(event) }
+                    let session = Unmanaged<ScrollSession>.fromOpaque(userInfo).takeUnretainedValue()
+                    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                        if let activeTap = session.keyEventTap {
+                            CGEvent.tapEnable(tap: activeTap, enable: true)
+                        }
+                        return Unmanaged.passUnretained(event)
+                    }
+                    guard type == .keyDown, session.running, !session.finishing else {
+                        return Unmanaged.passUnretained(event)
+                    }
+                    let kc = event.getIntegerValueField(.keyboardEventKeycode)
+                    let relevant: CGEventFlags = [.maskCommand, .maskControl, .maskAlternate, .maskShift]
+                    let mods = event.flags.intersection(relevant)
+                    let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                    if mods.isEmpty && kc == 53 { // Esc
+                        DispatchQueue.main.async { session.cancel() }
+                        return nil
+                    }
+                    if mods.isEmpty && (kc == 36 || kc == 76) { // Return / Enter
+                        if !isRepeat { DispatchQueue.main.async { session.finish(review: false) } }
+                        return nil
+                    }
+                    if mods == .maskCommand && kc == 8 { // ⌘C
+                        if !isRepeat { DispatchQueue.main.async { session.finish(review: false) } }
+                        return nil
+                    }
+                    if mods == .maskCommand && kc == 6 { // ⌘Z
+                        if !isRepeat { DispatchQueue.main.async { session.undo() } }
+                        return nil
+                    }
+                    return Unmanaged.passUnretained(event)
+                },
+                userInfo: refcon
+            ) {
+                let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+                CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+                CGEvent.tapEnable(tap: tap, enable: true)
+                keyEventTap = tap
+                keyEventTapSource = source
+                return
+            }
+        }
+        // 未授权辅助功能时用全局监听器兜底（不吞事件，但仍可响应 Esc / 回车 / ⌘C / ⌘Z）
+        globalKeyObserver = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.running, !self.finishing else { return }
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if flags.isEmpty && event.keyCode == 53 {
+                DispatchQueue.main.async { self.cancel() }
+            } else if (flags.isEmpty && [36, 76].contains(event.keyCode))
+                        || (flags == .command && event.charactersIgnoringModifiers?.lowercased() == "c") {
+                if !event.isARepeat { DispatchQueue.main.async { self.finish(review: false) } }
+            } else if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "z" {
+                if !event.isARepeat { DispatchQueue.main.async { self.undo() } }
+            }
+        }
+    }
+
+    private func removeSessionKeyInterceptor() {
+        if let tap = keyEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            if let source = keyEventTapSource {
+                CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            }
+            CFMachPortInvalidate(tap)
+            keyEventTap = nil
+            keyEventTapSource = nil
+        }
+        if let globalKeyObserver {
+            NSEvent.removeMonitor(globalKeyObserver)
+            self.globalKeyObserver = nil
+        }
+    }
+
     func cancel() {
         // Only counters, never screen pixels, window titles or clipboard contents.
         log.info("frames=\(self.received,privacy:.public) wheels=\(self.wheels,privacy:.public) joins=\(self.joined,privacy:.public) misses=\(self.rejected,privacy:.public)")
+        removeSessionKeyInterceptor()
         session = UUID()
         task?.cancel()
         requestFrame = nil
