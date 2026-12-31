@@ -50,7 +50,6 @@ struct AboutSettingsTab: View {
         .flatMap { NSImage(contentsOf: $0) }
     private static let site = URL(string: "https://leeue14.github.io/SparkDot/")!
     private static let repo = URL(string: AppConfig.githubRepoURL)!
-    private static let afdian = URL(string: AppConfig.afdianURL)!
 
     var body: some View {
         ScrollViewReader { reader in
@@ -195,22 +194,6 @@ struct AboutSettingsTab: View {
                            "SparkDot is built and maintained in my spare time. If it saves you time every day, your optional tip helps cover the annual Apple notarization fee so future installs open smoothly."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                    Link(destination: Self.afdian) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "heart.fill")
-                                .font(.caption)
-                                .foregroundStyle(.orange)
-                            Text(L("习惯用电脑浏览器？也可前往爱发电支持", "Prefer desktop browser? Support on Afdian"))
-                            Image(systemName: "arrow.up.right")
-                                .font(.caption2.weight(.semibold))
-                        }
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(Color.primary.opacity(0.05), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }.padding(16)
             }
         }.settingsCard()

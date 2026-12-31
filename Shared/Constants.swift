@@ -7,7 +7,6 @@ enum AppConfig {
     static let authorNameEn = "Coder Lee"
     static let douyinName = "程序员Lee"
     static let githubRepoURL = "https://github.com/leeue14/SparkDot"
-    static let afdianURL = "https://ifdian.net/a/leeue"
     static let appBundleID = "io.github.leeue14.SparkDot"
     static let extensionBundleID = "io.github.leeue14.SparkDot.FinderSync"
     static let urlScheme = "sparkdot"

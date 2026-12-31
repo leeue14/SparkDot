@@ -97,7 +97,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 ## 作者与支持
 
-[程序员 Lee](https://github.com/leeue14) 开发。遇到问题可以[反馈](https://github.com/leeue14/SparkDot/issues)。闪点免费使用，赞赏自愿，也可以在爱发电支持更新 [https://ifdian.net/a/leeue](https://ifdian.net/a/leeue)。
+[程序员 Lee](https://github.com/leeue14) 开发。遇到问题可以[反馈](https://github.com/leeue14/SparkDot/issues)。闪点免费使用，赞赏自愿。
 
 <table align="center">
   <tr>
