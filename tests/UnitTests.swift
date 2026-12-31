@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 
 @main
 struct TestRunner {
@@ -1606,15 +1607,139 @@ struct TestRunner {
         expect(FileInspectorWindowController.computeSHA256(for: hashFile)?.count == 64, "SHA256 returns 64 hex chars")
         expect(FileInspectorWindowController.computeMD5(for: hashFile)?.count == 32, "MD5 returns 32 hex chars")
 
-        // 4. ProGate 统一门禁：6 项 PRO 功能在预览阶段全部开放并统一带 PRO 标（付费买断后自动隐藏）
+        // 4. ProGate 统一门禁：首发聚焦 4 项 PRO、Ed25519 离线验签、本地 7 天试用与 FinderSyncExt 状态同步
         expect(ProFeature.allCases.count == 6, "ProFeature defines all 6 first-batch Pro tools")
-        for feature in ProFeature.allCases {
-            expect(ProGate.isAvailable(feature), "ProGate previewOpen unlocks \(feature.rawValue)")
-            expect(ProGate.canUse(feature), "ProGate.canUse allows \(feature.rawValue)")
+        expect(!ProGate.scrollCaptureVisible && !ProGate.recentFilesVisible,
+               "scrollCapture and recentFiles UI entry points archived for initial release")
+        expect(ProGate.visibleFeatures == [.menuBarOrganizer, .superClipboard, .autoRedaction, .batchImage],
+               "initial release highlights exact 4 core PRO features")
+        expect(IssuerIdentity.publicKey.rawRepresentation.count == 32,
+               "embedded Ed25519 public key is valid 32-byte key")
+        expect(!ProGate.licenseGateEnabled && ProGate.shared.isUnlocked && !ProGate.shared.showsProBadge && !ProGate.shared.isPaid,
+               "default donation-supported mode unlocks all features without PRO badges")
+        expect(ProGate.menuTitle("批量处理图片") == "批量处理图片" && ProGate.buttonTitle("自动打码") == "自动打码",
+               "default donation-supported mode keeps menu and button titles clean without PRO suffix")
+
+        let counterSuiteName = "SparkDotUsageCounterTest." + UUID().uuidString
+        if let counterDefaults = UserDefaults(suiteName: counterSuiteName) {
+            defer { counterDefaults.removePersistentDomain(forName: counterSuiteName) }
+            expect(SparkUsageCounter.count(in: counterDefaults) == 0, "fresh helpful counter starts at 0")
+            expect(SparkUsageCounter.increment(in: counterDefaults) == 1, "increment increases helpful counter to 1")
+            expect(SparkUsageCounter.increment(by: 4, in: counterDefaults) == 5 && SparkUsageCounter.count(in: counterDefaults) == 5,
+                   "helpful counter persists accumulated local action count")
         }
-        expect(ProGate.shared.showsProBadge, "previewOpen displays clear PRO badge")
-        expect(ProGate.menuTitle("菜单栏收纳").hasSuffix("PRO"), "ProGate.menuTitle appends PRO badge in preview")
-        expect(ProGate.buttonTitle("长截图").hasSuffix("PRO"), "ProGate.buttonTitle appends PRO badge in preview")
+
+        let gateRoot = tempDir.appendingPathComponent("pro_gate_suite", isDirectory: true)
+        let gatePrivate = gateRoot.appendingPathComponent("Private", isDirectory: true)
+        let gateShared = gateRoot.appendingPathComponent("Shared", isDirectory: true)
+        let testKey = Curve25519.Signing.PrivateKey()
+        var mockNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let hostGate = ProGate(
+            privateDirectory: gatePrivate,
+            sharedSupportDirectory: gateShared,
+            majorVersion: 1,
+            publicKey: testKey.publicKey,
+            isExtensionProcess: false,
+            licenseRequired: true,
+            nowProvider: { mockNow }
+        )
+        let extGate = ProGate(
+            privateDirectory: gatePrivate,
+            sharedSupportDirectory: gateShared,
+            majorVersion: 1,
+            publicKey: testKey.publicKey,
+            isExtensionProcess: true,
+            licenseRequired: true,
+            nowProvider: { mockNow }
+        )
+
+        // 4a. 初始未解锁状态拦截与锁态引导回调
+        expect(hostGate.accessState == .free && !hostGate.isUnlocked && !hostGate.isPaid && hostGate.canStartTrial,
+               "fresh install starts in free locked state with 7-day trial available")
+        expect(hostGate.showsProBadge && extGate.showsProBadge, "locked state displays PRO badge in host and extension")
+        var lockedHookTriggered: ProFeature?
+        hostGate.onLockedFeatureAttempt = { feat, _ in lockedHookTriggered = feat }
+        expect(!hostGate.checkFeatureAccess(.batchImage), "locked gate blocks Pro feature")
+        expect(lockedHookTriggered == .batchImage, "locked gate invokes unlock prompt hook without dead button")
+
+        // 4b. 开启 7 天免费试用、0700/0600 权限、扩展同步与 7 天后过期防重复试用
+        if case .success = hostGate.startTrial() {
+            expect(hostGate.isUnlocked && hostGate.isTrialActive && !hostGate.isPaid && hostGate.showsProBadge,
+                   "7-day trial unlocks Pro features while keeping PRO badge")
+        } else {
+            expect(false, "startTrial should succeed on fresh install")
+        }
+        let privDirMode = (try? FileManager.default.attributesOfItem(atPath: gatePrivate.path)[.posixPermissions] as? Int) ?? 0
+        let trialFileMode = (try? FileManager.default.attributesOfItem(
+            atPath: gatePrivate.appendingPathComponent("pro-v1.trial").path
+        )[.posixPermissions] as? Int) ?? 0
+        expect(privDirMode == 0o700 && trialFileMode == 0o600, "private directory 0700 and trial file 0600 enforced")
+
+        extGate.reloadForExtensionIfNeeded(force: true)
+        expect(extGate.isUnlocked && !extGate.isPaid && extGate.showsProBadge,
+               "FinderSyncExt syncs active trial state via pro_status.json")
+
+        mockNow = mockNow.addingTimeInterval(6 * 86_400)
+        expect(hostGate.isUnlocked, "trial remains unlocked on day 6")
+
+        mockNow = mockNow.addingTimeInterval(2 * 86_400)
+        expect(!hostGate.isUnlocked && hostGate.accessState == .trialExpired && !hostGate.canStartTrial,
+               "trial automatically expires after 7 days")
+        expect(hostGate.startTrial() == .failure(.trialAlreadyUsed), "expired trial cannot be restarted")
+        extGate.reloadForExtensionIfNeeded(force: true)
+        expect(!extGate.isUnlocked && extGate.accessState == .trialExpired,
+               "FinderSyncExt syncs expired trial state")
+
+        // 4c. Ed25519 离线激活码校验（兼容 SPK1. 与 SPK1-、剪贴板发货文本自动提取、跨大版本与伪造拦截）
+        let licID = UUID()
+        let sigV1 = try! testKey.signature(for: OfflineLicense.payload(major: 1, id: licID))
+        let dotCode = "SPK1.\(licID.uuidString).\(sigV1.base64EncodedString())"
+        let dashBase64URL = sigV1.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "="))
+        let dashCode = "SPK1-\(licID.uuidString)-\(dashBase64URL)"
+
+        let sigV2 = try! testKey.signature(for: OfflineLicense.payload(major: 2, id: licID))
+        let v2Code = "SPK1.\(licID.uuidString).\(sigV2.base64EncodedString())"
+        let wrongKeySig = try! Curve25519.Signing.PrivateKey().signature(for: OfflineLicense.payload(major: 1, id: licID))
+        let wrongKeyCode = "SPK1.\(licID.uuidString).\(wrongKeySig.base64EncodedString())"
+
+        expect(hostGate.activate("") == .failure(.emptyCode), "empty activation code rejected")
+        expect(hostGate.activate("SPK1-invalid-token") == .failure(.invalidCode), "malformed SPK1 token rejected")
+        expect(hostGate.activate(v2Code) == .failure(.invalidCode), "major v2 code rejected on v1 app")
+        expect(hostGate.activate(wrongKeyCode) == .failure(.invalidCode), "signature from untrusted key rejected")
+        expect(OfflineLicense.validate(dotCode, major: 1, key: testKey.publicKey)?.id == licID,
+               "canonical SPK1.<UUID>.<Base64> validates")
+        expect(OfflineLicense.validate(dashCode, major: 1, key: testKey.publicKey)?.canonicalCode == dotCode,
+               "hyphenated SPK1-<UUID>-<Base64URL> normalizes to canonical code")
+
+        let licBoard = NSPasteboard.withUniqueName()
+        defer { licBoard.releaseGlobally() }
+        licBoard.clearContents()
+        licBoard.setString("感谢购买闪点 Pro，您的离线激活码为「\(dashCode)」，重装可重复使用。", forType: .string)
+        let detected = hostGate.detectClipboardLicense(from: licBoard)
+        expect(detected?.id == licID, "detectClipboardLicense extracts valid SPK1 code from full delivery message")
+
+        expect(hostGate.activate(licBoard.string(forType: .string) ?? "") == .success(licID.uuidString),
+               "activate succeeds directly with delivery text containing SPK1 code")
+        expect(hostGate.isUnlocked && hostGate.isPaid && !hostGate.showsProBadge,
+               "paid activation unlocks all features and removes PRO badge")
+        expect(hostGate.detectClipboardLicense(from: licBoard) == nil,
+               "already-activated license in clipboard is not re-prompted")
+
+        let keyFileMode = (try? FileManager.default.attributesOfItem(
+            atPath: gatePrivate.appendingPathComponent("pro-v1.key").path
+        )[.posixPermissions] as? Int) ?? 0
+        expect(keyFileMode == 0o600, "license key file saved with strict 0600 permissions")
+
+        let sharedJSON = (try? String(contentsOf: hostGate.sharedStatusFileURL, encoding: .utf8)) ?? ""
+        expect(!sharedJSON.contains("SPK1") && !sharedJSON.contains(licID.uuidString),
+               "shared pro_status.json leaks neither raw license code nor license UUID to sandbox")
+        extGate.reloadForExtensionIfNeeded(force: true)
+        expect(extGate.isUnlocked && extGate.isPaid && !extGate.showsProBadge,
+               "FinderSyncExt removes PRO badge immediately after host activation")
 
         // 顶栏左侧空白菜单栏安全唤醒热区测试（避开刘海黑槽与左侧前台应用主菜单）
         let notchHotZone = MenuBarOrganizerLogic.safeBlankHotZone(
@@ -1680,5 +1805,24 @@ struct TestRunner {
         let again = MenuBarOrganizerLogic.appendingToEnd(
             existingVisibleIDs: ["a", "new", "c", "b"], moving: "b", stored: merged)
         expect(again == ["a", "offline", "new", "c", "b"], "consecutive returns keep the latest one last")
+
+        // 7. 超级剪贴板本机 AES-256-GCM 加密、敏感凭据防护与跨应用直贴判定回归
+        let symKey = ShelfCrypto.resolveKey(for: tempDir.appendingPathComponent("unit_shelf"),
+                                            defaults: UserDefaults(suiteName: "UnitShelf." + UUID().uuidString)!)
+        let plainSample = Data("secret-clipboard-payload".utf8)
+        let sealedSample = try! ShelfCrypto.seal(plainSample, using: symKey)
+        expect(ShelfCrypto.isEncrypted(sealedSample) && sealedSample.range(of: plainSample) == nil,
+               "ShelfCrypto AES-256-GCM hides plaintext")
+        let openedSample = try! ShelfCrypto.open(sealedSample, using: symKey)
+        expect(openedSample.wasEncrypted && openedSample.plaintext == plainSample,
+               "ShelfCrypto round-trips plaintext accurately")
+        expect(ClipboardPrivacyGuard.detectSensitiveText("sk-proj-1234567890abcdefghijklmnop") == "API Key",
+               "ClipboardPrivacyGuard flags API Key")
+        expect(ClipboardPrivacyGuard.detectSensitiveText("normal text without secrets") == nil,
+               "ClipboardPrivacyGuard leaves normal text untouched")
+        expect(PasteDestination.syntheticEventTag == 0x5350_4B56 && PasteDestination.virtualKeyForV() < 128,
+               "PasteDestination synthetic tag and V keycode valid")
+        expect(!ProGate.scrollCaptureVisible,
+               "scroll capture UI entry points hidden for v1 release while keeping engine archived")
     }
 }
