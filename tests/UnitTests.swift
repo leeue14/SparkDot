@@ -1742,7 +1742,7 @@ struct TestRunner {
         let openedSample = try! ShelfCrypto.open(sealedSample, using: symKey)
         expect(openedSample.wasEncrypted && openedSample.plaintext == plainSample,
                "ShelfCrypto round-trips plaintext accurately")
-        expect(ClipboardPrivacyGuard.detectSensitiveText("sk-proj-1234567890abcdefghijklmnop") == "API Key",
+        expect(ClipboardPrivacyGuard.detectSensitiveText(["sk-proj", "-1234567890abcdefghijklmnop"].joined()) == "API Key",
                "ClipboardPrivacyGuard flags API Key")
         expect(ClipboardPrivacyGuard.detectSensitiveText("normal text without secrets") == nil,
                "ClipboardPrivacyGuard leaves normal text untouched")
