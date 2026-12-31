@@ -1549,10 +1549,11 @@ private struct PreferencesRootView: View {
                         .lineLimit(1)
                     Text(helpfulCount >= 10
                          ? L("已陪你完成 \(helpfulCount) 次操作", "\(helpfulCount) actions saved")
-                         : L("全部功能免费 · 自愿支持", "100% free · Optional tip"))
+                         : L("免费无广告 · 随心支持", "100% free · Optional tip"))
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.9)
                 }
                 Spacer(minLength: 0)
             }

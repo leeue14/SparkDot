@@ -46,8 +46,15 @@ struct AboutSettingsTab: View {
     @State private var expanded: Disclosure?
     @State private var helpfulCount: Int = SparkUsageCounter.count()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let sponsorImage = Bundle.main.url(forResource: "SponsorQR", withExtension: "jpg")
-        .flatMap { NSImage(contentsOf: $0) }
+    private static let sponsorImage: NSImage? = {
+        if let bundled = Bundle.main.url(forResource: "SponsorQR", withExtension: "jpg"),
+           let img = NSImage(contentsOf: bundled) {
+            return img
+        }
+        let devFallback = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/SponsorQR.jpg")
+        return NSImage(contentsOf: devFallback)
+    }()
     private static let site = URL(string: "https://leeue14.github.io/SparkDot/")!
     private static let repo = URL(string: AppConfig.githubRepoURL)!
 
@@ -55,9 +62,9 @@ struct AboutSettingsTab: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 18) {
-                    VStack(spacing: 5) {
+                    VStack(spacing: 4) {
                         Image(nsImage: NSApp.applicationIconImage)
-                            .resizable().interpolation(.high).frame(width: 86, height: 86)
+                            .resizable().interpolation(.high).frame(width: 78, height: 78)
                             .accessibilityHidden(true)
                         HStack(alignment: .center, spacing: 8) {
                             Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
@@ -96,7 +103,7 @@ struct AboutSettingsTab: View {
                         link(L("意见反馈", "Send Feedback"), icon: "bubble.left.and.bubble.right",
                              url: Self.repo.appendingPathComponent("issues/new"))
                         link(L("官方网站", "Website"), icon: "globe", url: Self.site)
-                        link("GitHub", icon: "chevron.left.forwardslash.chevron.right", url: Self.repo)
+                        link(L("去 GitHub 点颗 Star", "Star on GitHub"), icon: "star", url: Self.repo)
                     }.settingsCard()
 
                     Text(L("由 \(AppConfig.authorNameZh) 开发", "Made by \(AppConfig.authorNameEn)"))
@@ -117,10 +124,10 @@ struct AboutSettingsTab: View {
             }
             .onChange(of: expanded) { section in
                 guard let section else { return }
-                // 展开后再定位，保证小窗口里能看全赞赏码或日志。
+                // 按需最小滚动：默认窗口高度足够时不把顶部品牌图标切掉半截，小窗口放不下时自动滚出完整卡片
                 DispatchQueue.main.async {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-                        reader.scrollTo(section, anchor: .top)
+                        reader.scrollTo(section)
                     }
                 }
             }
@@ -184,16 +191,33 @@ struct AboutSettingsTab: View {
             .accessibilityValue(disclosureValue(.sponsor))
             if open {
                 Divider().padding(.horizontal, 17)
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     Text(L("微信扫一扫，随心请喝杯咖啡", "Scan with WeChat to buy me a coffee")).font(.headline)
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 268, height: 268).background(Color.white)
+                        .frame(width: 228, height: 228).background(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .accessibilityLabel(L("作者的微信赞赏码", "Author’s WeChat support code"))
                     Text(L("闪点由我利用业余时间独立开发维护。如果它每天都在帮你省时间，欢迎随心赞赏支持，帮我攒够苹果开发者官方公证年费，让大家以后安装不再弹安全提示。",
                            "SparkDot is built and maintained in my spare time. If it saves you time every day, your optional tip helps cover the annual Apple notarization fee so future installs open smoothly."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                    Link(destination: Self.repo) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "star.fill")
+                                .font(.caption)
+                                .foregroundStyle(.yellow)
+                            Text(L("不破费也没关系，去 GitHub 点颗 Star 也是很大的鼓励",
+                                   "No need to spend, leaving a Star on GitHub also helps a lot"))
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.05), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }.padding(16)
             }
         }.settingsCard()

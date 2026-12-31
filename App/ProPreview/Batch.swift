@@ -265,7 +265,7 @@ struct BatchRecipe: Equatable {
                 height: raw.height,
                 bitsPerComponent: 8,
                 bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               ) else { throw ImageWorkError.unreadable }
         let bounds = CGRect(x: 0, y: 0, width: raw.width, height: raw.height)

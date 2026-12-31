@@ -61,6 +61,9 @@ swiftc \
     -o "$TMP_BIN"
 "$TMP_BIN"
 
+echo "=== [1b/6] 编译并运行桌面高级工具专项检查 ==="
+"$ROOT_DIR/tests/run_preview_tests.sh"
+
 echo "=== [2/6] 校验安装包签名、Universal Binary 架构与扩展状态 ==="
 DEST="/Applications/SparkDot.app"
 codesign --verify --deep --strict "$DEST"

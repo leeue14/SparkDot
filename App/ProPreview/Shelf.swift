@@ -1342,14 +1342,14 @@ struct ShelfView: View {
     private var footerHint: String {
         if let dest = destination {
             if !dest.appName.isEmpty {
-                return L("回车粘贴到 \(dest.appName) · ⇧回车纯文本 · ⌘1-9 直贴 · 空格预览",
-                         "Return pastes to \(dest.appName) · ⇧Return plain · ⌘1-9 · Space preview")
+                return L("回车贴入 \(dest.appName) · ⇧回车纯文本 · 空格预览",
+                         "Return → \(dest.appName) · ⇧Return plain · Space")
             }
-            return L("回车粘贴 · ⇧回车纯文本 · ⌘1-9 直贴 · 空格预览",
-                     "Return pastes · ⇧Return plain · ⌘1-9 · Space preview")
+            return L("回车直贴 · ⇧回车纯文本 · ⌘1-9 · 空格预览",
+                     "Return pastes · ⇧Return plain · ⌘1-9 · Space")
         }
-        return L("↑ ↓ 选择 · 回车复制 · ⌘1-9 复制 · 空格预览 · Esc 退出",
-                 "↑ ↓ Select · Return copies · ⌘1-9 copies · Space preview · Esc")
+        return L("回车复制 · ⌘1-9 快选 · 空格预览",
+                 "Return copies · ⌘1-9 · Space preview")
     }
 
     private var privacyBadgeText: String {
@@ -1357,8 +1357,8 @@ struct ShelfView: View {
             return L("仅存内存", "RAM Only")
         }
         switch recording.sensitivePolicy {
-        case .mask:  return L("AES-256 加密 · 密钥自动遮罩", "AES-256 · Auto-mask")
-        case .skip:  return L("AES-256 加密 · 自动跳过密钥", "AES-256 · Skip secrets")
+        case .mask:  return L("AES-256 · 密钥脱敏", "AES-256 · Masked")
+        case .skip:  return L("AES-256 · 跳过密钥", "AES-256 · Skip secrets")
         case .allow: return L("AES-256 加密", "AES-256")
         }
     }

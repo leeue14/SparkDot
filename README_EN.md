@@ -87,7 +87,7 @@ Finder actions, screenshots and OCR run locally. Updates contact GitHub. Online 
 
 ## Author and support
 
-Built by [Lee](https://github.com/leeue14). [Report a problem](https://github.com/leeue14/SparkDot/issues). SparkDot is free to use and donations are optional.
+Built by [Lee](https://github.com/leeue14). [Report a problem](https://github.com/leeue14/SparkDot/issues). SparkDot is free with zero ads. If it saves you time, consider buying me a coffee via the WeChat code below, or leaving a **Star** on GitHub.
 
 <table align="center">
   <tr>

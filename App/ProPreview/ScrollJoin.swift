@@ -4,7 +4,7 @@ import Cocoa
 // the whole captured page so a trip back through it never appends duplicates.
 struct ScrollJoin {
     enum Step: Equatable { case same, revisit, extra(Int), mismatch, limit }
-    private static let sRGBSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+    private static let sRGBSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     private static let graySpace = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2) ?? CGColorSpaceCreateDeviceGray()
     static let sampleColumns = 128
 
@@ -709,8 +709,9 @@ struct ScrollJoin {
             let pixels = data.advanced(by: row * sample.bytesPerRow).assumingMemoryBound(to: UInt32.self)
             for col in 0..<40 {
                 let key = pixels[col]
-                frequencies[key, default: 0] += 1
-                if frequencies[key]! > maximum { maximum = frequencies[key]!; best = key }
+                let freq = frequencies[key, default: 0] + 1
+                frequencies[key] = freq
+                if freq > maximum { maximum = freq; best = key }
             }
         }
         return withUnsafeBytes(of: best) { b in

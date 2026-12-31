@@ -545,13 +545,8 @@ struct ClipboardSettingsTab<Shortcut: View>: View {
 
     private var privacyCard: some View {
         VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Label(L("隐私与敏感内容防护", "Privacy & Secret Protection"), systemImage: "lock.shield")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                ClipboardPauseButton(recording: recording, history: history, shelf: shelf)
-                    .controlSize(.small)
-            }
+            Label(L("隐私与敏感内容防护", "Privacy & Secret Protection"), systemImage: "lock.shield")
+                .font(.system(size: 14, weight: .semibold))
             HStack {
                 Text(L("敏感凭据处理", "Detected Secrets"))
                 Spacer()

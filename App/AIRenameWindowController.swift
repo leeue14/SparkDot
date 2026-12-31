@@ -210,7 +210,12 @@ final class AIRenameWindowController: MSWindowController {
 
         for (idx, url) in fileURLs.enumerated() {
             let origName = url.lastPathComponent
-            let suggested = (suggestions != nil && idx < suggestions!.count) ? suggestions![idx] : origName
+            let suggested: String
+            if let suggestions, suggestions.indices.contains(idx) {
+                suggested = suggestions[idx]
+            } else {
+                suggested = origName
+            }
 
             let rowView = NSStackView()
             rowView.orientation = .horizontal
