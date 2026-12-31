@@ -9,7 +9,7 @@
 
 **简体中文** | [English](README_EN.md)
 
-[![Release](https://img.shields.io/badge/Release-v1.3.10-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.0-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#隐私与安全承诺)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.3.10)](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
+[🌐 官方主页](https://leeue14.github.io/SparkDot/) · [⬇️ 下载最新版 (v1.5.0)](https://github.com/leeue14/SparkDot/releases/latest) · [💬 反馈与建议](#反馈与建议) · [☕ 支持作者](#作者与支持) · [⚡️ 3 秒看懂功能](#3-秒看懂-sparkdot-能做什么) · [⌨️ 快捷键速查](#快捷键速查表) · [🛠 源码编译](#打包与发布指南)
 
 </div>
 
@@ -147,10 +147,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 1. 前往 [**Releases 页面**](https://github.com/leeue14/SparkDot/releases/latest) 下载通用 `.dmg` 安装包（Apple Silicon M1–M4 与 Intel Mac 通吃）。
 2. 双击打开 `.dmg`，将 `SparkDot.app` 拖入 `Applications` 文件夹。
-3. 由于个人免费软件未购买付费 Apple 开发者公证，首次启动前在终端执行一行命令清除浏览器下载隔离标记：
-   ```bash
-   xattr -cr /Applications/SparkDot.app
-   ```
+3. 这个版本尚未通过 Apple 公证。如果系统拦截，请先核对下载来源和校验值，再按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 操作。
 4. 打开 `SparkDot`，顶部菜单栏出现闪点图标即可使用；若访达右键尚未开启，App 启动时会自动弹窗引导一键直达 **系统设置 → 通用 → 登录项与扩展 → 访达扩展** 勾选 **SparkDot**。
 
 ### 方式四：从源码一键编译安装（无需完整 Xcode）
@@ -181,8 +178,8 @@ cd SparkDot
 # 2. 一键打包可发布的 .dmg、.zip 与 SHA256SUMS.txt（输出到 dist/ 目录）
 ./package_release.sh
 
-# 3. 运行全量自动化验收测试（1072 项单元测试 + 335 项专项检查 + 6 阶段端到端实测）
-./tests/run_tests.sh
+# 3. 运行单元测试和专项检查。去掉 --unit-only 可一起验证本机已安装的应用和扩展。
+./tests/run_tests.sh --unit-only
 ```
 
 ---
@@ -197,25 +194,26 @@ cd SparkDot
 
 ---
 
+## 反馈与建议
+
+[遇到问题](https://github.com/leeue14/SparkDot/issues/new?title=%E3%80%90%E9%97%AE%E9%A2%98%E3%80%91&body=%E5%81%9A%E4%BA%86%E5%93%AA%E4%BA%9B%E6%93%8D%E4%BD%9C%EF%BC%9F%E9%81%87%E5%88%B0%E4%BA%86%E4%BB%80%E4%B9%88%E9%97%AE%E9%A2%98%EF%BC%9F) · [想要新功能](https://github.com/leeue14/SparkDot/issues/new?title=%E3%80%90%E5%BB%BA%E8%AE%AE%E3%80%91&body=%E5%A4%9A%E4%B9%85%E7%94%A8%E4%B8%80%E6%AC%A1%EF%BC%9F%E5%B8%8C%E6%9C%9B%E9%97%AA%E7%82%B9%E5%B8%AE%E4%BD%A0%E7%9C%81%E6%8E%89%E5%93%AA%E4%B8%80%E6%AD%A5%EF%BC%9F) · [查看大家的建议](https://github.com/leeue14/SparkDot/issues?q=is%3Aissue%20sort%3Aupdated-desc)
+
+GitHub 上的反馈会公开显示，发截图前请先遮住个人信息。没有 GitHub 账号，或想私下联系我，可以写信给 [leeue@foxmail.com](mailto:leeue@foxmail.com)。
+
 ## 作者与支持
 
-- **作者**：**程序员Lee**（10 年在职程序员，专注打磨顺手的原生开发与 AI 效率工具 · GitHub: [@leeue14](https://github.com/leeue14) · 抖音号：`65996391706`）
-- **闪点 · SparkDot** 源码公开，全部功能免费无广告，个人和公司都可以放心使用。如果它每天都在帮你省时间，欢迎**微信扫码请作者喝杯咖啡 ☕**（帮我早日攒够苹果开发者官方公证年费，让大家以后安装不再弹安全拦截），也欢迎在右上角给仓库点一颗 **Star ⭐** 或关注抖音 **「程序员Lee」**：
+我是[程序员 Lee](https://github.com/leeue14)，平时上班，业余时间独立开发和维护闪点。所有功能都免费，没有广告。
 
-<table align="center">
-  <tr>
-    <td align="center" width="280">
-      <img src="docs/images/douyin_qr.jpg" width="210" alt="抖音关注 程序员Lee" /><br/>
-      <b>抖音扫码关注「程序员Lee」</b><br/>
-      <sub>抖音号：65996391706 · 更多 AI 与效率分享</sub>
-    </td>
-    <td align="center" width="280">
-      <img src="docs/images/sponsor_qr.jpg" width="210" alt="微信赞赏请作者喝杯咖啡" /><br/>
-      <b>微信扫码请作者喝杯咖啡 ☕</b><br/>
-      <sub>你的每一份鼓励都是持续迭代的动力</sub>
-    </td>
-  </tr>
-</table>
+如果闪点帮你省了时间，欢迎用微信请我喝杯咖啡。你的赞赏能帮我支付苹果开发者年费，也支持我继续改进闪点、开发新功能。
+
+<p align="center">
+  <a href="docs/images/sponsor_qr.jpg"><img src="docs/images/sponsor_qr.jpg" width="300" alt="微信赞赏码，点击查看大图" /></a><br/>
+  <b>微信昵称　Zed 咚咚锵</b>
+</p>
+
+也欢迎去 [GitHub 点颗 Star](https://github.com/leeue14/SparkDot)，谢谢你的支持。
+
+我也在[抖音「程序员Lee」](docs/images/douyin_qr.jpg)分享编程和 AI 工具的用法，抖音号 `65996391706`。
 
 ---
 

@@ -62,9 +62,9 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     // MARK: - 菜单绑定与面板展示
 
     func bindMenuItems(recentItem: NSMenuItem, batchItem: NSMenuItem, button: NSStatusBarButton?) {
-        _ = ProShelf.shared
+        _ = ClipboardShelf.shared
         trigger = button
-        if ProGate.recentFilesVisible {
+        if AppConfig.recentFilesVisible {
             let tracking = NSTrackingArea(
                 rect: .zero,
                 options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
@@ -83,8 +83,7 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     }
 
     @objc func mouseEntered(_ event: NSEvent) {
-        guard ProGate.recentFilesVisible,
-              ProGate.isAvailable(.recentFiles),
+        guard AppConfig.recentFilesVisible,
               UserDefaults.standard.bool(forKey: "preview.filesHover"),
               !quick.isVisible else { return }
         hoverTask?.cancel()
@@ -137,8 +136,7 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     }
 
     @objc func openRecent() {
-        guard ProGate.recentFilesVisible,
-              ProGate.canUse(.recentFiles, onUnlocked: { [weak self] in self?.openRecent() }) else { return }
+        guard AppConfig.recentFilesVisible else { return }
         if quick.isVisible { quick.hide() }
         quick.show(RecentView(), under: trigger?.window?.frame)
     }
@@ -153,13 +151,13 @@ final class PreviewTools: NSObject, NSWindowDelegate {
             quick.hide()
             if toggle && requestedTab == nil { return }
         }
-        let shelf = ProShelf.shared
+        let shelf = ClipboardShelf.shared
         shelf.poll()
         let temporary = ClipboardHistory.shared
         temporary.poll()
         shelfOpen = true
         quick.onHide = { [weak self] in self?.shelfOpen = false }
-        let usePersistent = ProGate.isAvailable(.superClipboard) && (requestedTab ?? (shelf.enabled || !temporary.enabled))
+        let usePersistent = requestedTab ?? (shelf.enabled || !temporary.enabled)
         // 从设置里查看记录时只复制，不向其他窗口发送粘贴。
         let target = requestedTab == nil ? PasteDestination.current() : nil
         quick.show(
@@ -175,13 +173,11 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     }
 
     func showBatch(_ urls: [URL]) {
-        guard ProGate.canUse(.batchImage, onUnlocked: { [weak self] in self?.showBatch(urls) }) else { return }
-        present(UUID().uuidString, L("批量处理图片", "Process Images"), 880, 600, BatchView(files: urls))
+        present(UUID().uuidString, L("批量处理图片", "Process Images"), 880, 600, BatchView(files: urls),
+                minimumContentSize: NSSize(width: 760, height: 540))
     }
 
     func review(_ image: NSImage, redact: Bool) {
-        let feature: ProFeature = redact ? .autoRedaction : .scrollCapture
-        guard ProGate.canUse(feature, onUnlocked: { [weak self] in self?.review(image, redact: redact) }) else { return }
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             NSSound.beep()
             return
@@ -190,7 +186,8 @@ final class PreviewTools: NSObject, NSWindowDelegate {
         present(UUID().uuidString, title, 790, 610, ImageReview(original: cg, redact: redact))
     }
 
-    func present<V: View>(_ key: String, _ title: String, _ width: CGFloat, _ height: CGFloat, _ view: V) {
+    func present<V: View>(_ key: String, _ title: String, _ width: CGFloat, _ height: CGFloat, _ view: V,
+                          minimumContentSize: NSSize = NSSize(width: 510, height: 370)) {
         NSApp.activate(ignoringOtherApps: true)
         if let old = windows[key] {
             old.makeKeyAndOrderFront(nil)
@@ -207,12 +204,17 @@ final class PreviewTools: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = ProGate.menuTitle(title)
+        win.title = title
         win.delegate = self
         win.isReleasedWhenClosed = false
-        win.contentView = NSHostingView(rootView: view.frame(maxWidth: .infinity, maxHeight: .infinity))
+        // 窗口管理工具也会直接调整视图尺寸，让内容和窗口使用同一个下限。
+        let minimum = NSSize(width: min(w, minimumContentSize.width), height: min(h, minimumContentSize.height))
+        win.contentView = NSHostingView(rootView: view.frame(
+            minWidth: minimum.width, maxWidth: .infinity,
+            minHeight: minimum.height, maxHeight: .infinity
+        ))
         win.setFrame(win.frameRect(forContentRect: rect), display: true)
-        win.contentMinSize = NSSize(width: min(w, 510), height: min(h, 370))
+        win.contentMinSize = minimum
         windows[key] = win
         win.makeKeyAndOrderFront(nil)
     }
@@ -223,7 +225,7 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     }
 }
 
-// MARK: - 近期文件检索（当前封存备用，由 ProGate.recentFilesVisible 控制入口）
+// MARK: - 近期文件检索（当前封存备用，由 AppConfig.recentFilesVisible 控制入口）
 
 enum RecentFiles {
     enum Kind: Int, CaseIterable {

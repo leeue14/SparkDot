@@ -22,7 +22,7 @@ enum UpdateChecker {
     static let downloadBaseURLString = "https://github.com/leeue14/SparkDot/releases/download"
 
     static var currentVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.3.10"
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.5.0"
     }
 
     /// 检测当前 SparkDot 是否由 Homebrew Cask 管理（避免应用内替换导致 Homebrew 记录版本号错位）
@@ -530,6 +530,16 @@ enum UpdateChecker {
                 sleep 0.2
             done
 
+            LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+            OLD_APPEX="${TARGET_APP}/Contents/PlugIns/SparkDotFinderSync.appex"
+            if [ -d "$OLD_APPEX" ]; then
+                pluginkit -e ignore -i "$EXT_ID" >/dev/null 2>&1 || true
+                sleep 0.7
+                pluginkit -r "$OLD_APPEX" >/dev/null 2>&1 || true
+                [ -x "$LSREG" ] && "$LSREG" -u "$TARGET_APP" >/dev/null 2>&1 || true
+                sleep 0.7
+            fi
+
             BACKUP_APP="${TARGET_APP}.backup.$$"
             rm -rf "$BACKUP_APP"
             if [ -d "$TARGET_APP" ]; then
@@ -544,12 +554,13 @@ enum UpdateChecker {
             fi
 
             xattr -cr "$TARGET_APP" 2>/dev/null || true
-            LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
             [ -x "$LSREG" ] && "$LSREG" -f "$TARGET_APP" >/dev/null 2>&1 || true
             APPEX="${TARGET_APP}/Contents/PlugIns/SparkDotFinderSync.appex"
             if [ -d "$APPEX" ]; then
-                pluginkit -a "$APPEX" >/dev/null 2>&1 || true
-                sleep 0.3
+                sleep 0.4
+                if ! pluginkit -m -v -i "$EXT_ID" | grep -Fq "$APPEX"; then
+                    pluginkit -a "$APPEX" >/dev/null 2>&1 || true
+                fi
                 pluginkit -e use -i "$EXT_ID" >/dev/null 2>&1 || true
             fi
 

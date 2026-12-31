@@ -7,10 +7,11 @@ TMP_BIN="/tmp/sparkdot_unit_tests_$$"
 E2E_DIR="/tmp/sparkdot e2e 中文目录 $$"
 TPL_FILE="/tmp/sparkdot_tpl_$$.py"
 OCR_IMG="/tmp/sparkdot_ocr_$$.png"
-ORIG_CLIP="$(pbpaste || true)"
+ORIG_CLIP=""
+RESTORE_CLIP=0
 
 cleanup() {
-    printf '%s' "$ORIG_CLIP" | pbcopy 2>/dev/null || true
+    if [[ "$RESTORE_CLIP" == 1 ]]; then printf '%s' "$ORIG_CLIP" | pbcopy 2>/dev/null || true; fi
     rm -f "$TMP_BIN" "$TPL_FILE" "$OCR_IMG"
     rm -rf "$E2E_DIR"
 }
@@ -31,7 +32,6 @@ swiftc \
     -Xlinker -weak_framework -Xlinker Translation \
     -Xlinker -weak_framework -Xlinker ScreenCaptureKit \
     "$ROOT_DIR/Shared/Constants.swift" \
-    "$ROOT_DIR/Shared/ProGate.swift" \
     "$ROOT_DIR/Shared/Localization.swift" \
     "$ROOT_DIR/Shared/Style.swift" \
     "$ROOT_DIR/Shared/AIContextPacker.swift" \
@@ -47,6 +47,7 @@ swiftc \
     "$ROOT_DIR/App/MenuBarMove.swift" \
     "$ROOT_DIR/App/ClipboardFileSaver.swift" \
     "$ROOT_DIR/App/UpdateChecker.swift" \
+    "$ROOT_DIR/App/Feedback.swift" \
     "$ROOT_DIR/App/FastTranslator.swift" \
     "$ROOT_DIR/App/LocalOCR.swift" \
     "$ROOT_DIR/App/DocumentExtractor.swift" \
@@ -63,6 +64,8 @@ swiftc \
 
 echo "=== [1b/6] 编译并运行桌面高级工具专项检查 ==="
 "$ROOT_DIR/tests/run_preview_tests.sh"
+
+if [[ "${1:-}" == "--unit-only" ]]; then exit 0; fi
 
 echo "=== [2/6] 校验安装包签名、Universal Binary 架构与扩展状态 ==="
 DEST="/Applications/SparkDot.app"
@@ -81,6 +84,8 @@ echo "$PK_OUT" | grep -q '^[[:space:]]*+' || { echo "FAIL: FinderSync extension 
 pgrep -x SparkDot >/dev/null || { echo "FAIL: SparkDot host app not running" >&2; exit 1; }
 
 echo "=== [3/6] 端到端测试安全鉴权与 copy-path（中文、空格、特殊字符、多行） ==="
+ORIG_CLIP="$(pbpaste || true)"
+RESTORE_CLIP=1
 IPC_TOKEN_FILE="$HOME/Library/Application Support/SparkDot/.ipc_token"
 test -s "$IPC_TOKEN_FILE" || { echo "FAIL: .ipc_token missing" >&2; exit 1; }
 IPC_TOKEN="$(tr -d '\r\n' < "$IPC_TOKEN_FILE")"

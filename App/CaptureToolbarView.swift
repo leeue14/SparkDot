@@ -155,12 +155,12 @@ enum CaptureToolbarContent {
         let annotations = [rectBtn, ellipseBtn, arrowBtn, stepBtn, textBtn, mosaicBtn, undoBtn]
         var recognition = [ocrBtn, expandOCRBtn, transBtn]
         recognition.append(ToolbarIconButton(symbol: "rectangle.dashed.badge.record",
-            caption: ProGate.buttonTitle(L("自动打码", "Redact")), tint: ivoryWhite, hoverTint: .white,
+            caption: L("自动打码", "Redact"), tint: ivoryWhite, hoverTint: .white,
             tip: L("在本机查找手机号、邮箱和二维码，核对后再导出", "Review sensitive regions before export"), onHover: showTip
         ) { [weak canvas] in canvas?.finish(with: .privateImage) })
-        if ProGate.scrollCaptureVisible {
+        if AppConfig.scrollCaptureVisible {
             recognition.append(ToolbarIconButton(symbol: "arrow.down.to.line.compact",
-                caption: ProGate.buttonTitle(L("长截图", "Scroll")), tint: ivoryWhite, hoverTint: .white,
+                caption: L("长截图", "Scroll"), tint: ivoryWhite, hoverTint: .white,
                 tip: L("在选区内上下滚动，回车复制长图", "Scroll up or down in the selection, then press Return to copy"), onHover: showTip
             ) { [weak canvas] in canvas?.finish(with: .scrollImage) })
         }

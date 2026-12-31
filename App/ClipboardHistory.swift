@@ -390,7 +390,7 @@ final class ClipboardHistory: ObservableObject {
         }
         lastChange = board.changeCount
         if board === NSPasteboard.general {
-            ProShelf.shared.ignoreCurrentChange()
+            ClipboardShelf.shared.ignoreCurrentChange()
         }
         record(text)
         return true
@@ -400,7 +400,7 @@ final class ClipboardHistory: ObservableObject {
 struct ClipboardPauseButton: View {
     @ObservedObject var recording: ClipboardRecording
     @ObservedObject var history: ClipboardHistory
-    @ObservedObject var shelf: ProShelf
+    @ObservedObject var shelf: ClipboardShelf
 
     var body: some View {
         HStack(spacing: 10) {
@@ -425,29 +425,20 @@ struct ClipboardPauseButton: View {
 struct ClipboardSourceSwitch: View {
     let persistent: Bool
     @ObservedObject var history: ClipboardHistory
-    @ObservedObject var shelf: ProShelf
+    @ObservedObject var shelf: ClipboardShelf
     @ObservedObject var recording: ClipboardRecording
-    @ObservedObject private var proGate = ProGate.shared
     var compact = false
     @State private var consent = false
     @State private var confirmOff = false
 
     private var enabled: Binding<Bool> {
         Binding(
-            get: { persistent ? (shelf.enabled && proGate.isUnlocked) : history.enabled },
+            get: { persistent ? shelf.enabled : history.enabled },
             set: { value in
                 guard !recording.paused else { return }
                 if persistent {
                     if value {
-                        guard ProGate.canUse(.superClipboard, onUnlocked: {
-                            shelf.enable(true)
-                        }) else { return }
-                        if shelf.enabled {
-                            // 试用期曾开启过，解锁后直接生效无需二次弹窗
-                            shelf.enable(true)
-                        } else {
-                            consent = true
-                        }
+                        consent = true
                     } else {
                         shelf.enable(false)
                     }
@@ -491,7 +482,7 @@ struct ClipboardSourceSwitch: View {
 struct ClipboardClearButton: View {
     let persistent: Bool
     @ObservedObject var history: ClipboardHistory
-    @ObservedObject var shelf: ProShelf
+    @ObservedObject var shelf: ClipboardShelf
     @State private var confirm = false
 
     var body: some View {
@@ -516,9 +507,8 @@ struct ClipboardClearButton: View {
 struct ClipboardSettingsTab<Shortcut: View>: View {
     @ViewBuilder var shortcut: () -> Shortcut
     @ObservedObject var history = ClipboardHistory.shared
-    @ObservedObject var shelf = ProShelf.shared
+    @ObservedObject var shelf = ClipboardShelf.shared
     @ObservedObject var recording = ClipboardRecording.shared
-    @ObservedObject private var proGate = ProGate.shared
 
     var body: some View {
         ScrollView {
@@ -609,8 +599,7 @@ struct ClipboardSettingsTab<Shortcut: View>: View {
 
     private func sourceCard(persistent: Bool) -> some View {
         let count = persistent ? shelf.entries.count : history.items.count
-        let tempLabel = ProGate.licenseGateEnabled ? L("临时文字 · 免费", "Temporary Text · Free") : L("临时文字", "Temporary Text")
-        let title = persistent ? ProGate.menuTitle(L("超级剪贴板", "Clipboard Plus")) : tempLabel
+        let title = persistent ? L("超级剪贴板", "Clipboard Plus") : L("临时文字", "Temporary Text")
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(title, systemImage: persistent ? "tray.full" : "clock.arrow.circlepath")
@@ -624,27 +613,6 @@ struct ClipboardSettingsTab<Shortcut: View>: View {
                  : L("只在内存里保留最近 20 条文字，不落盘。关闭此项或退出闪点就会清空。",
                      "Keep the last 20 text items in memory only. Turning this off or quitting SparkDot clears them."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if persistent && !proGate.isUnlocked {
-                HStack(spacing: 8) {
-                    Image(systemName: "lock.circle.fill")
-                        .foregroundStyle(.orange)
-                    Text(proGate.canStartTrial
-                         ? L("可开启 7 天免费试用或输入离线激活码解锁", "Start a 7-day free trial or unlock with an offline license code")
-                         : L("7 天试用已结束，输入离线激活码即可继续记录图文与文件历史", "Trial ended. Unlock with your offline code to resume recording."))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(proGate.canStartTrial ? L("免费试用 / 解锁", "Try / Unlock") : L("输入激活码", "Activate")) {
-                        ProUnlockWindowController.shared.present(for: .superClipboard) {
-                            shelf.enable(true)
-                        }
-                    }
-                    .controlSize(.small)
-                }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            }
             if persistent && !shelf.notice.isEmpty {
                 Text(shelf.notice).font(.callout).foregroundStyle(.orange)
             }

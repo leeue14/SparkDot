@@ -40,9 +40,9 @@ struct AboutUpdateCheck: View {
 }
 
 struct AboutSettingsTab: View {
-    private enum Disclosure { case sponsor, changes }
-    var vm: PreferencesViewModel? = nil
-    @ObservedObject private var proGate = ProGate.shared
+    private enum Disclosure { case sponsor, changes, feedback }
+    @ObservedObject var vm: PreferencesViewModel
+    let compact: Bool
     @State private var expanded: Disclosure?
     @State private var helpfulCount: Int = SparkUsageCounter.count()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -58,35 +58,30 @@ struct AboutSettingsTab: View {
     private static let site = URL(string: "https://leeue14.github.io/SparkDot/")!
     private static let repo = URL(string: AppConfig.githubRepoURL)!
 
+    private var brand: some View {
+        let layout = compact ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: 4))
+        let side: CGFloat = compact ? 48 : 78
+        return layout {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().interpolation(.high).frame(width: side, height: side)
+                .accessibilityHidden(true)
+            VStack(alignment: compact ? .leading : .center, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
+                    Text("v\(UpdateChecker.currentVersion)").font(.body.monospacedDigit())
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Text(L("让 Mac 用起来更顺手", "Everyday shortcuts for your Mac"))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 18) {
-                    VStack(spacing: 4) {
-                        Image(nsImage: NSApp.applicationIconImage)
-                            .resizable().interpolation(.high).frame(width: 78, height: 78)
-                            .accessibilityHidden(true)
-                        HStack(alignment: .center, spacing: 8) {
-                            Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
-                            if proGate.isPaid {
-                                Text("PRO")
-                                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                    .tracking(0.6)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18), lineWidth: 0.8))
-                            }
-                            Text("v\(UpdateChecker.currentVersion)").font(.body.monospacedDigit())
-                                .foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                        Text(L("让 Mac 用起来更顺手", "Everyday shortcuts for your Mac"))
-                            .foregroundStyle(.secondary)
-                    }.padding(.bottom, 5)
-
-                    if ProGate.licenseGateEnabled {
-                        ProLicenseSettingsCard()
-                    }
+                    brand.padding(.bottom, 5)
 
                     if let image = Self.sponsorImage {
                         sponsor(image).id(Disclosure.sponsor)
@@ -100,10 +95,12 @@ struct AboutSettingsTab: View {
                         .accessibilityValue(disclosureValue(.changes))
                         .id(Disclosure.changes)
                         if expanded == .changes { changes }
-                        link(L("意见反馈", "Send Feedback"), icon: "bubble.left.and.bubble.right",
-                             url: Self.repo.appendingPathComponent("issues/new"))
+                        Divider().padding(.leading, 52)
+                        feedback.id(Disclosure.feedback)
                         link(L("官方网站", "Website"), icon: "globe", url: Self.site)
-                        link(L("去 GitHub 点颗 Star", "Star on GitHub"), icon: "star", url: Self.repo)
+                        if expanded != .sponsor {
+                            link(L("去 GitHub 点颗 Star", "Star on GitHub"), icon: "star", url: Self.repo)
+                        }
                     }.settingsCard()
 
                     Text(L("由 \(AppConfig.authorNameZh) 开发", "Made by \(AppConfig.authorNameEn)"))
@@ -114,13 +111,13 @@ struct AboutSettingsTab: View {
                 .padding(.horizontal, 28).padding(.bottom, 24)
             }.onAppear {
                 helpfulCount = SparkUsageCounter.count()
-                consumePendingSponsorExpand()
+                consumePendingSponsorExpand(reader)
             }
             .onReceive(NotificationCenter.default.publisher(for: SparkUsageCounter.didChangeNotification)) { _ in
                 helpfulCount = SparkUsageCounter.count()
             }
-            .onChange(of: vm?.expandSponsorRequested ?? false) { wanted in
-                if wanted { consumePendingSponsorExpand() }
+            .onChange(of: vm.expandSponsorRequested) { wanted in
+                if wanted { consumePendingSponsorExpand(reader) }
             }
             .onChange(of: expanded) { section in
                 guard let section else { return }
@@ -134,10 +131,14 @@ struct AboutSettingsTab: View {
         }
     }
 
-    private func consumePendingSponsorExpand() {
-        guard vm?.expandSponsorRequested == true else { return }
-        vm?.expandSponsorRequested = false
-        expanded = .sponsor
+    private func consumePendingSponsorExpand(_ reader: ScrollViewProxy) {
+        guard vm.expandSponsorRequested else { return }
+        vm.expandSponsorRequested = false
+        if expanded == .sponsor {
+            reader.scrollTo(Disclosure.sponsor)
+        } else {
+            expanded = .sponsor
+        }
     }
 
     private func toggle(_ section: Disclosure) {
@@ -162,8 +163,8 @@ struct AboutSettingsTab: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
                             Text(L("请作者喝杯咖啡", "Buy me a coffee")).font(.system(size: 15, weight: .semibold))
-                            if helpfulCount >= 5 {
-                                Text(L("已陪你完成 \(helpfulCount) 次操作", "\(helpfulCount) actions on this Mac"))
+                            if helpfulCount > 0 {
+                                Text(L("已完成 \(helpfulCount) 次操作", "\(helpfulCount) actions on this Mac"))
                                     .font(.caption.monospacedDigit().weight(.medium))
                                     .foregroundStyle(.orange)
                                     .padding(.horizontal, 7)
@@ -171,8 +172,8 @@ struct AboutSettingsTab: View {
                                     .background(Color.orange.opacity(0.12), in: Capsule())
                             }
                         }
-                        Text(L("菜单栏收纳、加密剪贴板、自动打码等全部功能免费开放，无广告也不传隐私。",
-                               "Menu bar organizer, encrypted clipboard, auto redaction and all tools stay free with zero ads."))
+                        Text(L("我用业余时间独立开发和维护闪点。所有功能免费，没有广告。",
+                               "I build and maintain SparkDot in my spare time. All features are free and ad-free."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
@@ -192,13 +193,15 @@ struct AboutSettingsTab: View {
             if open {
                 Divider().padding(.horizontal, 17)
                 VStack(spacing: 10) {
-                    Text(L("微信扫一扫，随心请喝杯咖啡", "Scan with WeChat to buy me a coffee")).font(.headline)
+                    Text(L("如果闪点帮你省了时间，欢迎用微信请我喝杯咖啡。", "If SparkDot saves you time, scan with WeChat to buy me a coffee.")).font(.headline)
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
-                        .frame(width: 228, height: 228).background(Color.white)
+                        .frame(width: 248, height: 248).background(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .accessibilityLabel(L("作者的微信赞赏码", "Author’s WeChat support code"))
-                    Text(L("闪点由我利用业余时间独立开发维护。如果它每天都在帮你省时间，欢迎随心赞赏支持，帮我攒够苹果开发者官方公证年费，让大家以后安装不再弹安全提示。",
-                           "SparkDot is built and maintained in my spare time. If it saves you time every day, your optional tip helps cover the annual Apple notarization fee so future installs open smoothly."))
+                    Text(L("微信昵称  Zed 咚咚锵", "WeChat name  Zed 咚咚锵"))
+                        .font(.callout.weight(.medium))
+                    Text(L("你的赞赏能帮我支付苹果开发者年费，也支持我继续改进闪点、开发新功能。",
+                           "Your support helps me cover the Apple Developer Program fee, improve SparkDot and build new features."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     Link(destination: Self.repo) {
@@ -206,8 +209,7 @@ struct AboutSettingsTab: View {
                             Image(systemName: "star.fill")
                                 .font(.caption)
                                 .foregroundStyle(.yellow)
-                            Text(L("不破费也没关系，去 GitHub 点颗 Star 也是很大的鼓励",
-                                   "No need to spend, leaving a Star on GitHub also helps a lot"))
+                            Text(L("也欢迎去 GitHub 点颗 Star，谢谢你的支持", "A star on GitHub helps too. Thank you!"))
                             Image(systemName: "arrow.up.right")
                                 .font(.caption2.weight(.semibold))
                         }
@@ -221,6 +223,39 @@ struct AboutSettingsTab: View {
                 }.padding(16)
             }
         }.settingsCard()
+    }
+
+    private var feedback: some View {
+        let open = expanded == .feedback
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { toggle(.feedback) } label: {
+                row(FeedbackAction.heading, icon: "text.bubble", end: open ? "chevron.up" : "chevron.down")
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(disclosureValue(.feedback))
+            if open {
+                Text(L("GitHub 上的反馈会公开显示。想私下联系我，可以发邮件。",
+                       "GitHub issues are public. You can also email me privately."))
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 52).padding(.trailing, 16).padding(.bottom, 8)
+                ForEach(FeedbackAction.allCases, id: \.self) { action in
+                    HStack(spacing: 12) {
+                        Button { action.open() } label: {
+                            Label(action.title, systemImage: action.symbol)
+                        }
+                        .buttonStyle(.link).help(action.hint)
+                        if action == .email {
+                            Text(verbatim: FeedbackAction.address)
+                                .foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
+                .padding(.horizontal, 52)
+                Spacer().frame(height: 12)
+            }
+        }
     }
 
     private func row(_ title: String, icon: String, end: String) -> some View {
@@ -243,15 +278,15 @@ struct AboutSettingsTab: View {
     // 已发布版本的简短摘要，离线也能看。完整记录以 GitHub Releases 为准。
     private var changes: some View {
         VStack(alignment: .leading, spacing: 14) {
+            note("1.5.0", date: "2026.12.31", text: L(
+                "新增菜单栏收纳、加密超级剪贴板、截图离线自动打码与批量压图，全部功能免费开放。",
+                "Added menu bar organizer, encrypted Clipboard Plus, offline auto redaction and batch image compression. All features are free."))
             note("1.3.10", date: "2026.12.21", text: L(
                 "访达能识别新版 Pages、Numbers 和 Keynote，没装的应用会自动隐藏。",
                 "Finder detects the latest Pages, Numbers and Keynote and hides apps you haven’t installed."))
             note("1.3.9", date: "2026.12.17", text: L(
                 "截图、识字和翻译都能自定义快捷键。框选识字后可以直接复制。",
                 "Customize shortcuts for screenshots, text recognition and translation. Copy recognized text right away."))
-            note("1.3.8", date: "2026.12.14", text: L(
-                "访达可以收藏常用文件夹，右键就能把文件复制或移动过去。",
-                "Save favorite folders in Finder and copy or move files there from the context menu."))
             Link(L("查看全部更新记录", "View all releases"), destination: UpdateChecker.releasesPageURL)
         }.padding(.leading, 52).padding(.trailing, 20).padding(.bottom, 18)
             .frame(maxWidth: .infinity, alignment: .leading)

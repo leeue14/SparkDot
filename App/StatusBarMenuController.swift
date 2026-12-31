@@ -116,7 +116,7 @@ extension AppDelegate {
         smartCaptureMenuItem.image = menuSymbol("camera.viewfinder")
         captureMenu.addItem(smartCaptureMenuItem)
 
-        if ProGate.scrollCaptureVisible {
+        if AppConfig.scrollCaptureVisible {
             longCaptureMenuItem.target = self
             longCaptureMenuItem.image = menuSymbol("arrow.down.to.line.compact")
             captureMenu.addItem(longCaptureMenuItem)
@@ -136,7 +136,7 @@ extension AppDelegate {
             batchItem: batchImagesMenuItem,
             button: statusItem.button
         )
-        if ProGate.recentFilesVisible {
+        if AppConfig.recentFilesVisible {
             statusMenu.addItem(recentFilesMenuItem)
         }
 
@@ -177,6 +177,19 @@ extension AppDelegate {
         prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
 
+        let feedback = NSMenu()
+        for action in FeedbackAction.allCases {
+            if action == .email { feedback.addItem(.separator()) }
+            let item = NSMenuItem(title: "", action: #selector(openFeedback(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action
+            item.image = menuSymbol(action.symbol)
+            feedback.addItem(item)
+        }
+        feedbackMenuItem.image = menuSymbol("text.bubble")
+        feedbackMenuItem.submenu = feedback
+        statusMenu.addItem(feedbackMenuItem)
+
         sponsorMenuItem.target = self
         sponsorMenuItem.image = menuSymbol("cup.and.saucer")
         statusMenu.addItem(sponsorMenuItem)
@@ -196,6 +209,11 @@ extension AppDelegate {
     }
 
     @objc func openOrganizerPreferences() { openPreferences(tab: PreferencesTab.menuBar.rawValue) }
+    @objc private func openFeedback(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? FeedbackAction else { return }
+        DispatchQueue.main.async { action.open() }
+    }
+
     @objc func openClipboard() {
         // 等状态栏菜单收起动画结束后再弹出非激活浮窗，避免菜单追踪退场抢走搜索框键盘焦点
         DispatchQueue.main.async {
@@ -220,11 +238,18 @@ extension AppDelegate {
         captureRootItem.submenu?.title = captureRootItem.title
         toolsRootItem.title = L("更多工具", "More Tools")
         toolsRootItem.submenu?.title = toolsRootItem.title
-        longCaptureMenuItem.title = ProGate.menuTitle(L("长截图", "Scrolling Capture"))
-        recentFilesMenuItem.title = ProGate.menuTitle(L("最近文件", "Recent Files"))
-        batchImagesMenuItem.title = ProGate.menuTitle(L("批量处理图片", "Process Images"))
-        organizerMenuItem.title = ProGate.menuTitle(L("菜单栏收纳…", "Menu Bar Organizer…"))
+        longCaptureMenuItem.title = L("长截图", "Scrolling Capture")
+        recentFilesMenuItem.title = L("最近文件", "Recent Files")
+        batchImagesMenuItem.title = L("批量处理图片", "Process Images")
+        organizerMenuItem.title = L("菜单栏收纳…", "Menu Bar Organizer…")
         prefsMenuItem.title = L("设置…", "Settings…")
+        feedbackMenuItem.title = FeedbackAction.heading
+        feedbackMenuItem.submenu?.title = feedbackMenuItem.title
+        for item in feedbackMenuItem.submenu?.items ?? [] {
+            guard let action = item.representedObject as? FeedbackAction else { continue }
+            item.title = action.title
+            item.toolTip = action.hint
+        }
         sponsorMenuItem.title = L("请作者喝杯咖啡…", "Buy Me a Coffee…")
         windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
@@ -365,8 +390,7 @@ extension AppDelegate {
     }
 
     @objc func scrollCaptureAction() {
-        guard ProGate.scrollCaptureVisible,
-              ProGate.canUse(.scrollCapture, onUnlocked: { [weak self] in self?.scrollCaptureAction() }) else { return }
+        guard AppConfig.scrollCaptureVisible else { return }
         let desktop = AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
         triggerSmartCapture(saveDirectory: desktop, mode: .scrolling)
     }

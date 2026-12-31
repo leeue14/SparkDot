@@ -589,6 +589,18 @@ struct BatchView: View {
         }
     }
 
+    // 跟随发起操作的批处理窗口，避免文件选择器跑到另一块屏幕。
+    private func choose(_ panel: NSOpenPanel, onSelection: @escaping ([URL]) -> Void) {
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            if response == .OK { onSelection(panel.urls) }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            panel.begin(completionHandler: finish)
+        }
+    }
+
     func select() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image, .folder]
@@ -596,8 +608,8 @@ struct BatchView: View {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.prompt = L("添加", "Add")
-        if panel.runModal() == .OK {
-            mergeIncomingURLs(panel.urls, replace: false)
+        choose(panel) { urls in
+            mergeIncomingURLs(urls, replace: false)
         }
     }
 
@@ -607,7 +619,12 @@ struct BatchView: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.prompt = L("另存到这里", "Save copies here")
-        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        choose(panel) { urls in
+            if let folder = urls.first { exportCopies(to: folder) }
+        }
+    }
+
+    private func exportCopies(to folder: URL) {
         busy = true; progress = 0; info = ""; output = []; problems = []
         let plan = effectiveRecipe
         let currentFiles = files
@@ -648,7 +665,7 @@ struct BatchView: View {
                 .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .frame(minHeight: 230)
+        .frame(minHeight: 158)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(isDropTargeted ? Color.accentColor.opacity(0.08) : Color(nsColor: .controlBackgroundColor).opacity(0.55))
@@ -819,30 +836,31 @@ struct BatchView: View {
     private var previewColumn: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                if let pair = comparison {
-                    let beforeStr = ByteCountFormatter.string(fromByteCount: Int64(pair.beforeBytes), countStyle: .binary)
-                    let afterStr = ByteCountFormatter.string(fromByteCount: Int64(pair.afterBytes), countStyle: .binary)
-                    let pct = pair.beforeBytes > 0
-                        ? Int(round((Double(pair.afterBytes - pair.beforeBytes) / Double(pair.beforeBytes)) * 100.0))
-                        : 0
-                    let badge = pct <= 0 ? "-\(-pct)%" : "+\(pct)%"
-                    Text("\(beforeStr) → \(afterStr) (\(badge))")
-                        .font(.caption.monospacedDigit())
-                        .fontWeight(.medium)
-                        .foregroundStyle(pair.afterBytes > pair.beforeBytes ? Color.orange : Color.primary)
-                    Text("·")
-                        .foregroundStyle(.tertiary)
-                    Text(pair.beforeWidth == pair.afterWidth && pair.beforeHeight == pair.afterHeight
-                         ? "\(pair.afterWidth) × \(pair.afterHeight)"
-                         : "\(pair.beforeWidth)×\(pair.beforeHeight) → \(pair.afterWidth)×\(pair.afterHeight)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else if let selectedFile {
-                    Text(verbatim: selectedFile.lastPathComponent)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    if let pair = comparison {
+                        let beforeStr = ByteCountFormatter.string(fromByteCount: Int64(pair.beforeBytes), countStyle: .binary)
+                        let afterStr = ByteCountFormatter.string(fromByteCount: Int64(pair.afterBytes), countStyle: .binary)
+                        let pct = pair.beforeBytes > 0
+                            ? Int(round((Double(pair.afterBytes - pair.beforeBytes) / Double(pair.beforeBytes)) * 100.0))
+                            : 0
+                        let badge = pct <= 0 ? "-\(-pct)%" : "+\(pct)%"
+                        Text("\(beforeStr) → \(afterStr) (\(badge))")
+                            .font(.caption.monospacedDigit())
+                            .lineLimit(1)
+                            .fontWeight(.medium)
+                            .foregroundStyle(pair.afterBytes > pair.beforeBytes ? Color.orange : Color.primary)
+                        Text(pair.beforeWidth == pair.afterWidth && pair.beforeHeight == pair.afterHeight
+                             ? "\(pair.afterWidth) × \(pair.afterHeight)"
+                             : "\(pair.beforeWidth)×\(pair.beforeHeight) → \(pair.afterWidth)×\(pair.afterHeight)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else if let selectedFile {
+                        Text(verbatim: selectedFile.lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 4)
                 Picker("", selection: $previewMode) {
@@ -858,6 +876,7 @@ struct BatchView: View {
                 Toggle("1:1", isOn: $actualPixelZoom)
                     .toggleStyle(.button)
                     .controlSize(.small)
+                    .fixedSize()
                     .help(L("切换 100% 原始像素细节与适应窗口", "Toggle 100% actual pixels vs fit"))
             }
             .padding(.horizontal, 10)
@@ -952,7 +971,7 @@ struct BatchView: View {
                     fileListColumn
                     previewColumn
                 }
-                .frame(minHeight: 240, maxHeight: .infinity)
+                .frame(minHeight: 170, maxHeight: .infinity)
             }
 
             VStack(alignment: .leading, spacing: 10) {

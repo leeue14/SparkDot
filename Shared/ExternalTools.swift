@@ -455,7 +455,7 @@ enum FinderExtensionConflictDetector {
 
 // 预览和访达扩展共享同一份顺序。持久化字符串便于旧版本忽略新增条目。
 enum FinderCommand: String, Hashable {
-    case path, create, open, favorites, ai, capture, windows, copy, inspect, hidden, ocr, cut, zip
+    case path, create, open, favorites, ai, capture, windows, copy, inspect, hidden, ocr, batchImages, cut, zip
 
     var option: WritableKeyPath<MenuVisibility, Bool> {
         switch self {
@@ -470,6 +470,7 @@ enum FinderCommand: String, Hashable {
         case .inspect: return \.showFileInspector
         case .hidden: return \.showToggleHiddenFiles
         case .ocr: return \.showOCR
+        case .batchImages: return \.showBatchImages
         case .cut: return \.showCutAndMove
         case .zip: return \.showCleanZip
         }
@@ -482,7 +483,7 @@ enum FinderGroup: String, CaseIterable {
         switch self {
         case .background: return [.path, .create, .open, .favorites, .ai, .capture]
         case .backgroundMore: return [.windows, .copy, .inspect, .hidden]
-        case .selection: return [.path, .create, .ocr, .copy, .open, .favorites, .ai]
+        case .selection: return [.path, .create, .ocr, .copy, .open, .favorites, .ai, .batchImages]
         case .selectionMore: return [.cut, .zip, .inspect]
         }
     }
@@ -505,7 +506,13 @@ struct MenuVisibility: Codable, Equatable {
 
     func visible(_ group: FinderGroup, image: Bool, ai: Bool, tools: Bool) -> [FinderCommand] {
         ordered(group).filter {
-            self[keyPath: $0.option] && ($0 != .ocr || image) && ($0 != .ai || ai) && ($0 != .open || tools)
+            guard self[keyPath: $0.option] else { return false }
+            switch $0 {
+            case .ocr, .batchImages: return image
+            case .ai: return ai
+            case .open: return tools
+            default: return true
+            }
         }
     }
 
@@ -528,6 +535,7 @@ struct MenuVisibility: Codable, Equatable {
     var showCopyPath: Bool
     var showNewFile: Bool
     var showOCR: Bool
+    var showBatchImages: Bool
     var showMoreCopy: Bool
     var showOpenWith: Bool
     var showWindowArrange: Bool
@@ -542,6 +550,7 @@ struct MenuVisibility: Codable, Equatable {
         showCopyPath: Bool = true,
         showNewFile: Bool = true,
         showOCR: Bool = true,
+        showBatchImages: Bool = true,
         showMoreCopy: Bool = true,
         showOpenWith: Bool = true,
         showWindowArrange: Bool = true,
@@ -556,6 +565,7 @@ struct MenuVisibility: Codable, Equatable {
         self.showNewFile = showNewFile
         self.showSmartCapture = showOCR
         self.showOCR = showOCR
+        self.showBatchImages = showBatchImages
         self.showMoreCopy = showMoreCopy
         self.showOpenWith = showOpenWith
         self.showWindowArrange = showWindowArrange
@@ -572,6 +582,7 @@ struct MenuVisibility: Codable, Equatable {
         showCopyPath = try c.decodeIfPresent(Bool.self, forKey: .showCopyPath) ?? true
         showNewFile = try c.decodeIfPresent(Bool.self, forKey: .showNewFile) ?? true
         showOCR = try c.decodeIfPresent(Bool.self, forKey: .showOCR) ?? true
+        showBatchImages = try c.decodeIfPresent(Bool.self, forKey: .showBatchImages) ?? true
         showSmartCapture = try c.decodeIfPresent(Bool.self, forKey: .showSmartCapture) ?? showOCR
         finderOrder = try c.decodeIfPresent([String: [String]].self, forKey: .finderOrder)
         showMoreCopy = try c.decodeIfPresent(Bool.self, forKey: .showMoreCopy) ?? true

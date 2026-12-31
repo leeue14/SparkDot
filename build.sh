@@ -12,7 +12,7 @@ MODE="universal"
 for flag in "$@"; do
     case "$flag" in
         --native) MODE="native" ;;
-        --preview) echo "==> 提示：免费功能与 PRO 功能已统一为单安装包构建，直接编译默认包" ;;
+        --preview) echo "==> 提示：仅提供统一安装包，按默认方式构建" ;;
         *) echo "Unknown option: $flag" >&2; exit 2 ;;
     esac
 done
@@ -45,7 +45,6 @@ iconutil -c icns "$ICONSET_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
 APP_SOURCES=(
     "$ROOT_DIR/Shared/Constants.swift"
-    "$ROOT_DIR/Shared/ProGate.swift"
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/Style.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
@@ -71,6 +70,7 @@ APP_SOURCES=(
     "$ROOT_DIR/App/WindowManager.swift"
     "$ROOT_DIR/App/HotkeyRecorderView.swift"
     "$ROOT_DIR/App/UpdateChecker.swift"
+    "$ROOT_DIR/App/Feedback.swift"
     "$ROOT_DIR/App/AISecretStore.swift"
     "$ROOT_DIR/App/AIClient.swift"
     "$ROOT_DIR/App/DocumentExtractor.swift"
@@ -94,7 +94,6 @@ APP_SOURCES=(
 
 EXT_SOURCES=(
     "$ROOT_DIR/Shared/Constants.swift"
-    "$ROOT_DIR/Shared/ProGate.swift"
     "$ROOT_DIR/Shared/Localization.swift"
     "$ROOT_DIR/Shared/AIContextPacker.swift"
     "$ROOT_DIR/Shared/Hotkeys.swift"

@@ -856,7 +856,7 @@ struct ImageReview: View {
                     Toggle(L("查看全图", "Fit image"), isOn: $fit).toggleStyle(.button)
                     Button(L("清除裁剪", "Reset crop")) { crop = nil; note = "" }
                         .disabled(crop == nil || exporting)
-                    Button(ProGate.buttonTitle(L("自动打码", "Redact"))) {
+                    Button(L("自动打码", "Redact")) {
                         let source = ScrollCrop.apply(crop, to: original) ?? original
                         let nsImg = NSImage(cgImage: source, size: NSSize(width: source.width, height: source.height))
                         PreviewTools.shared.review(nsImg, redact: true)

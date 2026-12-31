@@ -114,7 +114,7 @@ struct PreviewTests {
         defer { defaults.removePersistentDomain(forName: name) }
         let state = ClipboardRecording(defaults: defaults)
         let history = ClipboardHistory(board: board, defaults: defaults, recording: state)
-        let shelf = ProShelf(board: board, defaults: defaults, folder: folder, recording: state)
+        let shelf = ClipboardShelf(board: board, defaults: defaults, folder: folder, recording: state)
         func copyAndPoll(_ text: String) {
             board.clearContents()
             board.setString(text, forType: .string)
@@ -138,7 +138,7 @@ struct PreviewTests {
         do {
             let restored = ClipboardRecording(defaults: defaults)
             let temporary = ClipboardHistory(board: board, defaults: defaults, recording: restored)
-            let saved = ProShelf(board: board, defaults: defaults, folder: folder, recording: restored)
+            let saved = ClipboardShelf(board: board, defaults: defaults, folder: folder, recording: restored)
             copyAndPoll("still paused")
             saved.poll()
             temporary.poll()
@@ -184,7 +184,7 @@ struct PreviewTests {
         }
         testRecordingPause(board: board, folder: root.appendingPathComponent("pause"))
         let dir = root.appendingPathComponent("history")
-        let model = ProShelf(board: board, defaults: prefs, folder: dir)
+        let model = ClipboardShelf(board: board, defaults: prefs, folder: dir)
         func record(_ text: String) {
             board.clearContents(); board.setString(text, forType: .string); model.poll()
         }
@@ -250,7 +250,7 @@ struct PreviewTests {
         check(model.entries.first?.copy(to: board) == true, "copy file")
         model.enable(false); model.flush()
         record("not recorded")
-        let read = ProShelf(board: board, defaults: prefs, folder: dir)
+        let read = ClipboardShelf(board: board, defaults: prefs, folder: dir)
         check(read.entries.count == 3 && read.entries.last?.favorite == true, "restored favorites while paused")
         check(read.entries[1].copy(to: board), "copy image")
         check(read.entries[2].copy(to: board) && board.string(forType:.string) == "青苹果","copy text")
@@ -528,7 +528,7 @@ struct PreviewTests {
         // 验证超级剪贴板图片复用（PNG 直写 + ignoreCurrentChange）不再产生重复条目
         let dedupDir = root.appendingPathComponent("dedup_shelf")
         let dedupPrefs = UserDefaults(suiteName: name + ".dedup")!
-        let dedupShelf = ProShelf(board: board, defaults: dedupPrefs, folder: dedupDir)
+        let dedupShelf = ClipboardShelf(board: board, defaults: dedupPrefs, folder: dedupDir)
         dedupShelf.enable(true)
         board.clearContents(); board.setData(data, forType: .png); dedupShelf.poll()
         check(dedupShelf.entries.count == 1, "shelf records initial png")
@@ -626,7 +626,7 @@ struct PreviewTests {
             let splitDir = root.appendingPathComponent("split_shelf")
             let splitPrefs = UserDefaults(suiteName: name + ".split")!
             defer { splitPrefs.removePersistentDomain(forName: name + ".split") }
-            let splitShelf = ProShelf(board: board, defaults: splitPrefs, folder: splitDir)
+            let splitShelf = ClipboardShelf(board: board, defaults: splitPrefs, folder: splitDir)
             splitShelf.enable(true)
             board.clearContents(); board.setString("#FF6B00", forType: .string); splitShelf.poll()
             board.clearContents(); board.setData(data, forType: .png); splitShelf.poll()
@@ -640,7 +640,7 @@ struct PreviewTests {
             check(splitShelf.entries.filter { $0.matches(category: .image) }.count == 1, "category image filter")
             check(splitShelf.entries.filter { $0.matches(category: .text) }.count == 1, "category text filter")
 
-            let reloaded = ProShelf(board: board, defaults: splitPrefs, folder: splitDir)
+            let reloaded = ClipboardShelf(board: board, defaults: splitPrefs, folder: splitDir)
             check(reloaded.entries.count == 2 && reloaded.entries.first?.image == data, "reloaded split image intact")
             reloaded.clear()
             check(try fm.contentsOfDirectory(atPath: splitDir.path).isEmpty, "clear removes split images and index")
@@ -844,7 +844,7 @@ struct PreviewTests {
             let secPrefs = UserDefaults(suiteName: name + ".sec")!
             defer { secPrefs.removePersistentDomain(forName: name + ".sec") }
             let secRec = ClipboardRecording(defaults: secPrefs)
-            let secShelf = ProShelf(board: board, defaults: secPrefs, folder: secDir, recording: secRec)
+            let secShelf = ClipboardShelf(board: board, defaults: secPrefs, folder: secDir, recording: secRec)
             secShelf.enable(true)
 
             let openAIKey = "export OPENAI_API_KEY=sk-proj-AbCdEfGhIjKlMnOpQrStUvWxYz123456"
@@ -863,13 +863,13 @@ struct PreviewTests {
                   "split image file encrypted on disk without raw PNG header")
 
             // 错误密钥无法解密，自动保护停用不崩溃
-            let wrongKeyShelf = ProShelf(board: board, defaults: secPrefs, folder: secDir,
+            let wrongKeyShelf = ClipboardShelf(board: board, defaults: secPrefs, folder: secDir,
                                          recording: secRec, encryptionKey: .init(size: .bits256))
             check(wrongKeyShelf.entries.isEmpty && !wrongKeyShelf.enabled && !wrongKeyShelf.notice.isEmpty,
                   "wrong encryption key refuses load safely")
 
             // 正确密钥重新加载完整还原文字、图片与自动敏感标记
-            let unlockedShelf = ProShelf(board: board, defaults: secPrefs, folder: secDir, recording: secRec)
+            let unlockedShelf = ClipboardShelf(board: board, defaults: secPrefs, folder: secDir, recording: secRec)
             check(unlockedShelf.entries.count == 2 && unlockedShelf.entries[0].image == data, "correct key restores encrypted image")
             let secretEntry = unlockedShelf.entries[1]
             check(secretEntry.sensitive && secretEntry.sensitiveTag != nil, "API key entry auto-tagged as sensitive")
@@ -905,7 +905,7 @@ struct PreviewTests {
             try PropertyListEncoder().encode(legacyItems).write(to: legacyDir.appendingPathComponent("history.bin"))
             let legacyPrefs = UserDefaults(suiteName: name + ".legacy")!
             defer { legacyPrefs.removePersistentDomain(forName: name + ".legacy") }
-            let upgraded = ProShelf(board: board, defaults: legacyPrefs, folder: legacyDir)
+            let upgraded = ClipboardShelf(board: board, defaults: legacyPrefs, folder: legacyDir)
             upgraded.flush()
             check(upgraded.entries.count == 2 && upgraded.entries[1].image == data, "legacy plaintext records and PNG loaded intact")
             let upgradedStoreBytes = try Data(contentsOf: legacyDir.appendingPathComponent("history.bin"))
@@ -958,12 +958,12 @@ struct PreviewTests {
             let jpegData = try BatchRecipe.encode(crop(0), jpeg: true)
             try jpegData.write(to: wechatPic)
 
-            check(ProShelf.shouldPreferImageOverFile(
+            check(ClipboardShelf.shouldPreferImageOverFile(
                 files: [wechatPic],
                 sourceBundleID: "com.tencent.xinWeChat",
                 types: [.fileURL, .tiff]
             ), "WeChat copied chat image prefers image storage over ephemeral temp path")
-            check(!ProShelf.shouldPreferImageOverFile(
+            check(!ClipboardShelf.shouldPreferImageOverFile(
                 files: [wechatPic],
                 sourceBundleID: "com.apple.finder",
                 types: [.fileURL, .tiff, NSPasteboard.PasteboardType("com.apple.icns")]
@@ -980,7 +980,7 @@ struct PreviewTests {
             // 纯 public.jpeg 剪贴板数据同样能采入并规范化为 PNG
             let jpegOnlyBoard = NSPasteboard.withUniqueName()
             defer { jpegOnlyBoard.releaseGlobally() }
-            let jpegShelf = ProShelf(board: jpegOnlyBoard, defaults: secPrefs, folder: root.appendingPathComponent("jpeg_shelf"))
+            let jpegShelf = ClipboardShelf(board: jpegOnlyBoard, defaults: secPrefs, folder: root.appendingPathComponent("jpeg_shelf"))
             jpegShelf.enable(true)
             jpegOnlyBoard.clearContents()
             jpegOnlyBoard.setData(jpegData, forType: NSPasteboard.PasteboardType("public.jpeg"))
@@ -1180,81 +1180,39 @@ struct PreviewTests {
             check(pixels(cornerCrop).allSatisfy { $0 > 245 },
                   "in-place JPEG preview accurately shows white background fill on transparent PNG areas")
 
-            // 7. ProGate 门禁与超级剪贴板、解锁视图模型及激活码隐私保护联动校验
-            let gateSuiteDir = root.appendingPathComponent("pro_shelf_gate", isDirectory: true)
-            let gateKey = Curve25519.Signing.PrivateKey()
-            var gateTime = Date(timeIntervalSince1970: 1_805_000_000)
-            let isolatedGate = ProGate(
-                privateDirectory: gateSuiteDir.appendingPathComponent("Private", isDirectory: true),
-                sharedSupportDirectory: gateSuiteDir.appendingPathComponent("Shared", isDirectory: true),
-                majorVersion: 1,
-                publicKey: gateKey.publicKey,
-                licenseRequired: true,
-                nowProvider: { gateTime }
-            )
-            let gatedBoard = NSPasteboard.withUniqueName()
-            let gatedDefaultsName = "SparkDotGatedShelf." + UUID().uuidString
-            let gatedDefaults = UserDefaults(suiteName: gatedDefaultsName)!
+            // 本机保存仍须主动开启，关闭后记录保留，再开启可接着使用。
+            let localBoard = NSPasteboard.withUniqueName()
+            let suite = "SparkDot.LocalHistory." + UUID().uuidString
+            let localDefaults = UserDefaults(suiteName: suite)!
             defer {
-                gatedDefaults.removePersistentDomain(forName: gatedDefaultsName)
-                gatedBoard.releaseGlobally()
+                localDefaults.removePersistentDomain(forName: suite)
+                localBoard.releaseGlobally()
             }
-            let gatedShelf = ProShelf(
-                board: gatedBoard,
-                defaults: gatedDefaults,
-                folder: gateSuiteDir.appendingPathComponent("Shelf", isDirectory: true),
-                gate: isolatedGate
-            )
+            let localFolder = root.appendingPathComponent("local_history")
+            let localShelf = ClipboardShelf(board: localBoard, defaults: localDefaults, folder: localFolder)
+            check(!localShelf.enabled, "persistent recording requires opt-in")
+            func copySample(_ value: String) {
+                localBoard.clearContents()
+                localBoard.setString(value, forType: .string)
+                localShelf.poll()
+            }
+            localShelf.enable(true)
+            copySample("first sample")
+            localShelf.enable(false)
+            copySample("skipped sample")
+            check(localShelf.entries.count == 1, "turning off keeps the first entry and skips new copies")
+            localShelf.enable(true)
+            copySample("second sample")
+            localShelf.flush()
+            let restoredShelf = ClipboardShelf(board: localBoard, defaults: localDefaults, folder: localFolder)
+            check(restoredShelf.enabled && restoredShelf.entries.count == 2, "local history survives a restart")
 
-            // 未解锁时无法开启超级剪贴板
-            gatedShelf.enable(true)
-            check(!gatedShelf.enabled, "locked ProGate prevents enabling ProShelf without unlock")
-
-            // 开启 7 天免费试用后可正常开启并加密采集
-            check((try? isolatedGate.startTrial().get()) != nil, "isolatedGate starts 7-day trial")
-            gatedShelf.enable(true)
-            check(gatedShelf.enabled, "trial ProGate allows enabling ProShelf")
-            gatedBoard.clearContents()
-            gatedBoard.setString("试用期保留的剪贴板记录", forType: .string)
-            gatedShelf.poll()
-            check(gatedShelf.entries.count == 1, "trial ProShelf records clipboard entry")
-
-            // 7 天试用到期后自动暂停采集新条目，但完整保留已有历史不丢失
-            gateTime = gateTime.addingTimeInterval(8 * 86_400)
-            gatedBoard.clearContents()
-            gatedBoard.setString("过期后不应静默采集的新内容", forType: .string)
-            gatedShelf.poll()
-            check(!isolatedGate.isUnlocked && gatedShelf.entries.count == 1,
-                  "expired trial pauses new ProShelf capture while preserving existing history")
-
-            // 通过 ProUnlockViewModel 自动识别剪贴板中的 SPK1 激活码一键解锁并触发续接回调
-            let buyerID = UUID()
-            let buyerSig = try gateKey.signature(for: OfflineLicense.payload(major: 1, id: buyerID))
-            let spkDashCode = "SPK1-\(buyerID.uuidString).\(buyerSig.base64EncodedString())"
-            let spkDotCode = "SPK1.\(buyerID.uuidString).\(buyerSig.base64EncodedString())"
-
-            check(!ClipboardHistory.eligible(spkDotCode) && !ClipboardHistory.eligible(spkDashCode),
-                  "temporary clipboard skips both SPK1. and SPK1- activation codes")
-            check(ClipboardPrivacyGuard.detectSensitiveText("激活码 \(spkDotCode)") == "Token",
-                  "ClipboardPrivacyGuard masks canonical SPK1. activation code")
-
-            gatedBoard.clearContents()
-            gatedBoard.setString("您的卡密 \(spkDashCode) 请查收", forType: .string)
-            let unlockVM = ProUnlockViewModel(gate: isolatedGate, feature: .superClipboard)
-            unlockVM.refreshClipboardDetection(from: gatedBoard)
-            check(unlockVM.detectedLicense?.id == buyerID, "ProUnlockViewModel detects SPK1- license in clipboard")
-
-            var continuationRan = false
-            unlockVM.onUnlockedSuccess = { continuationRan = true }
-            unlockVM.unlockWithDetectedClipboard()
-            check(isolatedGate.isPaid && continuationRan,
-                  "one-click clipboard unlock activates ProGate and fires continuation")
-
-            // 激活后超级剪贴板无缝恢复采集
-            gatedBoard.clearContents()
-            gatedBoard.setString("正式激活后恢复记录的内容", forType: .string)
-            gatedShelf.poll()
-            check(gatedShelf.entries.count == 2, "activated ProGate seamlessly resumes ProShelf capture")
+            // 继续保护用户以前复制过的敏感字符串。
+            for separator in [".", "-"] {
+                let sample = "SPK1" + separator + UUID().uuidString + separator + String(repeating: "A", count: 42)
+                check(!ClipboardHistory.eligible(sample), "legacy token excluded from temporary history")
+                check(ClipboardPrivacyGuard.detectSensitiveText(sample) == "Token", "legacy token masked in history")
+            }
         }
         print("Passed \(count) preview checks.")
     }

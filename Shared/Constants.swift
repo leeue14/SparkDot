@@ -2,6 +2,9 @@ import Foundation
 import Security
 
 enum AppConfig {
+    // 两个尚在打磨的工具暂不显示入口。
+    static let scrollCaptureVisible = false
+    static let recentFilesVisible = false
     static let appName = "SparkDot"
     static let authorNameZh = "程序员Lee"
     static let authorNameEn = "Coder Lee"

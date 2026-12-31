@@ -6,6 +6,9 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 SRC="$ROOT_DIR/build/SparkDot.app"
 DEST="/Applications/SparkDot.app"
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+APPEX_PATH="$DEST/Contents/PlugIns/SparkDotFinderSync.appex"
+EXT_ID="io.github.leeue14.SparkDot.FinderSync"
 
 # 若存在早期原型 RightClickPlus，自动清理避免右键菜单重复
 if [ -d "/Applications/RightClickPlus.app" ]; then
@@ -32,24 +35,31 @@ fi
 
 echo "==> 安装到 $DEST"
 pkill -x SparkDot 2>/dev/null || true
-pkill -x SparkDotFinderSync 2>/dev/null || true
 for _ in 1 2 3 4 5 6; do
     pgrep -x SparkDot >/dev/null 2>&1 || break
     sleep 0.2
 done
+# 直接结束扩展进程时，访达可能重新加载旧扩展，覆盖安装后会出现两组菜单。
+if [[ -d "$APPEX_PATH" ]]; then
+    pluginkit -e ignore -i "$EXT_ID" 2>/dev/null || true
+    sleep 0.7
+    pluginkit -r "$APPEX_PATH" 2>/dev/null || true
+    "$LSREG" -u "$DEST" 2>/dev/null || true
+    sleep 0.7
+fi
 rm -rf "$DEST"
 cp -R "$SRC" "$DEST"
 xattr -cr "$DEST" 2>/dev/null || true
 
-LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 "$LSREG" -f "$DEST"
-pluginkit -a "$DEST/Contents/PlugIns/SparkDotFinderSync.appex"
 sleep 0.4
-pluginkit -e use -i io.github.leeue14.SparkDot.FinderSync
+if ! pluginkit -m -v -i "$EXT_ID" | grep -Fq "$APPEX_PATH"; then
+    pluginkit -a "$APPEX_PATH"
+fi
+pluginkit -e use -i "$EXT_ID"
 
 sleep 0.4
 open -a "$DEST" || { sleep 0.8; open -a "$DEST"; }
 sleep 1.2
-pluginkit -e use -i io.github.leeue14.SparkDot.FinderSync 2>/dev/null || true
 echo "==> 扩展状态："
-pluginkit -m -v -i io.github.leeue14.SparkDot.FinderSync
+pluginkit -m -v -i "$EXT_ID"

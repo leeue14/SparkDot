@@ -30,7 +30,6 @@ private extension View {
 
 struct MenuBarSettingsTab: View {
     @ObservedObject var vm: PreferencesViewModel
-    @ObservedObject private var proGate = ProGate.shared
     @AppStorage("sparkdot.organizer.viewMode") private var listMode = false
     @State private var search = ""
     @State private var showHidden = false
@@ -142,16 +141,9 @@ struct MenuBarSettingsTab: View {
                        "Click the tray to see extra icons. Drag an icon above the tray to pin it."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                if !proGate.isUnlocked {
-                    Text(proGate.canStartTrial
-                         ? L("支持 7 天免费试用，也可直接用离线激活码解锁。", "7-day free trial available, or unlock with an offline license code.")
-                         : L("7 天免费试用已结束，输入离线激活码即可继续使用。", "7-day trial ended. Enter your offline license code to continue."))
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
             }
             Spacer()
-            Button(proGate.isUnlocked ? L("开启收纳", "Turn On") : (proGate.canStartTrial ? L("试用 / 开启", "Try / Turn On") : L("解锁开启", "Unlock"))) {
+            Button(L("开启收纳", "Turn On")) {
                 vm.setMenuBarEnabled(true)
             }
                 .buttonStyle(.borderedProminent)

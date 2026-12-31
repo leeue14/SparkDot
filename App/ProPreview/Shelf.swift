@@ -378,10 +378,10 @@ final class ShelfThumbnailCache {
     }
 }
 
-final class ProShelf: ObservableObject {
-    static let shared = ProShelf(board: .general, defaults: .standard,
+final class ClipboardShelf: ObservableObject {
+    static let shared = ClipboardShelf(board: .general, defaults: .standard,
         folder: AppConfig.appSupportDirectoryURL.appendingPathComponent("ClipboardPlus", isDirectory: true),
-        recording: .shared, gate: .shared)
+        recording: .shared)
 
     private static let jpegType = NSPasteboard.PasteboardType("public.jpeg")
     private static let heicType = NSPasteboard.PasteboardType("public.heic")
@@ -410,7 +410,6 @@ final class ProShelf: ObservableObject {
     private let defaults: UserDefaults
     private let folder: URL
     private let encryptionKey: SymmetricKey
-    private let gate: ProGate?
     private let writer = DispatchQueue(label: "SparkDot.shelf.writer", qos: .utility)
     private let key = "preview.shelfEnabled"
     private var last = 0
@@ -426,13 +425,11 @@ final class ProShelf: ObservableObject {
     }
 
     init(board: NSPasteboard, defaults: UserDefaults, folder: URL,
-         recording: ClipboardRecording? = nil, encryptionKey: SymmetricKey? = nil,
-         gate: ProGate? = nil) {
+         recording: ClipboardRecording? = nil, encryptionKey: SymmetricKey? = nil) {
         self.recording = recording ?? ClipboardRecording(defaults: defaults)
         self.board = board
         self.defaults = defaults
         self.folder = folder
-        self.gate = gate
         let resolvedKey = encryptionKey ?? ShelfCrypto.resolveKey(for: folder, defaults: defaults)
         self.encryptionKey = resolvedKey
         enabled = defaults.bool(forKey: key)
@@ -588,12 +585,8 @@ final class ProShelf: ObservableObject {
     func ignoreCurrentChange() {
         last = board.changeCount
     }
-    private var isProAllowed: Bool {
-        gate?.isUnlocked ?? true
-    }
 
     func enable(_ value: Bool) {
-        if value && !isProAllowed { return }
         guard value != enabled else {
             updateTimer(paused: recording.paused)
             return
@@ -634,7 +627,7 @@ final class ProShelf: ObservableObject {
     }
 
     func poll() {
-        guard enabled, isProAllowed, !recording.paused, board.changeCount != last else { return }
+        guard enabled, !recording.paused, board.changeCount != last else { return }
         last = board.changeCount
         pruneExpiredEntries(saveImmediately: false)
 
@@ -855,7 +848,7 @@ final class ProShelf: ObservableObject {
 /// 异步缩略图视图：滚动时不阻塞主线程；敏感或防窥遮罩态自动隐藏画面
 private struct ShelfThumbView: View {
     let item: ShelfItem
-    let shelf: ProShelf
+    let shelf: ClipboardShelf
     let masked: Bool
     @State private var thumb: NSImage?
 
@@ -900,7 +893,7 @@ private struct ShelfThumbView: View {
 /// 面板内联内容预览层（避免弹出独立 sheet 抢走微信 / Chrome / Cursor 焦点；支持 ↑↓ 连续切图、空格与 Esc 秒关、敏感遮罩临时查看）
 private struct ShelfInlinePreviewCard: View {
     let item: ShelfItem
-    let shelf: ProShelf
+    let shelf: ClipboardShelf
     let shielded: Bool
     let canPaste: Bool
     let destName: String
@@ -1050,10 +1043,9 @@ private struct ShelfInlinePreviewCard: View {
 }
 
 struct ShelfView: View {
-    @ObservedObject var shelf: ProShelf
+    @ObservedObject var shelf: ClipboardShelf
     @ObservedObject var temporary: ClipboardHistory
     @ObservedObject var recording: ClipboardRecording
-    @ObservedObject private var proGate = ProGate.shared
     let panel: QuickPanel
     let destination: PasteDestination?
     @State var persistent: Bool
@@ -1369,7 +1361,7 @@ struct ShelfView: View {
             HStack(spacing: 8) {
                 Picker("", selection: $persistent) {
                     Text(L("临时文字", "Text")).tag(false)
-                    Text(ProGate.shared.showsProBadge ? L("超级剪贴板", "Clipboard Plus") + " · PRO" : L("超级剪贴板", "Clipboard Plus")).tag(true)
+                    Text(L("超级剪贴板", "Clipboard Plus")).tag(true)
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 260)
                 Spacer()
                 Button {
@@ -1466,25 +1458,6 @@ struct ShelfView: View {
             }
             if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.orange) }
 
-            if persistent && !proGate.isUnlocked && !items.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.circle.fill").foregroundStyle(.orange)
-                    Text(L("试用已结束，原有记录已保留，解锁后可继续记录新内容",
-                           "Trial ended. Existing items are kept; unlock to resume recording."))
-                        .lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    Button(L("去解锁", "Unlock")) {
-                        ProUnlockWindowController.shared.present(for: .superClipboard) {
-                            shelf.enable(true)
-                        }
-                    }
-                    .controlSize(.mini)
-                }
-                .font(.caption)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Color.orange.opacity(0.11), in: RoundedRectangle(cornerRadius: 7))
-            }
-
             if previewing, let activeItem = selection.selected(items) {
                 ShelfInlinePreviewCard(
                     item: activeItem,
@@ -1498,25 +1471,6 @@ struct ShelfView: View {
                     onDismissPanel: { panel.hide() },
                     onClose: { previewing = false; revealSecret = false; focus = true }
                 )
-            } else if persistent && !proGate.isUnlocked && items.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(Color.accentColor)
-                    Text(L("超级剪贴板支持本机 AES-256 加密保存图文与文件历史，并可直接联动提字、原位翻译与自动打码。",
-                           "Clipboard Plus saves encrypted text, image and file history locally with instant paste, OCR and redaction."))
-                        .multilineTextAlignment(.center)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: 340)
-                    Button(proGate.canStartTrial ? L("免费试用 7 天 / 输入激活码", "Start 7-Day Trial / Activate") : L("输入离线激活码解锁", "Activate with Offline Code")) {
-                        ProUnlockWindowController.shared.present(for: .superClipboard) {
-                            shelf.enable(true)
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
                 ClipboardHint(icon: "doc.on.clipboard", text: emptyMessage)
             } else {

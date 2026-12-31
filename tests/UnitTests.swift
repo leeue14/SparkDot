@@ -35,6 +35,7 @@ struct TestRunner {
         expect(languageReader.read() == .en, "language recovers after invalid settings")
         try! fm.removeItem(at: languageURL)
         expect(languageReader.read() == .system, "deleted language settings")
+        testFeedbackLinks()
 
         let existingFile = tempDir.appendingPathComponent("exists.txt")
         try! "hello".write(to: existingFile, atomically: true, encoding: .utf8)
@@ -578,9 +579,23 @@ struct TestRunner {
             menu.reorder(group, visible: original)
         }
         menu.reorder(.selection, visible: [.open, .path])
-        expect(menu.ordered(.selection) == [.open, .create, .ocr, .copy, .path, .favorites, .ai], "hidden items retain their positions")
+        expect(menu.ordered(.selection) == [.open, .create, .ocr, .copy, .path, .favorites, .ai, .batchImages], "hidden items retain their positions")
         menu.finderOrder = ["selection": ["ai", "ai", "windows", "unknown"]]
-        expect(menu.ordered(.selection) == [.ai, .path, .create, .ocr, .copy, .open, .favorites], "ignore duplicate and invalid commands")
+        expect(menu.ordered(.selection) == [.ai, .path, .create, .ocr, .copy, .open, .favorites, .batchImages], "ignore duplicate and invalid commands")
+        expect(menu.showBatchImages, "older preferences keep batch images enabled")
+        expect(!menu.visible(.selection, image: false, ai: true, tools: true).contains(.batchImages),
+               "ordinary files do not show image processing")
+        var imageItems = menu.visible(.selection, image: true, ai: true, tools: true)
+        expect(imageItems.last == .batchImages, "existing image menu order is preserved")
+        imageItems.insert(.batchImages, at: 0)
+        imageItems.removeLast()
+        menu.reorder(.selection, visible: imageItems)
+        menu.showBatchImages = false
+        let restoredMenu = try! JSONDecoder().decode(MenuVisibility.self, from: JSONEncoder().encode(menu))
+        expect(!restoredMenu.visible(.selection, image: true, ai: true, tools: true).contains(.batchImages),
+               "batch image visibility persists independently of OCR")
+        expect(restoredMenu.ordered(.selection).first == .batchImages && restoredMenu.showOCR,
+               "image processing position persists even when disabled")
         var hkPrefs = UserPreferences()
         hkPrefs.setHotkey(optD, for: .ocr)
         hkPrefs.setHotkey(nil, for: .translate)
@@ -1142,7 +1157,7 @@ struct TestRunner {
         expect(!lifetime.shouldClose(visible: false) && lifetime.shouldClose(visible: false), "close after dismissal")
         testOrganizerMoves()
         testStatusMenu()
-        testHardeningAndProGate(tempDir: tempDir)
+        testHardeningAndUsage(tempDir: tempDir)
         testIndicatorAndDisplayChange(items: mockBarItems)
         expect(!tracker.observe(shown, screen: upperDisplay), "first boundary is not stable")
         expect(!tracker.observe(shown.offsetBy(dx: 3, dy: 0), screen: upperDisplay), "moving boundary not ready")
@@ -1580,7 +1595,41 @@ struct TestRunner {
         expect(menu.items.last?.isEnabled == false, "empty submenus cannot run commands")
     }
 
-    static func testHardeningAndProGate(tempDir: URL) {
+    static func testFeedbackLinks() {
+        expect(FeedbackAction.allCases == [.problem, .idea, .browse, .email], "feedback menu order")
+        for english in [false, true] {
+            for action in FeedbackAction.allCases {
+                let url = action.destination(english: english)
+                guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                    expect(false, "feedback URL is valid")
+                    continue
+                }
+                let fields = Dictionary(uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+                if action == .email {
+                    expect(parts.scheme == "mailto" && parts.path == "leeue@foxmail.com", "approved feedback address")
+                    expect(fields == ["subject": english ? "SparkDot feedback" : "闪点反馈与建议"], "email only prefills subject")
+                    continue
+                }
+                expect(parts.scheme == "https" && parts.host == "github.com", "feedback goes to GitHub")
+                if action == .browse {
+                    expect(parts.path == "/leeue14/SparkDot/issues" && fields == ["q": "is:issue sort:updated-desc"],
+                           "include closed issues when browsing previous feedback")
+                    continue
+                }
+                expect(parts.path == "/leeue14/SparkDot/issues/new", "open a new issue draft")
+                expect(Set(fields.keys) == ["title", "body"], "no private or repository-specific query fields")
+                let title = action == .problem ? (english ? "[Bug] " : "【问题】") : (english ? "[Idea] " : "【建议】")
+                expect(fields["title"] == title, "feedback category round trips in both languages")
+                let body = fields["body"] ?? ""
+                expect(body.contains(english ? "public" : "所有人"), "disclose public visibility")
+                expect(body.contains(english ? "steps" : "操作") == (action == .problem), "ask for steps only for problems")
+                expect(body.contains(english ? "How often" : "多久") == (action == .idea), "ask frequency only for ideas")
+                expect(!body.contains("/Users/") && !body.contains("@") && !body.contains("://"), "no personal data or embedded links")
+            }
+        }
+    }
+
+    static func testHardeningAndUsage(tempDir: URL) {
         // 1. DocumentExtractor 中文 UTF-8 按字节腰斩截断绝不再误解为 UTF-16 乱码
         let zhDoc = tempDir.appendingPathComponent("zh_truncation.md")
         let zhContent = "A" + String(repeating: "中文测试内容", count: 900)
@@ -1607,19 +1656,8 @@ struct TestRunner {
         expect(FileInspectorWindowController.computeSHA256(for: hashFile)?.count == 64, "SHA256 returns 64 hex chars")
         expect(FileInspectorWindowController.computeMD5(for: hashFile)?.count == 32, "MD5 returns 32 hex chars")
 
-        // 4. ProGate 统一门禁：首发聚焦 4 项 PRO、Ed25519 离线验签、本地 7 天试用与 FinderSyncExt 状态同步
-        expect(ProFeature.allCases.count == 6, "ProFeature defines all 6 first-batch Pro tools")
-        expect(!ProGate.scrollCaptureVisible && !ProGate.recentFilesVisible,
-               "scrollCapture and recentFiles UI entry points archived for initial release")
-        expect(ProGate.visibleFeatures == [.menuBarOrganizer, .superClipboard, .autoRedaction, .batchImage],
-               "initial release highlights exact 4 core PRO features")
-        expect(IssuerIdentity.publicKey.rawRepresentation.count == 32,
-               "embedded Ed25519 public key is valid 32-byte key")
-        expect(!ProGate.licenseGateEnabled && ProGate.shared.isUnlocked && !ProGate.shared.showsProBadge && !ProGate.shared.isPaid,
-               "default donation-supported mode unlocks all features without PRO badges")
-        expect(ProGate.menuTitle("批量处理图片") == "批量处理图片" && ProGate.buttonTitle("自动打码") == "自动打码",
-               "default donation-supported mode keeps menu and button titles clean without PRO suffix")
-
+        expect(!AppConfig.scrollCaptureVisible && !AppConfig.recentFilesVisible,
+               "unfinished capture and recent file tools stay hidden")
         let counterSuiteName = "SparkDotUsageCounterTest." + UUID().uuidString
         if let counterDefaults = UserDefaults(suiteName: counterSuiteName) {
             defer { counterDefaults.removePersistentDomain(forName: counterSuiteName) }
@@ -1628,118 +1666,6 @@ struct TestRunner {
             expect(SparkUsageCounter.increment(by: 4, in: counterDefaults) == 5 && SparkUsageCounter.count(in: counterDefaults) == 5,
                    "helpful counter persists accumulated local action count")
         }
-
-        let gateRoot = tempDir.appendingPathComponent("pro_gate_suite", isDirectory: true)
-        let gatePrivate = gateRoot.appendingPathComponent("Private", isDirectory: true)
-        let gateShared = gateRoot.appendingPathComponent("Shared", isDirectory: true)
-        let testKey = Curve25519.Signing.PrivateKey()
-        var mockNow = Date(timeIntervalSince1970: 1_800_000_000)
-
-        let hostGate = ProGate(
-            privateDirectory: gatePrivate,
-            sharedSupportDirectory: gateShared,
-            majorVersion: 1,
-            publicKey: testKey.publicKey,
-            isExtensionProcess: false,
-            licenseRequired: true,
-            nowProvider: { mockNow }
-        )
-        let extGate = ProGate(
-            privateDirectory: gatePrivate,
-            sharedSupportDirectory: gateShared,
-            majorVersion: 1,
-            publicKey: testKey.publicKey,
-            isExtensionProcess: true,
-            licenseRequired: true,
-            nowProvider: { mockNow }
-        )
-
-        // 4a. 初始未解锁状态拦截与锁态引导回调
-        expect(hostGate.accessState == .free && !hostGate.isUnlocked && !hostGate.isPaid && hostGate.canStartTrial,
-               "fresh install starts in free locked state with 7-day trial available")
-        expect(hostGate.showsProBadge && extGate.showsProBadge, "locked state displays PRO badge in host and extension")
-        var lockedHookTriggered: ProFeature?
-        hostGate.onLockedFeatureAttempt = { feat, _ in lockedHookTriggered = feat }
-        expect(!hostGate.checkFeatureAccess(.batchImage), "locked gate blocks Pro feature")
-        expect(lockedHookTriggered == .batchImage, "locked gate invokes unlock prompt hook without dead button")
-
-        // 4b. 开启 7 天免费试用、0700/0600 权限、扩展同步与 7 天后过期防重复试用
-        if case .success = hostGate.startTrial() {
-            expect(hostGate.isUnlocked && hostGate.isTrialActive && !hostGate.isPaid && hostGate.showsProBadge,
-                   "7-day trial unlocks Pro features while keeping PRO badge")
-        } else {
-            expect(false, "startTrial should succeed on fresh install")
-        }
-        let privDirMode = (try? FileManager.default.attributesOfItem(atPath: gatePrivate.path)[.posixPermissions] as? Int) ?? 0
-        let trialFileMode = (try? FileManager.default.attributesOfItem(
-            atPath: gatePrivate.appendingPathComponent("pro-v1.trial").path
-        )[.posixPermissions] as? Int) ?? 0
-        expect(privDirMode == 0o700 && trialFileMode == 0o600, "private directory 0700 and trial file 0600 enforced")
-
-        extGate.reloadForExtensionIfNeeded(force: true)
-        expect(extGate.isUnlocked && !extGate.isPaid && extGate.showsProBadge,
-               "FinderSyncExt syncs active trial state via pro_status.json")
-
-        mockNow = mockNow.addingTimeInterval(6 * 86_400)
-        expect(hostGate.isUnlocked, "trial remains unlocked on day 6")
-
-        mockNow = mockNow.addingTimeInterval(2 * 86_400)
-        expect(!hostGate.isUnlocked && hostGate.accessState == .trialExpired && !hostGate.canStartTrial,
-               "trial automatically expires after 7 days")
-        expect(hostGate.startTrial() == .failure(.trialAlreadyUsed), "expired trial cannot be restarted")
-        extGate.reloadForExtensionIfNeeded(force: true)
-        expect(!extGate.isUnlocked && extGate.accessState == .trialExpired,
-               "FinderSyncExt syncs expired trial state")
-
-        // 4c. Ed25519 离线激活码校验（兼容 SPK1. 与 SPK1-、剪贴板发货文本自动提取、跨大版本与伪造拦截）
-        let licID = UUID()
-        let sigV1 = try! testKey.signature(for: OfflineLicense.payload(major: 1, id: licID))
-        let dotCode = "SPK1.\(licID.uuidString).\(sigV1.base64EncodedString())"
-        let dashBase64URL = sigV1.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "="))
-        let dashCode = "SPK1-\(licID.uuidString)-\(dashBase64URL)"
-
-        let sigV2 = try! testKey.signature(for: OfflineLicense.payload(major: 2, id: licID))
-        let v2Code = "SPK1.\(licID.uuidString).\(sigV2.base64EncodedString())"
-        let wrongKeySig = try! Curve25519.Signing.PrivateKey().signature(for: OfflineLicense.payload(major: 1, id: licID))
-        let wrongKeyCode = "SPK1.\(licID.uuidString).\(wrongKeySig.base64EncodedString())"
-
-        expect(hostGate.activate("") == .failure(.emptyCode), "empty activation code rejected")
-        expect(hostGate.activate("SPK1-invalid-token") == .failure(.invalidCode), "malformed SPK1 token rejected")
-        expect(hostGate.activate(v2Code) == .failure(.invalidCode), "major v2 code rejected on v1 app")
-        expect(hostGate.activate(wrongKeyCode) == .failure(.invalidCode), "signature from untrusted key rejected")
-        expect(OfflineLicense.validate(dotCode, major: 1, key: testKey.publicKey)?.id == licID,
-               "canonical SPK1.<UUID>.<Base64> validates")
-        expect(OfflineLicense.validate(dashCode, major: 1, key: testKey.publicKey)?.canonicalCode == dotCode,
-               "hyphenated SPK1-<UUID>-<Base64URL> normalizes to canonical code")
-
-        let licBoard = NSPasteboard.withUniqueName()
-        defer { licBoard.releaseGlobally() }
-        licBoard.clearContents()
-        licBoard.setString("感谢购买闪点 Pro，您的离线激活码为「\(dashCode)」，重装可重复使用。", forType: .string)
-        let detected = hostGate.detectClipboardLicense(from: licBoard)
-        expect(detected?.id == licID, "detectClipboardLicense extracts valid SPK1 code from full delivery message")
-
-        expect(hostGate.activate(licBoard.string(forType: .string) ?? "") == .success(licID.uuidString),
-               "activate succeeds directly with delivery text containing SPK1 code")
-        expect(hostGate.isUnlocked && hostGate.isPaid && !hostGate.showsProBadge,
-               "paid activation unlocks all features and removes PRO badge")
-        expect(hostGate.detectClipboardLicense(from: licBoard) == nil,
-               "already-activated license in clipboard is not re-prompted")
-
-        let keyFileMode = (try? FileManager.default.attributesOfItem(
-            atPath: gatePrivate.appendingPathComponent("pro-v1.key").path
-        )[.posixPermissions] as? Int) ?? 0
-        expect(keyFileMode == 0o600, "license key file saved with strict 0600 permissions")
-
-        let sharedJSON = (try? String(contentsOf: hostGate.sharedStatusFileURL, encoding: .utf8)) ?? ""
-        expect(!sharedJSON.contains("SPK1") && !sharedJSON.contains(licID.uuidString),
-               "shared pro_status.json leaks neither raw license code nor license UUID to sandbox")
-        extGate.reloadForExtensionIfNeeded(force: true)
-        expect(extGate.isUnlocked && extGate.isPaid && !extGate.showsProBadge,
-               "FinderSyncExt removes PRO badge immediately after host activation")
 
         // 顶栏左侧空白菜单栏安全唤醒热区测试（避开刘海黑槽与左侧前台应用主菜单）
         let notchHotZone = MenuBarOrganizerLogic.safeBlankHotZone(
@@ -1822,7 +1748,5 @@ struct TestRunner {
                "ClipboardPrivacyGuard leaves normal text untouched")
         expect(PasteDestination.syntheticEventTag == 0x5350_4B56 && PasteDestination.virtualKeyForV() < 128,
                "PasteDestination synthetic tag and V keycode valid")
-        expect(!ProGate.scrollCaptureVisible,
-               "scroll capture UI entry points hidden for v1 release while keeping engine archived")
     }
 }

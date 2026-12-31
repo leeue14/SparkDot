@@ -371,8 +371,7 @@ final class PreferencesViewModel: ObservableObject {
         if windowGap != nextGap { windowGap = nextGap }
 
         let barCfg = prefs.effectiveMenuBarOrganizer
-        let effectiveBarEnabled = barCfg.enabled && ProGate.isAvailable(.menuBarOrganizer)
-        if menuBarEnabled != effectiveBarEnabled { menuBarEnabled = effectiveBarEnabled }
+        if menuBarEnabled != barCfg.enabled { menuBarEnabled = barCfg.enabled }
         if menuBarHoverToExpand != barCfg.hoverToExpand { menuBarHoverToExpand = barCfg.hoverToExpand }
         if menuBarRowMode != barCfg.rowMode { menuBarRowMode = barCfg.rowMode }
         if menuBarIconStyle != barCfg.iconStyle { menuBarIconStyle = barCfg.iconStyle }
@@ -994,14 +993,6 @@ final class PreferencesViewModel: ObservableObject {
 
     func setMenuBarEnabled(_ enabled: Bool) {
         guard !isReloading else { return }
-        if enabled {
-            guard ProGate.canUse(.menuBarOrganizer, onUnlocked: { [weak self] in
-                self?.setMenuBarEnabled(true)
-            }) else {
-                menuBarEnabled = false
-                return
-            }
-        }
         if !enabled { cancelPendingTaps() }
         placementFailure = nil
         menuBarEnabled = enabled
@@ -1326,10 +1317,12 @@ final class PreferencesWindowController: NSWindowController {
         win.titleVisibility = .hidden
         win.titlebarSeparatorStyle = .none
         win.isMovableByWindowBackground = false
-        let host = NSHostingController(rootView: PreferencesRootView(vm: viewModel))
-        host.sizingOptions = []
+        let minimum = NSSize(width: 780, height: 590)
+        let host = NSHostingController(rootView: PreferencesRootView(vm: viewModel)
+            .frame(minWidth: minimum.width, minHeight: minimum.height))
+        host.sizingOptions = [.minSize]
         win.contentViewController = host
-        win.minSize = NSSize(width: 780, height: 590)
+        win.minSize = minimum
         win.setContentSize(NSSize(width: 886, height: 682))
         super.init(window: win)
         viewModel.onTitleChange = { [weak win] title in win?.title = title }
@@ -1416,42 +1409,12 @@ private struct SidebarMaterial: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-private struct ProMark: View {
-    let selected: Bool
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let dark = scheme == .dark
-        let fg = selected
-            ? Color(red: 1.0, green: 0.94, blue: 0.78)
-            : (dark ? Color(red: 0.98, green: 0.82, blue: 0.45) : Color(red: 0.56, green: 0.35, blue: 0.03))
-        let bg = selected
-            ? Color.white.opacity(0.18)
-            : (dark ? Color(red: 0.95, green: 0.72, blue: 0.24).opacity(0.16) : Color(red: 0.95, green: 0.74, blue: 0.24).opacity(0.20))
-        let border = selected
-            ? Color.white.opacity(0.26)
-            : (dark ? Color(red: 0.98, green: 0.80, blue: 0.40).opacity(0.30) : Color(red: 0.72, green: 0.48, blue: 0.08).opacity(0.24))
-
-        Text("PRO")
-            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-            .tracking(0.5)
-            .foregroundStyle(fg)
-            .padding(.horizontal, 5.5)
-            .frame(height: 16)
-            .background(bg, in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(border, lineWidth: 0.6))
-            .fixedSize()
-    }
-}
-
 private struct PreferencesRootView: View {
     @ObservedObject var vm: PreferencesViewModel
-    @ObservedObject private var proGate = ProGate.shared
     @State private var hovered: PreferencesTab?
     @State private var helpfulCount: Int = SparkUsageCounter.count()
-    private var paid: Bool { proGate.isPaid }
 
-    private func entry(_ tab: PreferencesTab) -> some View {
+    private func entry(_ tab: PreferencesTab, compact: Bool) -> some View {
         let selected = vm.selectedTab == tab
         return Button {
             vm.selectedTab = tab
@@ -1471,12 +1434,9 @@ private struct PreferencesRootView: View {
                 Text(tab.title).font(.system(size: 14, weight: selected ? .semibold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.86)
                 Spacer(minLength: 2)
-                if (tab == .menuBar || tab == .clipboard) && proGate.showsProBadge {
-                    ProMark(selected: selected)
-                }
             }
             .foregroundStyle(selected ? Color.white : .primary)
-            .padding(.leading, 8).padding(.trailing, 10).frame(height: 38)
+            .padding(.leading, 8).padding(.trailing, 10).frame(height: compact ? 32 : 38)
             .background(selected ? Color(red: 0.09,green: 0.44,blue: 0.92) : Color.primary.opacity(hovered == tab ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }
@@ -1487,47 +1447,44 @@ private struct PreferencesRootView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 9) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(L10n.brandName).font(.system(size: 18, weight: .semibold))
-                        if paid { ProMark(selected: false) }
-                    }
-                    Text("SparkDot").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.leading, 5).padding(.bottom, 17)
-            entry(.general)
-            sectionLabel(L("桌面", "Desktop"))
-            entry(.menuBar)
-            entry(.windows)
-            sectionLabel(L("工具", "Tools"))
-            entry(.capture)
-            entry(.clipboard)
-            entry(.contextMenu)
-            entry(.tools)
-            entry(.ai)
-            Spacer(minLength: 6)
-            if ProGate.licenseGateEnabled {
-                if !paid {
-                    sidebarProBanner
-                        .padding(.bottom, 4)
-                }
-            } else {
-                sidebarCoffeeBanner
-                    .padding(.bottom, 4)
-            }
-            Divider().padding(.bottom, 7)
-            entry(.about)
+        GeometryReader { bounds in
+            sidebarContent(compact: bounds.size.height < 640)
         }
-        .padding(.horizontal, 13).padding(.top, 53).padding(.bottom, 13)
-        .frame(width: 203).background(SidebarMaterial().overlay(PreferencesPalette.sidebar.opacity(0.66)))
+        .frame(width: 203)
+        .background(SidebarMaterial().overlay(PreferencesPalette.sidebar.opacity(0.66)))
         .onAppear { helpfulCount = SparkUsageCounter.count() }
         .onReceive(NotificationCenter.default.publisher(for: SparkUsageCounter.didChangeNotification)) { _ in
             helpfulCount = SparkUsageCounter.count()
         }
+    }
+
+    private func sidebarContent(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 9) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L10n.brandName).font(.system(size: 18, weight: .semibold))
+                    Text("SparkDot").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.leading, 5).padding(.bottom, compact ? 9 : 17)
+            entry(.general, compact: compact)
+            sectionLabel(L("桌面", "Desktop"))
+            entry(.menuBar, compact: compact)
+            entry(.windows, compact: compact)
+            sectionLabel(L("工具", "Tools"))
+            entry(.capture, compact: compact)
+            entry(.clipboard, compact: compact)
+            entry(.contextMenu, compact: compact)
+            entry(.tools, compact: compact)
+            entry(.ai, compact: compact)
+            Spacer(minLength: 6)
+            sidebarCoffeeBanner.padding(.bottom, 4)
+            Divider().padding(.bottom, 7)
+            entry(.about, compact: compact)
+        }
+        .padding(.horizontal, 13).padding(.top, compact ? 42 : 53).padding(.bottom, 13)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var sidebarCoffeeBanner: some View {
@@ -1547,9 +1504,9 @@ private struct PreferencesRootView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(helpfulCount >= 10
-                         ? L("已陪你完成 \(helpfulCount) 次操作", "\(helpfulCount) actions saved")
-                         : L("免费无广告 · 随心支持", "100% free · Optional tip"))
+                    Text(helpfulCount > 0
+                         ? L("已完成 \(helpfulCount) 次操作", "\(helpfulCount) actions on this Mac")
+                         : L("免费无广告 · 自愿赞赏", "Free · Optional support"))
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1569,52 +1526,6 @@ private struct PreferencesRootView: View {
         .buttonStyle(.plain)
     }
 
-    private var sidebarProBanner: some View {
-        Button {
-            ProUnlockWindowController.shared.present()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.orange)
-                    .frame(width: 23, height: 23)
-                    .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(L("解锁 Pro", "Unlock Pro"))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(sidebarProSubtitle)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.7)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var sidebarProSubtitle: String {
-        switch proGate.accessState {
-        case .free:
-            return L("免费试用 7 天 / 激活", "7-day trial / Activate")
-        case .trial:
-            return proGate.trialRemainingText ?? L("试用中 · 点击激活", "In trial · Activate")
-        case .trialExpired:
-            return L("试用结束 · 输入激活码", "Trial ended · Activate")
-        case .licensed:
-            return L("已激活", "Activated")
-        }
-    }
-
     private func sectionLabel(_ name: String) -> some View {
         Text(name).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
@@ -1627,9 +1538,6 @@ private struct PreferencesRootView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
                     Text(vm.selectedTab.title).font(.system(size: 22, weight: .semibold))
-                    if (vm.selectedTab == .menuBar || vm.selectedTab == .clipboard) && proGate.showsProBadge {
-                        ProMark(selected: false)
-                    }
                     Spacer()
                     headerControl
                 }
@@ -1660,7 +1568,10 @@ private struct PreferencesRootView: View {
 
     @ViewBuilder private var page: some View {
         switch vm.selectedTab {
-        case .about: AboutSettingsTab(vm: vm)
+        case .about:
+            GeometryReader { space in
+                AboutSettingsTab(vm: vm, compact: space.size.height < 610)
+            }
         case .general: GeneralSettingsTab(vm: vm)
         case .capture: CaptureSettingsTab(vm: vm)
         case .contextMenu: ContextMenuSettingsTab(vm: vm)
@@ -1939,6 +1850,7 @@ private extension FinderCommand {
         case .inspect: return (L("查看大小与详情", "Size & Details"), "info.circle")
         case .hidden: return (L("显示隐藏文件", "Show Hidden Files"), "eye")
         case .ocr: return (L("识别图片文字", "Extract Text"), "text.viewfinder")
+        case .batchImages: return (L("批量处理图片", "Process Images"), "photo.stack")
         case .cut: return (L("剪切", "Cut"), "scissors")
         case .zip: return (L("打包干净 ZIP", "Compress Clean ZIP"), "doc.zipper")
         }
@@ -2147,6 +2059,14 @@ private struct ContextMenuSettingsTab: View {
                 isOn: Binding(
                     get: { vm.menuVisibility.showWindowArrange },
                     set: { val in vm.updateMenuVisibility { $0.showWindowArrange = val } }
+                )
+            )
+            menuToggle(
+                title: L("批量处理图片", "Process Images"),
+                subtitle: L("选中图片时显示，可批量压缩、改尺寸或转换格式", "Compress, resize or convert selected images"),
+                isOn: Binding(
+                    get: { vm.menuVisibility.showBatchImages },
+                    set: { val in vm.updateMenuVisibility { $0.showBatchImages = val } }
                 )
             )
         }

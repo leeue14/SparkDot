@@ -707,6 +707,21 @@ final class FinderSync: FIFinderSync {
             return item
         }
 
+        func makeBatchImagesItem() -> NSMenuItem? {
+            guard visibility.showBatchImages, !imageURLs.isEmpty, imageURLs.count == activeURLs.count else { return nil }
+            let item = NSMenuItem(title: L("批量处理图片", "Process Images"),
+                                  action: #selector(handleImageBatch(_:)), keyEquivalent: "")
+            if imageURLs.count > AppConfig.maxBatchActionFiles {
+                item.title = L("批量处理图片（每次最多 100 张）", "Process Images (up to 100)")
+                item.action = nil
+                item.isEnabled = false
+            }
+            item.target = self
+            item.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs))
+            item.image = menuIcon("photo.stack", color: MenuTint.capture)
+            return item
+        }
+
         func makeItem(_ command: FinderCommand) -> NSMenuItem? {
             switch command {
             case .path: return makeCopyPathItem()
@@ -720,6 +735,7 @@ final class FinderSync: FIFinderSync {
             case .inspect: return makeInspectItem()
             case .hidden: return makeToggleHiddenItem()
             case .ocr: return makeOCRImageItem()
+            case .batchImages: return makeBatchImagesItem()
             case .cut: return makeCutItemsItem()
             case .zip: return makeCleanZipItem()
             }
@@ -733,19 +749,6 @@ final class FinderSync: FIFinderSync {
         let background = menuKind == .contextualMenuForContainer
         if background, let paste = makePasteMoveItem() { menu.addItem(paste) }
         append(background ? .background : .selection, to: menu)
-        if !background && !imageURLs.isEmpty && imageURLs.count == activeURLs.count {
-            let item = NSMenuItem(title: ProGate.menuTitle(L("批量处理图片", "Process Images")),
-                                  action: #selector(handleImageBatch(_:)), keyEquivalent: "")
-            if imageURLs.count > AppConfig.maxBatchActionFiles {
-                item.title = ProGate.menuTitle(L("批量处理图片（每次最多 100 张）","Process Images (up to 100)"))
-                item.action = nil
-                item.isEnabled = false
-            }
-            item.target = self
-            item.tag = registerPayload(MenuPayload(targetDirectory: createDir, selectedURLs: imageURLs))
-            item.image = menuIcon("photo.stack", color: MenuTint.capture)
-            menu.addItem(item)
-        }
         let more = NSMenu(title: L("更多", "More"))
         append(background ? .backgroundMore : .selectionMore, to: more)
         if background { more.addItem(makeSettingsItem()) }

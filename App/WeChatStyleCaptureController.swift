@@ -635,10 +635,7 @@ final class WeChatStyleCaptureController: NSObject {
         case .privateImage:
             PreviewTools.shared.review(image, redact: true)
         case .scrollImage:
-            guard ProGate.scrollCaptureVisible,
-                  ProGate.canUse(.scrollCapture, onUnlocked: {
-                      ScrollSession.shared.start(image: image, rect: screenRect, backdrop: scrollBackdrop)
-                  }) else { return }
+            guard AppConfig.scrollCaptureVisible else { return }
             ScrollSession.shared.start(image: image, rect: screenRect, backdrop: scrollBackdrop)
         case .copyImage:
             let pb = NSPasteboard.general

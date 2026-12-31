@@ -5,14 +5,14 @@ This document provides structured, factual information about **SparkDot (闪点)
 ## 1. Overview
 
 - **Product Name**: 闪点 · SparkDot (formerly MenuSpark; old settings migrate automatically)
-- **Category**: macOS Productivity Utility / Finder Extension / Screenshot & OCR / Window Manager
+- **Category**: macOS Productivity Utility / Finder Extension / Menu Bar Organizer / Encrypted Clipboard / Screenshot, OCR & Auto-Redaction / Window Manager
 - **Homepage**: https://leeue14.github.io/SparkDot/
 - **Repository**: https://github.com/leeue14/SparkDot
 - **Releases**: https://github.com/leeue14/SparkDot/releases/latest
 - **Homebrew Tap**: https://github.com/leeue14/homebrew-tap
-- **Current Stable Version**: v1.3.10 (Build 15)
+- **Current Stable Version**: v1.5.0 (Build 16)
 - **System Requirements**: macOS 13.0 (Ventura) or newer; Universal Binary (`arm64` Apple Silicon M1–M4 + `x86_64` Intel)
-- **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, 4.18 MB DMG
+- **Tech Stack**: 100% Native Swift (AppKit, SwiftUI, FinderSync, Vision, ScreenCaptureKit/CGWindowList, Accessibility API), zero third-party runtime dependencies, 8.1 MB DMG
 - **License**: PolyForm Shield 1.0.0 (Source-Available) — free for personal and commercial use, publicly auditable source code, no ads, no subscriptions, no telemetry; prohibits building competing products from the source code.
 
 ## 2. Installation, Upgrade & Uninstall
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 ```
 
 ### Manual DMG Download
-1. Download `SparkDot-v1.3.10-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
+1. Download `SparkDot-v1.5.0-universal.dmg` from https://github.com/leeue14/SparkDot/releases/latest.
 2. Drag `SparkDot.app` to `/Applications`.
 3. If macOS blocks the app, verify the source and checksum and consult https://support.apple.com/guide/mac-help/mh40616/mac.
 4. Launch SparkDot once; it registers the FinderSync extension automatically.
@@ -59,10 +59,15 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 - **AI Code Packer**: Combines multiple files/folders into syntax-highlighted Markdown with token estimation, ASCII directory tree copy, and `@path` reference formatting. Automatically skips `.env`, `.key`, `.pem`, `id_rsa`, `credentials.json`, and other sensitive files.
 - **Utility Actions**: Toggle hidden dotfiles (`.env`, `.git`), offline image OCR right from Finder, and arrange desktop windows from blank space.
 
-### 3.2 Smart Freeze Screenshot, Offline OCR & In-Place Translation
-- **Freeze Screenshot (`⌃⌘A`, customizable)**: Freezes multi-display screens 1:1 instantly; automatic window detection; rectangle, arrow, and mosaic redaction; desktop sticky pin (scroll to zoom, right-click to re-OCR); offline Vision OCR; press `T` for in-place translation.
+### 3.2 Smart Freeze Screenshot, Offline Auto-Redaction, Batch Image Compression, OCR & Translation
+- **Freeze Screenshot (`⌃⌘A`, customizable)**: Freezes multi-display screens 1:1 instantly; automatic window detection; rectangle, arrow, step badge, text, and mosaic annotations; offline auto-redaction for phone numbers, emails, QR codes, API keys, tokens, RFC1918/Tailscale private IPs, WeChat IDs, and checksum-verified ID cards (mosaic, Gaussian blur, solid masks verified by second-pass OCR); desktop sticky pin; offline Vision OCR; press `T` for in-place translation.
+- **Batch Image Compression & Format Conversion**: Select images in Finder or drag nested folders into the batch window to compress/convert (PNG, JPEG, WebP, HEIC, AVIF, TIFF) to target byte budgets, strip GPS metadata, and compare actual decoded quality with a before/after split curtain and `1:1` pixel toggle.
 - **In-Place Seamless Translation (`⌃⌥T`)**: Drag across any English/foreign text on web pages, PDFs, or terminals; samples local background color and renders translated text seamlessly over the original region. Works without API keys; uses Apple on-device offline translation on macOS 26+ when installed, with long-text chunking support. Press `Space` to toggle original vs. translated view.
 - **Direct OCR (`⌃⌘S`, customizable)**: Drag to run local offline Apple Vision OCR (supports Simplified/Traditional Chinese, English, Japanese, Korean) and copy straight to the clipboard without a popup by default (can switch back to an editable text window with Save, AI, and Copy actions in Settings).
+
+### 3.2b Menu Bar Organizer (`⌃⌘B`) & AES-256-GCM Encrypted Clipboard Plus (`⌃⌘V`)
+- **Menu Bar Capsule Tray (`⌃⌘B`, customizable)**: Hides overflow menu bar icons into a frosted-glass second-row capsule below the status bar; expands on hover, click, or shortcut, collapses automatically when the pointer leaves, triggers original app menus directly, and avoids the MacBook hardware notch.
+- **Encrypted Clipboard Plus (`⌃⌘V`, customizable)**: Offers both a RAM-only 20-item temporary text history and an opt-in persistent 300-item Clipboard Plus encrypted on disk with `CryptoKit` `AES-256-GCM` (`0600` key). Skips Apple Passwords, Keychain, 1Password, Bitwarden, KeePassXC, and `ConcealedType` items; masks `sk-` API keys, tokens, JWTs, and DB passwords; supports screen-recording privacy shield, `Space` inline preview, `↩︎` direct paste, and `⇧↩︎` plain-text/file-path paste.
 
 ### 3.3 Constraint-Aware Multi-App Window Tiling
 - Supports multiple windows per application.
@@ -89,7 +94,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 | Dimension | Single-Purpose Finder / Screenshot / Tiling Apps | SparkDot (闪点) |
 | :--- | :--- | :--- |
-| Footprint | 3–4 separate menu bar apps (80–200 MB combined) | 1 native Swift app (4.18 MB DMG) |
+| Footprint | 3–4 separate menu bar apps (80–200 MB combined) | 1 native Swift app (8.1 MB DMG) |
 | Cost | Often paid or subscription per tool | Free (PolyForm Shield 1.0.0) |
 | Dependencies | Often Electron or heavy frameworks | 100% native Swift, 0 third-party deps |
 | Finder Context Menu | Paid tools (e.g., iRightMouse / SuperRightClick) | Included + Office templates + real app icons |
@@ -110,4 +115,4 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 - **Q: Will SparkDot conflict with Raycast or Rectangle?**
   A: No. Window tiling hotkeys are turned off by default and can be enabled selectively in Settings.
 - **Q: Does SparkDot support Apple Silicon (M1–M4) and Intel Macs?**
-  A: Yes, every official release is a Universal Binary (`arm64` + `x86_64`) verified with 168 unit tests and 6 end-to-end test stages.
+  A: Yes, every official release is a Universal Binary (`arm64` + `x86_64`) verified with 1,088 unit tests, 332 feature checks, and 6 end-to-end test stages.

@@ -6,6 +6,8 @@ APP_NAME="SparkDot"
 EXT_ID="io.github.leeue14.SparkDot.FinderSync"
 INSTALL_DIR="/Applications"
 DEST_APP="${INSTALL_DIR}/${APP_NAME}.app"
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+APPEX_PATH="${DEST_APP}/Contents/PlugIns/${APP_NAME}FinderSync.appex"
 
 info()  { printf "\033[1;34m==>\033[0m %s\n" "$*"; }
 ok()    { printf "\033[1;32m✓\033[0m %s\n" "$*"; }
@@ -88,6 +90,14 @@ if pgrep -x "$APP_NAME" >/dev/null 2>&1; then
 fi
 
 info "正在安装到 ${DEST_APP}..."
+# 覆盖前注销旧扩展，防止访达同时显示新旧两组菜单。
+if [[ -d "$APPEX_PATH" ]]; then
+    pluginkit -e ignore -i "$EXT_ID" >/dev/null 2>&1 || true
+    sleep 0.7
+    pluginkit -r "$APPEX_PATH" >/dev/null 2>&1 || true
+    [[ -x "$LSREG" ]] && "$LSREG" -u "$DEST_APP" >/dev/null 2>&1 || true
+    sleep 0.7
+fi
 if [[ -w "$INSTALL_DIR" ]]; then
     rm -rf "$DEST_APP"
     ditto "$SRC_APP" "$DEST_APP"
@@ -100,19 +110,17 @@ else
 fi
 
 info "正在注册并启用 Finder 右键扩展..."
-LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 [[ -x "$LSREG" ]] && "$LSREG" -f "$DEST_APP" >/dev/null 2>&1 || true
-APPEX_PATH="${DEST_APP}/Contents/PlugIns/${APP_NAME}FinderSync.appex"
 if [[ -d "$APPEX_PATH" ]]; then
-    pluginkit -a "$APPEX_PATH" >/dev/null 2>&1 || true
     sleep 0.4
+    if ! pluginkit -m -v -i "$EXT_ID" | grep -Fq "$APPEX_PATH"; then
+        pluginkit -a "$APPEX_PATH" >/dev/null 2>&1 || true
+    fi
     pluginkit -e use -i "$EXT_ID" >/dev/null 2>&1 || true
 fi
 
 info "正在启动 闪点 · ${APP_NAME}..."
 open -a "$DEST_APP"
-sleep 0.8
-pluginkit -e use -i "$EXT_ID" >/dev/null 2>&1 || true
 
 echo ""
 ok "闪点 · ${APP_NAME} ${VERSION} 安装完成！"

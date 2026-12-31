@@ -9,7 +9,7 @@
 
 [简体中文](README.md) | **English**
 
-[![Release](https://img.shields.io/badge/Release-v1.3.10-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
+[![Release](https://img.shields.io/badge/Release-v1.5.0-007AFF?style=flat-square&logo=github)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/leeue14/SparkDot/total?style=flat-square&color=F59E0B&label=Downloads)](https://github.com/leeue14/SparkDot/releases)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B-111827?style=flat-square&logo=apple&logoColor=white)](https://github.com/leeue14/SparkDot/releases/latest)
 [![Arch](https://img.shields.io/badge/Apple%20Silicon%20%26%20Intel-Universal-22C55E?style=flat-square)](https://github.com/leeue14/SparkDot/releases/latest)
@@ -17,7 +17,7 @@
 [![Privacy](https://img.shields.io/badge/Local%20First-Zero%20Telemetry-8B5CF6?style=flat-square)](#privacy--security)
 [![License](https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-3B82F6?style=flat-square)](LICENSE)
 
-[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.3.10](https://github.com/leeue14/SparkDot/releases/latest) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
+[🌐 Homepage](https://leeue14.github.io/SparkDot/) · [⬇️ Download v1.5.0](https://github.com/leeue14/SparkDot/releases/latest) · [💬 Feedback](#feedback-and-ideas) · [☕ Support SparkDot](#author--support) · [⚡️ Highlights](#features-at-a-glance) · [⌨️ Shortcuts](#keyboard-shortcuts) · [🛠 Build from Source](#build--package)
 
 </div>
 
@@ -112,10 +112,7 @@ curl -fsSL https://raw.githubusercontent.com/leeue14/SparkDot/main/scripts/insta
 
 1. Download the universal `.dmg` from [Releases](https://github.com/leeue14/SparkDot/releases/latest).
 2. Drag `SparkDot.app` into `/Applications`.
-3. Clear the browser quarantine flag before first launch (ad-hoc signed free indie build):
-   ```bash
-   xattr -cr /Applications/SparkDot.app
-   ```
+3. This build is not notarized. If macOS blocks it, verify the source and checksum first, then follow [Apple’s instructions](https://support.apple.com/en-us/102445).
 4. Launch **SparkDot**—if the Finder extension is not yet enabled, SparkDot prompts you with a one-click button straight to **System Settings → General → Login Items & Extensions → Finder Extensions**.
 
 ### Option 4: Build from Source (No Full Xcode Needed)
@@ -135,7 +132,7 @@ cd SparkDot
 ```bash
 ./build.sh            # Build Universal Binary (arm64 + x86_64) into build/SparkDot.app
 ./package_release.sh  # Create dist/*.dmg, dist/*.zip, and SHA256SUMS.txt
-./tests/run_tests.sh  # Run 1,072 unit tests + 335 feature checks + 6-stage E2E verification
+./tests/run_tests.sh --unit-only  # Omit --unit-only to also test the installed app and Finder extension
 ```
 
 ---
@@ -150,25 +147,26 @@ cd SparkDot
 
 ---
 
+## Feedback and ideas
+
+[Report a problem](https://github.com/leeue14/SparkDot/issues/new?title=%5BBug%5D+&body=What+happened%3F+How+can+I+reproduce+it%3F) · [Suggest a feature](https://github.com/leeue14/SparkDot/issues/new?title=%5BIdea%5D+&body=What+are+you+trying+to+do%3F+How+often%3F+How+could+SparkDot+help%3F) · [Browse feedback](https://github.com/leeue14/SparkDot/issues?q=is%3Aissue%20sort%3Aupdated-desc)
+
+GitHub issues are public. Please remove personal details from screenshots. If you prefer to write privately or don’t have a GitHub account, email [leeue@foxmail.com](mailto:leeue@foxmail.com).
+
 ## Author & Support
 
-- **Author**: **Coder Lee** (10-year software engineer building native macOS & AI developer tools · GitHub: [@leeue14](https://github.com/leeue14) · Douyin: **程序员Lee** / ID `65996391706`)
-- **SparkDot** is source-available, 100% free with zero ads for personal and commercial use. If it saves you time every day, consider **buying the author a coffee via WeChat below ☕** (helping cover the annual Apple Developer notarization fee so future installs open without warnings), leaving a **Star ⭐** at the top right, or following on Douyin:
+I’m [Lee](https://github.com/leeue14). I build and maintain SparkDot in my spare time. Every feature is free, with no ads.
 
-<table align="center">
-  <tr>
-    <td align="center" width="280">
-      <img src="docs/images/douyin_qr.jpg" width="210" alt="Follow Coder Lee on Douyin" /><br/>
-      <b>Follow on Douyin: 程序员Lee</b><br/>
-      <sub>ID: 65996391706 · Practical AI & Dev Tools</sub>
-    </td>
-    <td align="center" width="280">
-      <img src="docs/images/sponsor_qr.jpg" width="210" alt="Buy Coder Lee a Coffee" /><br/>
-      <b>Buy Me a Coffee via WeChat ☕</b><br/>
-      <sub>Thank you for supporting independent tools</sub>
-    </td>
-  </tr>
-</table>
+If SparkDot saves you time, you can buy me a coffee via WeChat. Your support helps me cover the Apple Developer Program fee, improve SparkDot and build new features.
+
+<p align="center">
+  <a href="docs/images/sponsor_qr.jpg"><img src="docs/images/sponsor_qr.jpg" width="300" alt="WeChat support code. Click to enlarge." /></a><br/>
+  <b>WeChat name　Zed 咚咚锵</b>
+</p>
+
+[A star on GitHub](https://github.com/leeue14/SparkDot) helps too. Thank you for supporting SparkDot!
+
+I also share programming tips and AI tools on [Douyin](docs/images/douyin_qr.jpg) as 程序员Lee, ID `65996391706`.
 
 ---
 

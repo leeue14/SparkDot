@@ -2039,6 +2039,58 @@ html { scroll-padding-top: 76px; }
 .intro-copy .hero-sub { margin: 0 0 24px; line-height: 1.75; max-width: 26em; }
 .intro-copy .hero-actions { align-items: flex-start; margin-bottom: 15px; }
 .hero-footnote { display: block; margin: 0; color: var(--text-muted); }
+.hero-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.feedback-link { margin-top: 6px; font-size: 0.86rem; font-weight: 560; color: var(--text-muted); }
+.feedback-link:hover, .feedback-email:hover { text-decoration: underline; text-underline-offset: 4px; }
+.support-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-bright);
+  margin-top: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.support-link .ui-svg { width: 17px; height: 17px; }
+.support-link:hover, a.qr-card:hover span, #supportDialog a:hover { text-decoration: underline; text-underline-offset: 4px; }
+a.qr-card { cursor: zoom-in; }
+#supportDialog, #feedbackDialog {
+  margin: auto;
+  padding: 24px;
+  width: min(420px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--bg-elev);
+  color: var(--text);
+  text-align: center;
+  box-shadow: var(--shadow-card);
+}
+#supportDialog::backdrop, #feedbackDialog::backdrop { background: #10172585; backdrop-filter: blur(6px); }
+#supportDialog form, #feedbackDialog form { position: absolute; top: 15px; right: 15px; }
+.support-close { padding: 7px; font-size: 0.87rem; color: var(--text-muted); }
+#supportDialog h2, #feedbackDialog h2 { margin: 0 38px; font-size: 1.22rem; }
+#supportDialog p, #feedbackDialog p { font-size: 0.91rem; margin: 14px 0; line-height: 1.65; color: var(--text-muted); }
+#supportDialog img { display: block; width: min(300px, 100%); height: auto; margin: 0 auto 10px; border-radius: 14px; }
+#supportDialog strong { font-size: 0.95rem; }
+#supportDialog a { color: var(--accent-bright); font-size: 0.88rem; }
+.feedback-actions { display: grid; gap: 8px; text-align: left; }
+.feedback-actions a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-size: 0.96rem;
+  font-weight: 550;
+}
+.feedback-actions a::after { content: "↗"; color: var(--accent-bright); }
+.feedback-actions a:hover, .feedback-actions a:focus-visible { border-color: var(--accent-bright); }
+#feedbackDialog p:last-of-type { margin: 20px 0 4px; }
+.feedback-email { color: var(--accent-bright); font-weight: 600; user-select: text; }
 .install-help, #installGuide a {
   padding: 0;
   margin-top: 6px;
@@ -2124,6 +2176,7 @@ html { scroll-padding-top: 76px; }
   .intro-copy { text-align: center; }
   .intro-copy .hero-sub { margin: 0 auto 18px; }
   .intro-copy .hero-actions { align-items: center; }
+  .hero-links { justify-content: center; column-gap: 14px; }
   .stage-status-right { display: none; }
   .sim-stage { min-height: 0; }
 }

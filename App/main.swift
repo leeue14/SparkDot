@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let undoLastRenameMenuItem = NSMenuItem(title: "", action: #selector(undoLastAIRenameAction), keyEquivalent: "")
     let organizerMenuItem = NSMenuItem(title: "", action: #selector(openOrganizerPreferences), keyEquivalent: "")
     let prefsMenuItem = NSMenuItem(title: "", action: #selector(openPreferencesWindow), keyEquivalent: ",")
+    let feedbackMenuItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let sponsorMenuItem = NSMenuItem(title: "", action: #selector(openSponsorPreferences), keyEquivalent: "")
     let captureRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toolsRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -50,19 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         _ = IPCAuthToken.ensureToken()
         FileCreationHelper.ensureTemplatesDirectory()
         _ = FinderHiddenFilesHelper.readSystemStateAndSyncCache()
-
-        ProGate.shared.onLockedFeatureAttempt = { feature, onUnlocked in
-            ProUnlockWindowController.shared.present(for: feature, onUnlocked: onUnlocked)
-        }
-        NotificationCenter.default.addObserver(
-            forName: ProGate.didChangeNotification,
-            object: ProGate.shared,
-            queue: .main
-        ) { [weak self] _ in
-            self?.refreshLocalizedStaticMenuTitles()
-            MenuBarOrganizerController.shared.applyCurrentPreferences()
-            self?.preferencesController?.reloadData()
-        }
 
         setupEditMenu()
         setupStatusBar()
@@ -215,7 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
 
     func applicationWillTerminate(_ notification: Notification) {
         ScrollSession.shared.cancel()
-        ProShelf.shared.flush()
+        ClipboardShelf.shared.flush()
         MenuBarOrganizerController.shared.shutdown()
         AgyWarmSession.shared.shutdown()
     }
