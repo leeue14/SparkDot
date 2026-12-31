@@ -158,10 +158,12 @@ enum CaptureToolbarContent {
             caption: ProGate.buttonTitle(L("自动打码", "Redact")), tint: ivoryWhite, hoverTint: .white,
             tip: L("在本机查找手机号、邮箱和二维码，核对后再导出", "Review sensitive regions before export"), onHover: showTip
         ) { [weak canvas] in canvas?.finish(with: .privateImage) })
-        recognition.append(ToolbarIconButton(symbol: "arrow.down.to.line.compact",
-            caption: ProGate.buttonTitle(L("长截图", "Scroll")), tint: ivoryWhite, hoverTint: .white,
-            tip: L("在选区内上下滚动，回车复制长图", "Scroll up or down in the selection, then press Return to copy"), onHover: showTip
-        ) { [weak canvas] in canvas?.finish(with: .scrollImage) })
+        if ProGate.scrollCaptureVisible {
+            recognition.append(ToolbarIconButton(symbol: "arrow.down.to.line.compact",
+                caption: ProGate.buttonTitle(L("长截图", "Scroll")), tint: ivoryWhite, hoverTint: .white,
+                tip: L("在选区内上下滚动，回车复制长图", "Scroll up or down in the selection, then press Return to copy"), onHover: showTip
+            ) { [weak canvas] in canvas?.finish(with: .scrollImage) })
+        }
         if aiReady {
             let aiBtn = ToolbarIconButton(
                 symbol: "sparkles",

@@ -39,11 +39,13 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     func bindMenuItems(recentItem: NSMenuItem, batchItem: NSMenuItem, button: NSStatusBarButton?) {
         _ = ProShelf.shared
         trigger = button
-        button?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
-            owner: self, userInfo: nil))
-        recentItem.target = self
-        recentItem.action = #selector(openRecent)
-        recentItem.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
+        if ProGate.recentFilesVisible {
+            button?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.inVisibleRect, .activeAlways, .mouseEnteredAndExited],
+                owner: self, userInfo: nil))
+            recentItem.target = self
+            recentItem.action = #selector(openRecent)
+            recentItem.image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
+        }
 
         batchItem.target = self
         batchItem.action = #selector(openBatch)
@@ -57,7 +59,8 @@ final class PreviewTools: NSObject, NSWindowDelegate {
     private var exitTimer: Timer?
 
     @objc func mouseEntered(_ event: NSEvent) {
-        guard ProGate.isAvailable(.recentFiles),
+        guard ProGate.recentFilesVisible,
+              ProGate.isAvailable(.recentFiles),
               UserDefaults.standard.bool(forKey: "preview.filesHover"),
               !quick.isVisible else { return }
         hoverTask?.cancel()
@@ -87,13 +90,17 @@ final class PreviewTools: NSObject, NSWindowDelegate {
         hoverTask?.cancel()
         if hoverOpen { quick.hide() }
     }
+    func dismissQuickPanelIfVisible() {
+        hoverTask?.cancel()
+        if quick.isVisible { quick.hide() }
+    }
     @objc func openRecent() {
-        guard ProGate.canUse(.recentFiles) else { return }
+        guard ProGate.recentFilesVisible,
+              ProGate.canUse(.recentFiles, onUnlocked: { [weak self] in self?.openRecent() }) else { return }
         if quick.isVisible { quick.hide() }
         quick.show(RecentView(), under: trigger?.window?.frame)
     }
     @objc func openBatch() {
-        guard ProGate.canUse(.batchImage) else { return }
         showBatch([])
     }
     func showShelf(persistent requestedTab: Bool? = nil) {
@@ -115,11 +122,12 @@ final class PreviewTools: NSObject, NSWindowDelegate {
             persistent: usePersistent))
     }
     func showBatch(_ urls: [URL]) {
-        guard ProGate.canUse(.batchImage) else { return }
-        present(UUID().uuidString, L("批量处理图片", "Process Images"), 640, 510, BatchView(files: urls))
+        guard ProGate.canUse(.batchImage, onUnlocked: { [weak self] in self?.showBatch(urls) }) else { return }
+        present(UUID().uuidString, L("批量处理图片", "Process Images"), 880, 600, BatchView(files: urls))
     }
     func review(_ image: NSImage, redact: Bool) {
-        guard ProGate.canUse(redact ? .autoRedaction : .scrollCapture) else { return }
+        let feature: ProFeature = redact ? .autoRedaction : .scrollCapture
+        guard ProGate.canUse(feature, onUnlocked: { [weak self] in self?.review(image, redact: redact) }) else { return }
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { NSSound.beep(); return }
         present(UUID().uuidString, redact ? L("自动打码", "Redact") : L("长截图", "Scrolling Capture"),
                 790, 610, ImageReview(original: cg, redact: redact))

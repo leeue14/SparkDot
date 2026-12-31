@@ -41,12 +41,16 @@ struct AboutUpdateCheck: View {
 
 struct AboutSettingsTab: View {
     private enum Disclosure { case sponsor, changes }
+    var vm: PreferencesViewModel? = nil
+    @ObservedObject private var proGate = ProGate.shared
     @State private var expanded: Disclosure?
+    @State private var helpfulCount: Int = SparkUsageCounter.count()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let sponsorImage = Bundle.main.url(forResource: "SponsorQR", withExtension: "jpg")
         .flatMap { NSImage(contentsOf: $0) }
     private static let site = URL(string: "https://leeue14.github.io/SparkDot/")!
     private static let repo = URL(string: AppConfig.githubRepoURL)!
+    private static let afdian = URL(string: AppConfig.afdianURL)!
 
     var body: some View {
         ScrollViewReader { reader in
@@ -58,7 +62,7 @@ struct AboutSettingsTab: View {
                             .accessibilityHidden(true)
                         HStack(alignment: .center, spacing: 8) {
                             Text(L10n.brandFullName).font(.system(size: 21, weight: .semibold))
-                            if ProGate.shared.isPaid {
+                            if proGate.isPaid {
                                 Text("PRO")
                                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                                     .tracking(0.6)
@@ -73,6 +77,10 @@ struct AboutSettingsTab: View {
                         Text(L("让 Mac 用起来更顺手", "Everyday shortcuts for your Mac"))
                             .foregroundStyle(.secondary)
                     }.padding(.bottom, 5)
+
+                    if ProGate.licenseGateEnabled {
+                        ProLicenseSettingsCard()
+                    }
 
                     if let image = Self.sponsorImage {
                         sponsor(image).id(Disclosure.sponsor)
@@ -98,7 +106,17 @@ struct AboutSettingsTab: View {
                 .frame(maxWidth: 630)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 28).padding(.bottom, 24)
-            }.onChange(of: expanded) { section in
+            }.onAppear {
+                helpfulCount = SparkUsageCounter.count()
+                consumePendingSponsorExpand()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: SparkUsageCounter.didChangeNotification)) { _ in
+                helpfulCount = SparkUsageCounter.count()
+            }
+            .onChange(of: vm?.expandSponsorRequested ?? false) { wanted in
+                if wanted { consumePendingSponsorExpand() }
+            }
+            .onChange(of: expanded) { section in
                 guard let section else { return }
                 // 展开后再定位，保证小窗口里能看全赞赏码或日志。
                 DispatchQueue.main.async {
@@ -108,6 +126,12 @@ struct AboutSettingsTab: View {
                 }
             }
         }
+    }
+
+    private func consumePendingSponsorExpand() {
+        guard vm?.expandSponsorRequested == true else { return }
+        vm?.expandSponsorRequested = false
+        expanded = .sponsor
     }
 
     private func toggle(_ section: Disclosure) {
@@ -130,8 +154,19 @@ struct AboutSettingsTab: View {
                         .background(.orange.opacity(0.13), in: Circle())
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(L("请作者喝杯咖啡", "Buy me a coffee")).font(.system(size: 15, weight: .semibold))
-                        Text(L("如果闪点帮你省了时间，欢迎支持我继续开发。", "If SparkDot saves you time, you can support its development."))
+                        HStack(spacing: 8) {
+                            Text(L("请作者喝杯咖啡", "Buy me a coffee")).font(.system(size: 15, weight: .semibold))
+                            if helpfulCount >= 5 {
+                                Text(L("已陪你完成 \(helpfulCount) 次操作", "\(helpfulCount) actions on this Mac"))
+                                    .font(.caption.monospacedDigit().weight(.medium))
+                                    .foregroundStyle(.orange)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.12), in: Capsule())
+                            }
+                        }
+                        Text(L("菜单栏收纳、加密剪贴板、自动打码等全部功能免费开放，无广告也不传隐私。",
+                               "Menu bar organizer, encrypted clipboard, auto redaction and all tools stay free with zero ads."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 4)
@@ -150,15 +185,32 @@ struct AboutSettingsTab: View {
             .accessibilityValue(disclosureValue(.sponsor))
             if open {
                 Divider().padding(.horizontal, 17)
-                VStack(spacing: 10) {
-                    Text(L("打开微信扫一扫", "Scan with WeChat")).font(.headline)
+                VStack(spacing: 12) {
+                    Text(L("微信扫一扫，随心请喝杯咖啡", "Scan with WeChat to buy me a coffee")).font(.headline)
                     Image(nsImage: image).resizable().interpolation(.high).scaledToFit()
                         .frame(width: 268, height: 268).background(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .accessibilityLabel(L("作者的微信赞赏码", "Author’s WeChat support code"))
-                    Text(L("核心基础功能永久免费，带 PRO 标的高级功能当前开放体验，后续支持买断解锁。赞赏完全自愿，不用于解锁 Pro。", "Core features stay free forever. PRO features are open in preview and will support one-time unlock later. Tips are optional and don’t unlock Pro."))
+                    Text(L("闪点由我利用业余时间独立开发维护。如果它每天都在帮你省时间，欢迎随心赞赏支持，帮我攒够苹果开发者官方公证年费，让大家以后安装不再弹安全提示。",
+                           "SparkDot is built and maintained in my spare time. If it saves you time every day, your optional tip helps cover the annual Apple notarization fee so future installs open smoothly."))
                         .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                    Link(destination: Self.afdian) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "heart.fill")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                            Text(L("习惯用电脑浏览器？也可前往爱发电支持", "Prefer desktop browser? Support on Afdian"))
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.05), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }.padding(16)
             }
         }.settingsCard()

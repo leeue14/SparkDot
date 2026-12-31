@@ -879,6 +879,9 @@ final class MenuBarOrganizerController: NSObject {
     /// 全局快捷键一键呼出 / 收起菜单栏收纳浮窗（支持全屏应用上方直接弹出并开启方向键选择）
     func toggleCapsuleFromShortcut() {
         guard !moveInProgress else { return }
+        guard ProGate.canUse(.menuBarOrganizer, onUnlocked: { [weak self] in
+            self?.toggleCapsuleFromShortcut()
+        }) else { return }
         guard config.enabled else {
             ToastHUD.shared.show(
                 message: L("菜单栏收纳尚未开启", "Menu Bar Organizer is Off"),

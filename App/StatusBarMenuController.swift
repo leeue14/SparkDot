@@ -116,9 +116,11 @@ extension AppDelegate {
         smartCaptureMenuItem.image = menuSymbol("camera.viewfinder")
         captureMenu.addItem(smartCaptureMenuItem)
 
-        longCaptureMenuItem.target = self
-        longCaptureMenuItem.image = menuSymbol("arrow.down.to.line.compact")
-        captureMenu.addItem(longCaptureMenuItem)
+        if ProGate.scrollCaptureVisible {
+            longCaptureMenuItem.target = self
+            longCaptureMenuItem.image = menuSymbol("arrow.down.to.line.compact")
+            captureMenu.addItem(longCaptureMenuItem)
+        }
 
         captureOCRMenuItem.target = self
         captureOCRMenuItem.image = menuSymbol("text.viewfinder")
@@ -134,7 +136,9 @@ extension AppDelegate {
             batchItem: batchImagesMenuItem,
             button: statusItem.button
         )
-        statusMenu.addItem(recentFilesMenuItem)
+        if ProGate.recentFilesVisible {
+            statusMenu.addItem(recentFilesMenuItem)
+        }
 
         statusMenu.addItem(.separator())
         organizerMenuItem.target = self
@@ -173,6 +177,10 @@ extension AppDelegate {
         prefsMenuItem.keyEquivalentModifierMask = [.control, .option]
         statusMenu.addItem(prefsMenuItem)
 
+        sponsorMenuItem.target = self
+        sponsorMenuItem.image = menuSymbol("cup.and.saucer")
+        statusMenu.addItem(sponsorMenuItem)
+
         quitMenuItem.target = self
         quitMenuItem.image = menuSymbol("power")
         quitMenuItem.keyEquivalent = "q"
@@ -189,10 +197,13 @@ extension AppDelegate {
 
     @objc func openOrganizerPreferences() { openPreferences(tab: PreferencesTab.menuBar.rawValue) }
     @objc func openClipboard() {
-        guard NSApp.modalWindow == nil,
-              !WeChatStyleCaptureController.shared.isActive,
-              !ScrollSession.shared.running else { return }
-        PreviewTools.shared.showShelf()
+        // 等状态栏菜单收起动画结束后再弹出非激活浮窗，避免菜单追踪退场抢走搜索框键盘焦点
+        DispatchQueue.main.async {
+            guard NSApp.modalWindow == nil,
+                  !WeChatStyleCaptureController.shared.isActive,
+                  !ScrollSession.shared.running else { return }
+            PreviewTools.shared.showShelf()
+        }
     }
 
     func refreshClipboardMenu() {
@@ -209,11 +220,12 @@ extension AppDelegate {
         captureRootItem.submenu?.title = captureRootItem.title
         toolsRootItem.title = L("更多工具", "More Tools")
         toolsRootItem.submenu?.title = toolsRootItem.title
-        longCaptureMenuItem.title = L("长截图", "Scrolling Capture")
-        recentFilesMenuItem.title = L("最近文件", "Recent Files")
-        batchImagesMenuItem.title = L("批量处理图片", "Process Images")
-        organizerMenuItem.title = L("菜单栏收纳…", "Menu Bar Organizer…")
+        longCaptureMenuItem.title = ProGate.menuTitle(L("长截图", "Scrolling Capture"))
+        recentFilesMenuItem.title = ProGate.menuTitle(L("最近文件", "Recent Files"))
+        batchImagesMenuItem.title = ProGate.menuTitle(L("批量处理图片", "Process Images"))
+        organizerMenuItem.title = ProGate.menuTitle(L("菜单栏收纳…", "Menu Bar Organizer…"))
         prefsMenuItem.title = L("设置…", "Settings…")
+        sponsorMenuItem.title = L("请作者喝杯咖啡…", "Buy Me a Coffee…")
         windowRootItem.title = L("整理窗口", "Arrange Windows")
         windowMenu.title = windowRootItem.title
         favoritesRootItem.title = L("常用文件夹", "Favorite Folders")
@@ -260,6 +272,7 @@ extension AppDelegate {
             callbacks: WeChatStyleCaptureController.Callbacks(
                 saveDirectory: saveDirectory,
                 onCopiedImage: { _ in
+                    SparkUsageCounter.increment()
                     ToastHUD.shared.show(
                         message: L("已复制到剪贴板", "Copied to Clipboard"),
                         symbol: "checkmark.circle.fill",
@@ -268,6 +281,7 @@ extension AppDelegate {
                     )
                 },
                 onSavedImage: { [weak self] savedURL in
+                    SparkUsageCounter.increment()
                     self?.revealInFinder(savedURL)
                     ToastHUD.shared.show(
                         message: L("截图已保存", "Screenshot Saved"),
@@ -277,6 +291,7 @@ extension AppDelegate {
                     )
                 },
                 onCopyOCRText: { [weak self] text in
+                    SparkUsageCounter.increment()
                     self?.writeClipboard(text)
                     ToastHUD.shared.show(
                         message: L("已提取并复制图中文字", "Extracted & Copied Text"),
@@ -286,6 +301,7 @@ extension AppDelegate {
                     )
                 },
                 onExpandOCR: { [weak self] text, placeholderURL, barcodes in
+                    SparkUsageCounter.increment()
                     let autoCopy = ExternalToolManager.loadPreferences().effectiveAutoCopyOCRResult
                     if autoCopy {
                         self?.writeClipboard(text)
@@ -298,6 +314,7 @@ extension AppDelegate {
                     )
                 },
                 onFastTranslate: { [weak self] img, blocks, text, screenRect in
+                    SparkUsageCounter.increment()
                     self?.presentFastTranslateDialog(
                         sourceLabel: L("截图内容", "Screenshot"),
                         image: img,
@@ -348,7 +365,8 @@ extension AppDelegate {
     }
 
     @objc func scrollCaptureAction() {
-        guard ProGate.canUse(.scrollCapture) else { return }
+        guard ProGate.scrollCaptureVisible,
+              ProGate.canUse(.scrollCapture, onUnlocked: { [weak self] in self?.scrollCaptureAction() }) else { return }
         let desktop = AppConfig.realHomeDirectoryURL.appendingPathComponent("Desktop", isDirectory: true)
         triggerSmartCapture(saveDirectory: desktop, mode: .scrolling)
     }

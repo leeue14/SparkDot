@@ -106,6 +106,7 @@ final class PreferencesViewModel: ObservableObject {
     var onTriggerWindowAction: ((WindowAction) -> Void)?
 
     @Published var selectedTab: PreferencesTab = .general
+    @Published var expandSponsorRequested: Bool = false
     @Published var revision: Int = 0
 
     // General
@@ -370,7 +371,8 @@ final class PreferencesViewModel: ObservableObject {
         if windowGap != nextGap { windowGap = nextGap }
 
         let barCfg = prefs.effectiveMenuBarOrganizer
-        if menuBarEnabled != barCfg.enabled { menuBarEnabled = barCfg.enabled }
+        let effectiveBarEnabled = barCfg.enabled && ProGate.isAvailable(.menuBarOrganizer)
+        if menuBarEnabled != effectiveBarEnabled { menuBarEnabled = effectiveBarEnabled }
         if menuBarHoverToExpand != barCfg.hoverToExpand { menuBarHoverToExpand = barCfg.hoverToExpand }
         if menuBarRowMode != barCfg.rowMode { menuBarRowMode = barCfg.rowMode }
         if menuBarIconStyle != barCfg.iconStyle { menuBarIconStyle = barCfg.iconStyle }
@@ -992,6 +994,14 @@ final class PreferencesViewModel: ObservableObject {
 
     func setMenuBarEnabled(_ enabled: Bool) {
         guard !isReloading else { return }
+        if enabled {
+            guard ProGate.canUse(.menuBarOrganizer, onUnlocked: { [weak self] in
+                self?.setMenuBarEnabled(true)
+            }) else {
+                menuBarEnabled = false
+                return
+            }
+        }
         if !enabled { cancelPendingTaps() }
         placementFailure = nil
         menuBarEnabled = enabled
@@ -1378,6 +1388,11 @@ final class PreferencesWindowController: NSWindowController {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    func showSponsor(on screen: NSScreen? = nil) {
+        viewModel.expandSponsorRequested = true
+        showAndFocus(tab: PreferencesTab.about.rawValue, on: screen)
+    }
+
     func reloadData() {
         guard !reloadScheduled else { return }
         reloadScheduled = true
@@ -1433,6 +1448,7 @@ private struct PreferencesRootView: View {
     @ObservedObject var vm: PreferencesViewModel
     @ObservedObject private var proGate = ProGate.shared
     @State private var hovered: PreferencesTab?
+    @State private var helpfulCount: Int = SparkUsageCounter.count()
     private var paid: Bool { proGate.isPaid }
 
     private func entry(_ tab: PreferencesTab) -> some View {
@@ -1494,11 +1510,108 @@ private struct PreferencesRootView: View {
             entry(.tools)
             entry(.ai)
             Spacer(minLength: 6)
+            if ProGate.licenseGateEnabled {
+                if !paid {
+                    sidebarProBanner
+                        .padding(.bottom, 4)
+                }
+            } else {
+                sidebarCoffeeBanner
+                    .padding(.bottom, 4)
+            }
             Divider().padding(.bottom, 7)
             entry(.about)
         }
         .padding(.horizontal, 13).padding(.top, 53).padding(.bottom, 13)
         .frame(width: 203).background(SidebarMaterial().overlay(PreferencesPalette.sidebar.opacity(0.66)))
+        .onAppear { helpfulCount = SparkUsageCounter.count() }
+        .onReceive(NotificationCenter.default.publisher(for: SparkUsageCounter.didChangeNotification)) { _ in
+            helpfulCount = SparkUsageCounter.count()
+        }
+    }
+
+    private var sidebarCoffeeBanner: some View {
+        Button {
+            vm.expandSponsorRequested = true
+            vm.selectedTab = .about
+            vm.onTitleChange?(PreferencesTab.about.title)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "cup.and.saucer.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: 23, height: 23)
+                    .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L("请作者喝杯咖啡", "Buy Me a Coffee"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(helpfulCount >= 10
+                         ? L("已陪你完成 \(helpfulCount) 次操作", "\(helpfulCount) actions saved")
+                         : L("全部功能免费 · 自愿支持", "100% free · Optional tip"))
+                        .font(.system(size: 10.5).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.20), lineWidth: 0.7)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sidebarProBanner: some View {
+        Button {
+            ProUnlockWindowController.shared.present()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: 23, height: 23)
+                    .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(L("解锁 Pro", "Unlock Pro"))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(sidebarProSubtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.22), lineWidth: 0.7)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sidebarProSubtitle: String {
+        switch proGate.accessState {
+        case .free:
+            return L("免费试用 7 天 / 激活", "7-day trial / Activate")
+        case .trial:
+            return proGate.trialRemainingText ?? L("试用中 · 点击激活", "In trial · Activate")
+        case .trialExpired:
+            return L("试用结束 · 输入激活码", "Trial ended · Activate")
+        case .licensed:
+            return L("已激活", "Activated")
+        }
     }
 
     private func sectionLabel(_ name: String) -> some View {
@@ -1546,7 +1659,7 @@ private struct PreferencesRootView: View {
 
     @ViewBuilder private var page: some View {
         switch vm.selectedTab {
-        case .about: AboutSettingsTab()
+        case .about: AboutSettingsTab(vm: vm)
         case .general: GeneralSettingsTab(vm: vm)
         case .capture: CaptureSettingsTab(vm: vm)
         case .contextMenu: ContextMenuSettingsTab(vm: vm)

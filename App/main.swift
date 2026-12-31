@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
     let undoLastRenameMenuItem = NSMenuItem(title: "", action: #selector(undoLastAIRenameAction), keyEquivalent: "")
     let organizerMenuItem = NSMenuItem(title: "", action: #selector(openOrganizerPreferences), keyEquivalent: "")
     let prefsMenuItem = NSMenuItem(title: "", action: #selector(openPreferencesWindow), keyEquivalent: ",")
+    let sponsorMenuItem = NSMenuItem(title: "", action: #selector(openSponsorPreferences), keyEquivalent: "")
     let captureRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let toolsRootItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let windowMenu = NSMenu(title: "")
@@ -49,6 +50,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
         _ = IPCAuthToken.ensureToken()
         FileCreationHelper.ensureTemplatesDirectory()
         _ = FinderHiddenFilesHelper.readSystemStateAndSyncCache()
+
+        ProGate.shared.onLockedFeatureAttempt = { feature, onUnlocked in
+            ProUnlockWindowController.shared.present(for: feature, onUnlocked: onUnlocked)
+        }
+        NotificationCenter.default.addObserver(
+            forName: ProGate.didChangeNotification,
+            object: ProGate.shared,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshLocalizedStaticMenuTitles()
+            MenuBarOrganizerController.shared.applyCurrentPreferences()
+            self?.preferencesController?.reloadData()
+        }
+
         setupEditMenu()
         setupStatusBar()
         refreshExtensionState()
@@ -216,6 +231,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, Prefer
 
     @objc func openAIEnginePreferences() {
         openPreferences(tab: 4)
+    }
+
+    @objc func openSponsorPreferences() {
+        if preferencesController == nil {
+            preferencesController = PreferencesWindowController(delegate: self)
+        }
+        let targetScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        preferencesController?.showSponsor(on: targetScreen)
     }
 
     func openPreferences(tab: Int?, on screen: NSScreen? = nil) {

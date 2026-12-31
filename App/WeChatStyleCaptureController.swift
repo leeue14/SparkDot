@@ -137,6 +137,7 @@ private final class FastScreenGrabber {
                             let cfg = SCStreamConfiguration()
                             cfg.width = max(1, target.widthPx)
                             cfg.height = max(1, target.heightPx)
+                            cfg.colorSpaceName = CGColorSpace.sRGB
                             cfg.showsCursor = false
                             cfg.capturesAudio = false
                             cfg.scalesToFit = true
@@ -632,10 +633,12 @@ final class WeChatStyleCaptureController: NSObject {
 
         switch action {
         case .privateImage:
-            guard ProGate.canUse(.autoRedaction) else { return }
             PreviewTools.shared.review(image, redact: true)
         case .scrollImage:
-            guard ProGate.canUse(.scrollCapture) else { return }
+            guard ProGate.scrollCaptureVisible,
+                  ProGate.canUse(.scrollCapture, onUnlocked: {
+                      ScrollSession.shared.start(image: image, rect: screenRect, backdrop: scrollBackdrop)
+                  }) else { return }
             ScrollSession.shared.start(image: image, rect: screenRect, backdrop: scrollBackdrop)
         case .copyImage:
             let pb = NSPasteboard.general
