@@ -255,6 +255,10 @@ final class WindowManager {
                     return Unmanaged.passUnretained(event)
                 }
                 guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+                // 放行超级剪贴板发出的合成粘贴事件，杜绝与用户自定义快捷键递归碰撞
+                if event.getIntegerValueField(.eventSourceUserData) == PasteDestination.syntheticEventTag {
+                    return Unmanaged.passUnretained(event)
+                }
                 let kc = event.getIntegerValueField(.keyboardEventKeycode)
                 let relevantMask: CGEventFlags = [.maskControl, .maskCommand, .maskAlternate, .maskShift]
                 let activeMods = event.flags.intersection(relevantMask)

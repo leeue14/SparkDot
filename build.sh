@@ -138,6 +138,7 @@ compile_ext_arch() {
         -sdk "$SDK_PATH" \
         -target "$target" \
         -framework Cocoa \
+        -framework CryptoKit \
         -framework FinderSync \
         -framework Security \
         -Xlinker -e -Xlinker _NSExtensionMain \

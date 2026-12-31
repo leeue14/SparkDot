@@ -39,7 +39,7 @@ extension AppDelegate {
 
         switch components.host {
         case "batch-images":
-            guard ProGate.canUse(.batchImage), multiPaths.count <= AppConfig.maxBatchActionFiles else { return }
+            guard multiPaths.count <= AppConfig.maxBatchActionFiles else { return }
             PreviewTools.shared.showBatch(multiPaths)
         case "open-settings":
             openPreferencesWindow()
@@ -67,6 +67,7 @@ extension AppDelegate {
             let targetURL = FileCreationHelper.uniqueURL(in: dirURL, baseName: baseName, ext: ext)
             do {
                 let created = try FileCreationHelper.createFile(at: targetURL, content: content, executable: executable)
+                SparkUsageCounter.increment()
                 revealInFinder(created)
                 ToastHUD.shared.show(
                     message: L("已新建文件", "File Created"),
@@ -87,6 +88,7 @@ extension AppDelegate {
             let dirURL = URL(fileURLWithPath: dirPath, isDirectory: true)
             do {
                 let savedURL = try ClipboardFileSaver.saveClipboard(to: dirURL)
+                SparkUsageCounter.increment()
                 revealInFinder(savedURL)
                 ToastHUD.shared.show(
                     message: L("已将剪贴板存为文件", "Saved Clipboard as File"),
@@ -151,6 +153,7 @@ extension AppDelegate {
                 subtitle = count == 1 ? multiPaths.first?.lastPathComponent : nil
             }
             writeClipboard(copiedText)
+            SparkUsageCounter.increment()
             ToastHUD.shared.show(
                 message: title,
                 subtitle: subtitle,
@@ -177,6 +180,7 @@ extension AppDelegate {
                         return
                     }
                     self?.writeClipboard(result.markdown)
+                    SparkUsageCounter.increment()
                     var sub = L("\(result.fileCount) 个文件", "\(result.fileCount) file(s)")
                     if result.sensitiveSkippedCount > 0 {
                         sub += L("，挡掉了 \(result.sensitiveSkippedCount) 个密钥文件", ", blocked \(result.sensitiveSkippedCount) secret file(s)")

@@ -17,12 +17,15 @@ struct ScrollHistory {
         capacity = min(12, max(1, 48_000_000 / (first.bytesPerRow * first.height + 128 * 30_000)))
     }
 
-    mutating func append(_ frame: CGImage, at time: Double) -> ScrollJoin.Step {
-        let before = image
-        let step = image.add(frame)
+    mutating func append(_ frame: CGImage, at time: Double, precomputedSamples: [UInt8]? = nil) -> ScrollJoin.Step {
+        // 长图超过 2 屏后，同方向连续快滚（0.32s 内）无需每帧持有快照，避免触发 page 数组的 Copy-on-Write 深拷贝；
+        // 反向滚动必然先经过 .revisit（重置 lastChange），短图（< 2 屏）保留快照以兼容单步直跨两端。
+        let needSnapshot = previous.isEmpty || time - lastChange > 0.32 || image.height < image.rows * 2
+        let before: ScrollJoin? = needSnapshot ? image : nil
+        let step = image.add(frame, precomputedSamples: precomputedSamples)
         if step == .revisit { lastChange = -.infinity }
         if case .extra(let delta) = step {
-            if previous.isEmpty || time - lastChange > 0.32 || lastDirection != delta.signum() {
+            if let before, previous.isEmpty || time - lastChange > 0.32 || lastDirection != delta.signum() {
                 previous.append(before)
                 if previous.count > capacity { previous.removeFirst() }
             }
@@ -49,7 +52,7 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
     private let producer: AsyncThrowingStream<Frame, Error>.Continuation
     private var stream: SCStream?
     private let samples = DispatchQueue(label: "SparkDot.scroll.frames", qos: .userInitiated)
-    private var watchdog: Task<Void,Never>?
+    private var watchdog: Task<Void, Never>?
     private let lock = NSLock()
     private var lastStreamFrame: Double?
     private var motionUntil = 0.0
@@ -59,8 +62,9 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
     init(width: Int, height: Int) {
         w = width
         h = height
-        // Do not pin ScreenCaptureKit surfaces while registration is busy.
-        let depth = min(8, max(1, 48_000_000 / (width * height * 4)))
+        // 适度放宽缓冲深度（至少 3 帧、上限 10 帧，预算 96MB），减少大选区触控板快滚时丢掉中间过渡帧
+        let frameBytes = max(1, width * height * 4)
+        let depth = min(10, max(3, 96_000_000 / frameBytes))
         (frames, producer) = AsyncThrowingStream.makeStream(bufferingPolicy: .bufferingNewest(depth))
         super.init()
     }
@@ -86,8 +90,9 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         config.showsCursor = false
         config.capturesAudio = false
         config.scalesToFit = true
-        config.minimumFrameInterval = CMTime(value: 1, timescale: w*h > 6_000_000 ? 15 : 30)
-        config.queueDepth = 4
+        // 常规及 4K/5K 大选区保持 30 FPS（仅超大选区 >10M 像素回落到 24 FPS），大幅减少快滚断链
+        config.minimumFrameInterval = CMTime(value: 1, timescale: w * h > 10_000_000 ? 24 : 30)
+        config.queueDepth = 6
         let source = SCStream(filter: filter, configuration: config, delegate: self)
         try source.addStreamOutput(self, type: .screen, sampleHandlerQueue: samples)
         try await source.startCapture()
@@ -107,40 +112,40 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
             while !Task.isCancelled, let self {
                 let time = ProcessInfo.processInfo.systemUptime
                 let needed = self.lock.withLock {
-                    Self.needsStill(last:self.lastStreamFrame, now:time, motionUntil:self.motionUntil)
+                    Self.needsStill(last: self.lastStreamFrame, now: time, motionUntil: self.motionUntil)
                 }
                 if needed {
                     do {
-                        let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:still)
+                        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: still)
                         guard !Task.isCancelled else { return }
                         guard image.width == self.w && image.height == self.h else { throw ImageWorkError.unreadable }
                         failures = 0
                         self.lock.withLock {
                             // Discard a late still if streaming already caught up.
                             if (self.lastStreamFrame ?? -.infinity) < time {
-                                self.producer.yield(Frame(pixels:image,time:time))
+                                self.producer.yield(Frame(pixels: image, time: time))
                             }
                         }
                     } catch {
                         failures += 1
                         if failures >= 3 {
-                            self.producer.finish(throwing:error)
+                            self.producer.finish(throwing: error)
                             return
                         }
                     }
                 }
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                try? await Task.sleep(nanoseconds: 75_000_000)
             }
         }
     }
 
     static func needsStill(last: Double?, now: Double, motionUntil: Double) -> Bool {
         guard let last else { return true }
-        return now < motionUntil && now-last > 0.14
+        return now < motionUntil && now - last > 0.14
     }
 
     func hintMotion() {
-        lock.withLock { motionUntil = ProcessInfo.processInfo.systemUptime + 0.55 }
+        lock.withLock { motionUntil = ProcessInfo.processInfo.systemUptime + 0.6 }
     }
 
     func stop() {
@@ -157,7 +162,7 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, buffer.isValid,
-              let info = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary:false) as? [[SCStreamFrameInfo:Any]],
+              let info = CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let status = info.first?[.status] as? Int, status == SCFrameStatus.complete.rawValue,
               let pixel = buffer.imageBuffer else { return }
         publish(pixel)
@@ -169,7 +174,7 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         lock.withLock {
             let time = ProcessInfo.processInfo.systemUptime
             lastStreamFrame = time
-            producer.yield(Frame(pixels:image,time:time))
+            producer.yield(Frame(pixels: image, time: time))
         }
     }
 
@@ -179,7 +184,7 @@ final class ScrollFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         defer { CVPixelBufferUnlockBaseAddress(pixel, .readOnly) }
         let stride = CVPixelBufferGetBytesPerRow(pixel), height = CVPixelBufferGetHeight(pixel)
         guard let base = CVPixelBufferGetBaseAddress(pixel),
-              let provider = CGDataProvider(data: Data(bytes: base,count: stride * height) as CFData),
+              let provider = CGDataProvider(data: Data(bytes: base, count: stride * height) as CFData),
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let bitmap = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue))
         return CGImage(width: CVPixelBufferGetWidth(pixel), height: height, bitsPerComponent: 8, bitsPerPixel: 32,

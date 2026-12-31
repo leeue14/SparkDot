@@ -7,6 +7,7 @@ enum AppConfig {
     static let authorNameEn = "Coder Lee"
     static let douyinName = "程序员Lee"
     static let githubRepoURL = "https://github.com/leeue14/SparkDot"
+    static let afdianURL = "https://ifdian.net/a/leeue"
     static let appBundleID = "io.github.leeue14.SparkDot"
     static let extensionBundleID = "io.github.leeue14.SparkDot.FinderSync"
     static let urlScheme = "sparkdot"
@@ -508,5 +509,28 @@ enum FileCreationHelper {
         }
         components.queryItems = items
         return components.url
+    }
+}
+
+/// 纯本机快捷操作陪伴计数器（仅存本机 UserDefaults 整数，零联网零遥测，用于在关于页与侧栏自然呈现省时价值）
+enum SparkUsageCounter {
+    static let storageKey = "sparkdot.localHelpfulActionsCount"
+    static let didChangeNotification = Notification.Name("SparkDot.UsageCountDidChange")
+
+    static func count(in defaults: UserDefaults = .standard) -> Int {
+        max(0, defaults.integer(forKey: storageKey))
+    }
+
+    @discardableResult
+    static func increment(by delta: Int = 1, in defaults: UserDefaults = .standard) -> Int {
+        guard delta > 0 else { return count(in: defaults) }
+        let next = max(0, defaults.integer(forKey: storageKey)) + delta
+        defaults.set(next, forKey: storageKey)
+        if defaults === UserDefaults.standard {
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: didChangeNotification, object: nil)
+            }
+        }
+        return next
     }
 }
